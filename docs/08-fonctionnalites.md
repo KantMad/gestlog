@@ -779,6 +779,8 @@ bloque la génération).
   plus utilisée qui contient les tailles.
 - **Composition** : clé indépendante de l'écriture (`98% coton 2% élasthanne` = `2% EA, 98% CO`)
   comparée aux libellés Composit. Absente → rouge : **la créer dans Texas** puis redéposer Composit.
+  Synonymes compris : AF = autres fibres, lyocell/lyocel = tencel, rayon = viscose, cot = coton,
+  « recyclé » ignoré. Le tableau montre le code **et** le texte de la sheet.
 - **Fournisseur** : code de la sheet (le 1er si « A/B » ; à une lettre près d'un code Texas
   connu → proposé) ; **origine** = origine habituelle du fournisseur dans Texas.
 - **Libellé** : désignation capitalisée, **raccourcie à 40 caractères** (le maximum observé
@@ -801,7 +803,9 @@ historiques ont un NCEE « 000 ») — sauf la gamme `000` (mono taille).
 **Corrections** (fenêtre d'une ligne) : classement → règle `TYPE` (fusionnée champ par champ),
 tailles → `TAILLES` (clé `type|texte`), composition → `COMPOSITION` (clé de composition),
 couleur → `COULEUR`, fournisseur → `FOURNISSEUR_CODE`, origine → `FOURNISSEUR`. Code produit,
-libellé et « Seulement pour ce produit » = saisies locales non mémorisées. Les règles se
+libellé, **prix par tarif**, **descriptions FR/EN** et « Seulement pour ce produit » = saisies
+locales non mémorisées. La fenêtre liste aussi, pour info, **toutes** les colonnes de prix de la
+sheet (PA HT, gros, PVC, EU…) : seuls les tarifs réglés dans la carte « Tarifs » vont dans la trame. Les règles se
 consultent / s'oublient dans l'onglet Référentiels.
 
 ⚠️ **À vérifier au premier import réel** :

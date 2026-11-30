@@ -283,7 +283,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                       <TableHead>Fourn. → origine</TableHead>
                       <TableHead>Poids</TableHead>
                       <TableHead>Prix</TableHead>
-                      <TableHead>Desc.</TableHead>
+                      <TableHead>Descriptions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -332,8 +332,9 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                             {l.colors.length} coul.
                             {l.colors.some((c) => c.status === "missing") && " · à compléter"}
                           </TableCell>
-                          <Cell f={f.composition} className="font-mono text-xs">
-                            {f.composition.value || "?"}
+                          <Cell f={f.composition} className="max-w-56 truncate text-xs">
+                            <span className="font-mono">{f.composition.value || "?"}</span>{" "}
+                            <span className="opacity-70">{l.source.composition || "—"}</span>
                           </Cell>
                           <Cell f={[f.fournisseur, f.origine]} className="text-xs">
                             {f.fournisseur.value || "?"} → {f.origine.value || "?"}
@@ -347,8 +348,16 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                           >
                             {l.prices.map((p) => `${p.tarif} : ${p.value || "—"}`).join(" · ") || "—"}
                           </TableCell>
-                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                            {[l.descriptionFr && "FR", l.descriptionEn && "EN"].filter(Boolean).join(" + ") || "—"}
+                          <TableCell
+                            className={cn(
+                              "max-w-56 truncate text-xs",
+                              !l.descriptionFr && !l.descriptionEn && "text-muted-foreground"
+                            )}
+                            title={[l.descriptionFr, l.descriptionEn].filter(Boolean).join("\n\n— EN —\n") || undefined}
+                          >
+                            {l.descriptionFr || l.descriptionEn
+                              ? `${[l.descriptionFr && "FR", l.descriptionEn && "EN"].filter(Boolean).join("+")} · ${(l.descriptionFr || l.descriptionEn).split("\n")[0]}`
+                              : "aucune dans la sheet"}
                           </TableCell>
                         </TableRow>
                       );

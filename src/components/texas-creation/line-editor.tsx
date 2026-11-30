@@ -69,10 +69,18 @@ export function LineEditor({
   const [values, setValues] = useState(initial);
   const [colors, setColors] = useState(line.colors.map((c) => c.code));
   const [onlyThis, setOnlyThis] = useState(false);
+  const initialPrices = Object.fromEntries(line.prices.map((p) => [p.tarif, p.value]));
+  const [prices, setPrices] = useState<Record<string, string>>(initialPrices);
+  const [descFr, setDescFr] = useState(line.descriptionFr);
+  const [descEn, setDescEn] = useState(line.descriptionEn);
   const [busy, setBusy] = useState(false);
 
   const changed = (k: LineField) => values[k].trim() !== initial[k];
   const src = line.source;
+  // Toutes les colonnes de prix / marge de la sheet, pour info (achat, gros, PVC, EU…).
+  const sheetPrices = Object.entries(src.values ?? {}).filter(
+    ([k, v]) => /^(prix|paht|pv|tx mb)/.test(k) && v.trim() !== "" && v.trim() !== "0"
+  );
 
   const save = async () => {
     setBusy(true);
@@ -80,6 +88,9 @@ export function LineEditor({
       const local: LineOverrides = {};
       const rules: { kind: string; key: string; value: Record<string, string> }[] = [];
       for (const k of ["code", "libelle"] as const) if (changed(k)) local[k] = values[k];
+      if (Object.entries(prices).some(([t, v]) => v.trim() !== (initialPrices[t] ?? ""))) local.prices = prices;
+      if (descFr !== line.descriptionFr) local.descriptionFr = descFr;
+      if (descEn !== line.descriptionEn) local.descriptionEn = descEn;
 
       const typeChanges = TYPE_GROUP.filter(changed);
       if (typeChanges.length) {
@@ -191,6 +202,59 @@ export function LineEditor({
           </section>
 
           <section className="grid gap-3 sm:grid-cols-3">{(["composition", "fournisseur", "origine"] as const).map(input)}</section>
+
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">Prix</h3>
+            <div className="flex flex-wrap gap-3">
+              {line.prices.map((p) => (
+                <div key={p.tarif} className="space-y-1">
+                  <label className="flex items-center gap-2 text-xs font-medium">
+                    <StatusDot status={prices[p.tarif]?.trim() ? "ok" : "guess"} />
+                    Tarif {p.tarif}
+                  </label>
+                  <Input
+                    value={prices[p.tarif] ?? ""}
+                    inputMode="decimal"
+                    onChange={(e) => setPrices((x) => ({ ...x, [p.tarif]: e.target.value }))}
+                    className="h-8 w-28"
+                  />
+                </div>
+              ))}
+            </div>
+            {sheetPrices.length > 0 && (
+              <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                <span className="font-medium text-foreground">Prix de la sheet :</span>{" "}
+                {sheetPrices.map(([k, v]) => `${k} ${v}`).join(" · ")}
+              </p>
+            )}
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Les tarifs et leur colonne se règlent dans la carte « Tarifs » ; un prix saisi ici ne
+              vaut que pour ce produit.
+            </p>
+          </section>
+
+          <section>
+            <h3 className="mb-2 text-sm font-semibold">Descriptions (trame ComplémentsPF)</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ["Français", descFr, setDescFr],
+                  ["Anglais", descEn, setDescEn],
+                ] as const
+              ).map(([lbl, v, set]) => (
+                <div key={lbl} className="space-y-1">
+                  <label className="text-xs font-medium">{lbl}</label>
+                  <textarea
+                    value={v}
+                    onChange={(e) => set(e.target.value)}
+                    rows={8}
+                    placeholder="Pas de description dans la sheet"
+                    className="w-full rounded-md border bg-background px-2 py-1.5 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+          </section>
 
           <section>
             <h3 className="mb-2 text-sm font-semibold">Couleurs</h3>

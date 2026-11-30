@@ -286,6 +286,8 @@ const FIBERS: Record<string, string> = {
   vi: "viscose", cv: "viscose", viscose: "viscose",
   li: "lin", linen: "lin", lin: "lin",
   ac: "acrylique", pac: "acrylique", acrylic: "acrylique", acrylique: "acrylique",
+  rayon: "viscose", lyocell: "tencel", lyocel: "tencel", tencel: "tencel", cot: "coton",
+  af: "autres fibres",
 };
 
 /**
@@ -293,7 +295,11 @@ const FIBERS: Record<string, string> = {
  * « 98% CO, 2% EA » donnent toutes deux « 98 coton|2 elasthane ».
  */
 export function compositionKey(text: string): string {
-  const t = norm(text).replace(/,/g, " ");
+  const t = norm(text)
+    .replace(/,/g, " ")
+    // « 5% AF » = « 5% autres fibres » ; « polyamide recycl. » = polyamide.
+    .replace(/autres? fibres?/g, "af")
+    .replace(/\s+recycl\w*\.?/g, "");
   const pairs = [...t.matchAll(/(\d+(?:\.\d+)?)\s*%\s*([a-z][a-z .\/-]*?)(?=\s*\d|$)/g)].map(
     (m) => {
       const words = m[2].trim().split(/\s+/);
@@ -348,7 +354,12 @@ export interface TexasLine {
 }
 
 /** Saisies faites à la main sur UN produit (non mémorisées). */
-export type LineOverrides = Partial<Record<LineField, string>>;
+export type LineOverrides = Partial<Record<LineField, string>> & {
+  descriptionFr?: string;
+  descriptionEn?: string;
+  /** Prix saisi à la main, par code tarif. */
+  prices?: Record<string, string>;
+};
 
 export const LIBELLE_MAX = 40;
 
@@ -639,7 +650,7 @@ export function deduceLine(
   };
 
   for (const [k, v] of Object.entries(overrides) as [LineField, string][]) {
-    if (v === undefined) continue;
+    if (v === undefined || !(LINE_FIELDS as readonly string[]).includes(k)) continue;
     const list: Partial<Record<LineField, RefList>> = {
       famStat: "FAMSTAT", sFamStat: "SFAMSTAT", famCpta: "FAMCPTA",
       gamme: "GTAILLE", composition: "COMPOSIT", origine: "ORIGINE",
@@ -652,6 +663,11 @@ export function deduceLine(
   const existsIn = ctx.existing[code] ?? [];
 
   const prices: PriceLine[] = Object.entries(tarifsOf(ctx)).map(([tarif, column]) => {
+    const manual = overrides.prices?.[tarif];
+    if (manual !== undefined) {
+      const v = priceValue(manual);
+      return v ? { tarif, value: v, status: "ok", note: "saisi à la main" } : { tarif, value: "", status: "guess", note: `pas de prix : pas de ligne pour le tarif ${tarif}` };
+    }
     const value = priceValue(p.values?.[column]);
     return value
       ? { tarif, value, status: "ok" }
@@ -672,8 +688,8 @@ export function deduceLine(
     fields,
     colors,
     prices,
-    descriptionFr: p.descriptionFr,
-    descriptionEn: p.descriptionEn,
+    descriptionFr: overrides.descriptionFr ?? p.descriptionFr,
+    descriptionEn: overrides.descriptionEn ?? p.descriptionEn,
     existsIn,
     status,
   };

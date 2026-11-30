@@ -149,6 +149,9 @@ describe("outils de déduction", () => {
   it("compare les compositions quelle que soit l'écriture", () => {
     expect(compositionKey("98% coton 2% élasthanne")).toBe(compositionKey("2% EA, 98% CO"));
     expect(compositionKey("80% laine 20% polyamide")).not.toBe(compositionKey("80% polyester 20% laine"));
+    expect(compositionKey("70% laine 25% polyamide 5% AF")).toBe(compositionKey("70% laine 25% polyamide 5% autres fibres"));
+    expect(compositionKey("73% coton 25% lyocell 2% élasthanne")).toBe(compositionKey("73% coton 25% tencel 2% elasthanne"));
+    expect(compositionKey("100% polyester recyclé")).toBe(compositionKey("100% polyester"));
   });
 });
 
@@ -198,6 +201,14 @@ describe("déduction d'une collection", () => {
     expect(p.fields.famStat).toMatchObject({ value: "OUT", status: "ok" });
     expect(p.fields.famCpta).toMatchObject({ value: "033", status: "ok" });
     expect(p.fields.composition).toMatchObject({ value: "00007", status: "ok" });
+  });
+
+  it("prend le prix et les descriptions saisis à la main", () => {
+    const [p] = deduceAll(parseCollection(SHEET), ctx, {
+      [`${pull.source.row}:TMPULL_W001`]: { prices: { "000": "40,5" }, descriptionFr: "Pull doux" },
+    });
+    expect(p.prices[0]).toMatchObject({ tarif: "000", value: "40.5" });
+    expect(p.descriptionFr).toBe("Pull doux");
   });
 
   it("rejette un code absent de la liste Texas", () => {
