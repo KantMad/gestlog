@@ -595,7 +595,7 @@ export function deduceLine(
   const full = capitalize(p.designation);
   let libelle: Field;
   if (!full) libelle = missing("désignation absente de la sheet");
-  else if (full.length > LIBELLE_MAX) libelle = guess(shorten(full, LIBELLE_MAX), `raccourci à ${LIBELLE_MAX} caractères (« ${full} »)`);
+  else if (full.length > LIBELLE_MAX) libelle = guess(shorten(full, LIBELLE_MAX), `raccourci à ${LIBELLE_MAX} caractères, espaces compris (« ${full} »)`);
   else libelle = ok(full);
 
   // Sous-famille → famille → famille compta : chaque niveau sert d'indice au suivant.
@@ -656,7 +656,10 @@ export function deduceLine(
       gamme: "GTAILLE", composition: "COMPOSIT", origine: "ORIGINE",
     };
     const f = ok(v.trim(), "saisi à la main");
-    fields[k] = list[k] ? R.checked(list[k]!, f) : v.trim() ? f : missing("valeur vide");
+    // Texas compte les espaces dans ses 40 caractères : un libellé plus long est refusé.
+    if (k === "libelle" && f.value.length > LIBELLE_MAX)
+      fields[k] = { ...f, status: "missing", note: `${f.value.length} caractères espaces compris : ${LIBELLE_MAX} au maximum` };
+    else fields[k] = list[k] ? R.checked(list[k]!, f) : v.trim() ? f : missing("valeur vide");
   }
 
   const colors = p.colors.map((c) => R.color(c));

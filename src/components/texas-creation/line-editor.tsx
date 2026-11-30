@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { norm, type RefList } from "@/lib/texas-creation/referentiels";
 import {
   compositionKey,
+  LIBELLE_MAX,
   supplierKey,
   type Field,
   type LineField,
@@ -20,7 +21,7 @@ import { saveRule, STATUS_STYLE, StatusDot } from "./shared";
 
 const LABELS: Record<LineField, string> = {
   code: "Code produit",
-  libelle: "Libellé (40 caractères max.)",
+  libelle: "Libellé (40 caractères max., espaces compris)",
   famStat: "Famille statistique",
   sFamStat: "Sous-famille statistique",
   famCpta: "Famille comptable",
@@ -150,8 +151,14 @@ export function LineEditor({
           value={values[k]}
           list={list}
           onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
+          maxLength={k === "libelle" ? LIBELLE_MAX : undefined}
           className={cn("h-8", !changed(k) && STATUS_STYLE[f.status])}
         />
+        {k === "libelle" && (
+          <p className="text-[11px] text-muted-foreground">
+            {values.libelle.trim().length}/{LIBELLE_MAX} caractères, espaces compris
+          </p>
+        )}
         {(lbl || f.note) && (
           <p className="text-[11px] leading-snug text-muted-foreground">
             {lbl && <span className="font-medium text-foreground">{lbl}</span>}

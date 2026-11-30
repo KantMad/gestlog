@@ -787,8 +787,8 @@ bloque la génération).
   « recyclé » ignoré. Le tableau montre le code **et** le texte de la sheet.
 - **Fournisseur** : code de la sheet (le 1er si « A/B » ; à une lettre près d'un code Texas
   connu → proposé) ; **origine** = origine habituelle du fournisseur dans Texas.
-- **Libellé** : désignation capitalisée, **raccourcie à 40 caractères** (le maximum observé
-  dans Texas) → orange.
+- **Libellé** : désignation capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé
+  dans Texas) → orange. Un libellé saisi à la main de plus de 40 caractères (espaces compris) → rouge.
 - Code **déjà présent dans Texas** (produits permanents `AM…`, `RM…` de la saison `000`,
   connus par ExpPFComplements) → **décoché** par défaut. Référence en double dans la sheet → rouge.
 

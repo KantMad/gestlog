@@ -220,6 +220,13 @@ describe("déduction d'une collection", () => {
     expect(p.descriptionFr).toBe("Pull doux");
   });
 
+  it("compte les espaces dans les 40 caractères du libellé", () => {
+    const long = "Pull col rond en laine et cachemire doux"; // 40 caractères avec les espaces
+    const key = `${pull.source.row}:TMPULL_W001`;
+    expect(deduceAll(parseCollection(SHEET), ctx, { [key]: { libelle: long } })[0].fields.libelle.status).toBe("ok");
+    expect(deduceAll(parseCollection(SHEET), ctx, { [key]: { libelle: `${long} !` } })[0].fields.libelle.status).toBe("missing");
+  });
+
   it("rejette un code absent de la liste Texas", () => {
     const [p] = deduceAll(parseCollection(SHEET), ctx, { [`${pull.source.row}:TMPULL_W001`]: { famStat: "ZZZ" } });
     expect(p.fields.famStat.status).toBe("missing");
