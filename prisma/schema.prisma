@@ -1031,3 +1031,65 @@ model ConditionalMovementLine {
   @@index([movementId])
   @@index([productId])
 }
+
+// ─── Création produits Texas (GESTLOG-22) ────────────────────────────────────
+// GestLog génère les deux trames d'import produits de Texas Win (« PFTarif » et
+// « ComplémentsPF ») depuis l'export de la Google Sheet collection. Il n'existe PAS de
+// fichier de correspondance : les codes Texas sont DÉDUITS des produits déjà créés dans
+// Texas (exports ExpPFTar / ExpPFComplements), puis corrigés à l'écran — les corrections
+// sont mémorisées dans `TexasRule`. Voir docs/08-fonctionnalites.md.
+
+// Listes de référence Texas (une ligne = un code d'une liste).
+model TexasRefItem {
+  id    String  @id @default(cuid())
+  // COLORIS | FAMSTAT | SFAMSTAT | FAMCPTA | GTAILLE | MARQUE | ORIGINE | COMPOSIT
+  list  String
+  code  String
+  label String
+  // GTAILLE uniquement : libellés des tailles dans l'ordre Texas, séparés par « | »
+  // (la position 1-based d'une taille = « Taille début / fin » de la trame).
+  sizes String?
+
+  @@unique([list, code])
+  @@index([list])
+}
+
+// Les deux trames : colonnes EXACTES (ordre et libellés de l'export Texas) et valeurs
+// par défaut des colonnes que GestLog ne déduit pas (constantes de l'export).
+model TexasTemplate {
+  kind        String   @id // PRODUITS | DESCRIPTIONS
+  sheetName   String
+  headers     Json // string[]
+  defaults    Json // Record<colonne, valeur>
+  sampleCount Int
+  updatedAt   DateTime @updatedAt
+}
+
+// Produits déjà créés dans Texas = source d'apprentissage des correspondances.
+// `fields` (colonne → valeur) n'est rempli que par l'export produits (ExpPFTar) ;
+// l'export descriptions ne donne que l'existence du code.
+model TexasArticle {
+  id        String   @id @default(cuid())
+  season    String // code saison Texas (S27, W26, 000…)
+  code      String // code produit = référence MCS (ex. SMCHML_C001)
+  label     String?
+  fields    Json?
+  updatedAt DateTime @updatedAt
+
+  @@unique([season, code])
+  @@index([code])
+}
+
+// Corrections faites à l'écran, réappliquées aux créations suivantes.
+// kind : TYPE (clé = type de la référence, ex. PTCH) | COULEUR | COMPOSITION |
+// FOURNISSEUR (code → origine) | FOURNISSEUR_CODE (texte de la sheet → code) | TAILLES.
+model TexasRule {
+  id        String   @id @default(cuid())
+  kind      String
+  key       String
+  value     Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, key])
+}

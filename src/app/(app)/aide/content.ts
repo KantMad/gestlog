@@ -1705,6 +1705,45 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
+        id: "texas-creation",
+        icon: "🧵",
+        title: "Création produits Texas",
+        keywords: "création produit texas trame import pftarif compléments description google sheet collection famille compta coloris",
+        screen: "/texas-creation",
+        sections: [
+          {
+            lines: [
+              "Génère les **deux fichiers d'import de Texas Win** — la trame **produits** (PFTarif) et la trame **descriptions** (ComplémentsPF) — à partir de la **Google Sheet collection**.",
+              "Dans Google Sheets : **Fichier → Télécharger → Microsoft Excel**, puis dépose le fichier dans l'onglet « Créer des produits ». La saison (W27, S28…) est devinée depuis le nom du fichier.",
+            ],
+          },
+          {
+            h: "D'où viennent les codes Texas ?",
+            lines: [
+              "Il n'y a **pas de fichier de correspondance** : GestLog **apprend** des produits déjà créés dans Texas. Le type inscrit dans la référence (TM**PULL**_W001) donne la famille, la sous-famille, la famille comptable, le code douane et la gamme de tailles.",
+              "La couleur « Marine 752 » donne le coloris **752** ; « S au 4XL » donne la gamme et les tailles début / fin ; la composition est retrouvée dans la liste Texas ; le fournisseur donne le pays d'origine.",
+              "Chaque case a une couleur : **blanche** = sûre, **orange** = devinée (à relire), **rouge** = introuvable (la ligne ne peut pas être générée). Survole une case pour voir d'où vient la valeur.",
+            ],
+          },
+          {
+            h: "Corriger",
+            lines: [
+              "Clique sur une ligne pour ouvrir sa fiche. Les corrections sont **mémorisées** : corriger la famille d'un type s'applique à toutes les références de ce type, maintenant et aux saisons suivantes.",
+              "Coche « Seulement pour ce produit » pour une exception qui ne doit pas devenir une règle.",
+              "Une composition qui n'existe pas dans Texas doit d'abord y être **créée**, puis la liste Composit redéposée.",
+            ],
+          },
+          {
+            h: "Référentiels Texas",
+            lines: [
+              "L'onglet « Référentiels Texas » reçoit les exports de Texas : listes (CFamCol, FamStat, SFamStat, FamVCpta, GTaille, Marque, Origine, Composit) et exports produits (ExpPFTar, ExpPFComplements). Tout peut être déposé d'un coup.",
+              "Plus l'export **ExpPFTar couvre de saisons**, plus GestLog devine juste.",
+            ],
+            tip: "Les codes déjà présents dans Texas (produits permanents d'une autre saison) sont **décochés** : ils ne sont pas recréés par erreur. ✅",
+          },
+        ],
+      },
+      {
         id: "repartition-magasin",
         icon: "🏪",
         title: "Répartition magasin (1 onglet par fournisseur)",

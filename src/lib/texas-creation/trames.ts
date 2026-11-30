@@ -1,0 +1,113 @@
+// Génération des deux trames d'import Texas Win à partir des lignes déduites.
+//
+// Les colonnes sont celles de l'export Texas déposé dans les référentiels (ordre et
+// libellés EXACTS, y compris la colonne sans nom en fin de PFTarif). Toute colonne que
+// GestLog ne déduit pas reçoit la valeur constante de l'export (« Gestion du stock = 1 »,
+// « Code département CEE = 075 »…), ou « » — l'écriture de Texas pour une case vide.
+//
+// Tout est écrit en TEXTE : un code « 000 » ou « 00017 » converti en nombre perdrait ses
+// zéros de tête et ne serait plus reconnu par Texas.
+
+import type { TexasLine } from "./deduction";
+import { norm } from "./referentiels";
+
+export interface TemplateDef {
+  sheetName: string;
+  headers: string[];
+  defaults: Record<string, string>;
+}
+
+const EMPTY = " ";
+
+function setter(headers: string[], row: string[]) {
+  const idx = headers.map((h) => norm(h));
+  return (name: string, value: string, prefix = false) => {
+    const n = norm(name);
+    const i = idx.findIndex((h) => (prefix ? h.startsWith(n) : h === n));
+    if (i >= 0) row[i] = value === "" ? EMPTY : value;
+  };
+}
+
+function baseRow(t: TemplateDef): string[] {
+  return t.headers.map((h) => t.defaults[h] ?? EMPTY);
+}
+
+/** « 752-Bleu marine§§001-Blanc§§ » : format de la colonne « Coloris spécifique ». */
+export function colorisSpecifique(line: TexasLine): string {
+  return line.colors.map((c) => `${c.code}-${c.label}§§`).join("");
+}
+
+/** Trame produits (PFTarif) : une ligne par référence, couleurs regroupées. */
+export function buildProductRows(
+  lines: TexasLine[],
+  t: TemplateDef,
+  season: string,
+  brand: string
+): string[][] {
+  const rows: string[][] = [t.headers];
+  for (const l of lines) {
+    const row = baseRow(t);
+    const set = setter(t.headers, row);
+    const f = l.fields;
+    set("Code saison", season);
+    set("Code produit", f.code.value);
+    set("Libellé 1", f.libelle.value);
+    set("Code marque", brand);
+    set("Gamme de taille", f.gamme.value);
+    set("Taille début", f.tailleDebut.value);
+    set("Taille fin", f.tailleFin.value);
+    set("Code famille compta", f.famCpta.value);
+    set("Code famille stat", f.famStat.value);
+    set("Code sous famille stat", f.sFamStat.value);
+    set("Code composition", f.composition.value);
+    set("Code interne NCEE", f.ncee.value);
+    set("Code origine", f.origine.value);
+    set("Poids", f.poids.value);
+    set("Code fournisseur", f.fournisseur.value);
+    set("Coloris spécifique", colorisSpecifique(l), true);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Première ligne d'une description, sans le « : » final : sert de libellé anglais. */
+export function firstLine(text: string): string {
+  const line = text.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? "";
+  return line.replace(/\s*:\s*$/, "");
+}
+
+/**
+ * Texas exporte ses descriptions ENTRE GUILLEMETS (« "Pantalon chino…" »), sur les 5 304
+ * descriptifs de l'export du 30/11/2026. On reproduit son écriture à l'identique : c'est
+ * le format qu'il relit sans transformation.
+ */
+export function quoteDescription(text: string): string {
+  const t = text.trim();
+  return t ? `"${t}"` : EMPTY;
+}
+
+/**
+ * Trame descriptions (ComplémentsPF) : deux lignes par produit, anglais puis français
+ * (ordre de l'export Texas). Le code produit y est préfixé de la saison (« W27TMPULL_W001 »).
+ * Côté anglais, « Libelle langue » = 1re ligne de la description, « Libelle langue2 » =
+ * la saison — comme Texas les remplit.
+ */
+export function buildDescriptionRows(lines: TexasLine[], t: TemplateDef, season: string): string[][] {
+  const rows: string[][] = [t.headers];
+  for (const l of lines) {
+    if (!l.descriptionFr && !l.descriptionEn) continue;
+    for (const lang of ["ANG", "FRA"] as const) {
+      const text = lang === "ANG" ? l.descriptionEn : l.descriptionFr;
+      if (!text) continue;
+      const row = baseRow(t);
+      const set = setter(t.headers, row);
+      set("Code Produit", `${season}${l.fields.code.value}`);
+      set("Code Langue", lang);
+      set("Description", quoteDescription(text));
+      set("Libelle langue", lang === "ANG" ? firstLine(text).slice(0, 80) : "");
+      set("Libelle langue2", lang === "ANG" ? season : "");
+      rows.push(row);
+    }
+  }
+  return rows;
+}

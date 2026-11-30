@@ -22,6 +22,7 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
 | **`/season-comparison`** | Comparaison **saisons / catalogues**. | `/api/statistics/season-comparison` |
 | **`/client-comparison`** | Comparaison **clients**. | `/api/statistics/client-comparison` |
 | **`/repartition`** | **Répartition magasin** : export du split d'une commande TIO en **1 onglet xlsx par fournisseur** (grille via `Product.sizeScale`). | `/api/repartition` |
+| **`/texas-creation`** | **Création produits Texas** : génère les trames d'import Texas Win (produits PFTarif + descriptions ComplémentsPF) depuis l'export de la Google Sheet collection ; codes Texas déduits des produits déjà créés. | `/api/texas-creation/{contexte,referentiels,regles}` |
 | **`/btoc`** | Module **BtoC** (WooCommerce + VIP). Voir [`07`](07-btoc-brevo.md). | `/api/btoc/*` |
 | **`/users`** | **(ADMIN)** Gestion des utilisateurs et de leurs accès écran. | `/api/users`, `/api/users/[userId]` |
 | **`/account`** | **Mon compte** : changer nom/code, se déconnecter. Accessible à tous. | `/api/account` |
@@ -737,4 +738,65 @@ export Excel. Requête : `b2bAggregates` dans `src/lib/sales-history-db.ts`.
   n'en auraient aucune sont écartées par le bornage et comptées dans `undatedPieces`
   (avertissement à l'écran). Cette même date sert à ranger Réassort / Hors-saison par année.
 - Volume de contrôle au 24/11/2026 : ≈ 702 000 pièces toutes saisons (hors PLV).
+
+## Création produits Texas (`/texas-creation`, menu Fichiers & exports) — GESTLOG-22
+
+Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Excel de la
+**Google Sheet collection** (« Collection MCS HIVER 27 ») :
+- **trame produits** = colonnes de l'export Texas **ExpPFTar** (feuille `PFTarif`, 71 colonnes) :
+  **une ligne par référence**, toutes les couleurs dans « Coloris spécifique »
+  (`752-Bleu marine§§213-Chocolat§§`) ;
+- **trame descriptions** = colonnes de **ExpPFComplements** (feuille `ComplémentsPF`) :
+  **deux lignes par produit** (ANG puis FRA), code produit **préfixé de la saison**
+  (`W27TMPULL_W001`). Côté ANG, « Libelle langue » = 1re ligne de la description anglaise et
+  « Libelle langue2 » = la saison (c'est ce que Texas remplit).
+
+**Architecture.** Toute la logique est pure et testée dans `src/lib/texas-creation/` :
+`referentiels.ts` (reconnaissance des exports Texas **à leur en-tête**, pas à leur nom),
+`collection.ts` (lecture de la sheet), `deduction.ts` (moteur), `trames.ts` (génération).
+La déduction tourne **dans le navigateur** (une correction se répercute instantanément) ; le
+serveur stocke les référentiels (`TexasRefItem`, `TexasTemplate`), l'apprentissage
+(`TexasArticle`) et les corrections (`TexasRule`). Écran : `src/components/texas-creation/`.
+
+**Pas de fichier de correspondance : on apprend.** Priorité : règle mémorisée → apprentissage
+→ indices faibles. Statut par valeur : `ok` / `guess` (orange, à relire) / `missing` (rouge,
+bloque la génération).
+- **Type de la référence** = 4 caractères après le préfixe de 2 lettres (TM**PULL**_W001,
+  SM**D201**_C001). Il donne famille stat, sous-famille, famille compta, code NCEE, gamme de
+  tailles et poids habituel (le plus fréquent du type ; `ok` si ≥ 80 % et ≥ 2 produits).
+  Type jamais vu → premier mot de la désignation, puis libellés des listes Texas trouvés
+  dans la désignation / la catégorie (colonne A), puis sous-famille → famille → compta.
+- **Couleur** « Marine 752 » → code 752 vérifié dans CFamCol (famille `000FRA000`
+  préférée, coloris bloqués écartés). Sans code → recherche par nom (orange).
+- **Tailles** « S au 4XL », « 29 au 44 », « TU », « L et 3XL », « S/M-L/XL-2XL/3XL » →
+  gamme + positions début/fin 1-based (XXL = 2XL). Gamme du type d'abord, sinon la gamme la
+  plus utilisée qui contient les tailles.
+- **Composition** : clé indépendante de l'écriture (`98% coton 2% élasthanne` = `2% EA, 98% CO`)
+  comparée aux libellés Composit. Absente → rouge : **la créer dans Texas** puis redéposer Composit.
+- **Fournisseur** : code de la sheet (le 1er si « A/B » ; à une lettre près d'un code Texas
+  connu → proposé) ; **origine** = origine habituelle du fournisseur dans Texas.
+- **Libellé** : désignation capitalisée, **raccourcie à 40 caractères** (le maximum observé
+  dans Texas) → orange.
+- Code **déjà présent dans Texas** (produits permanents `AM…`, `RM…` de la saison `000`,
+  connus par ExpPFComplements) → **décoché** par défaut. Référence en double dans la sheet → rouge.
+
+**Colonnes non déduites** : valeur prise par ≥ 90 % des lignes de l'export Texas déposé
+(`Gestion du stock = 1`, `Code département CEE = 075`…), sinon « » (l'écriture Texas d'une
+case vide). Tout est écrit **en texte** (zéros de tête des codes).
+
+**Corrections** (fenêtre d'une ligne) : classement → règle `TYPE` (fusionnée champ par champ),
+tailles → `TAILLES` (clé `type|texte`), composition → `COMPOSITION` (clé de composition),
+couleur → `COULEUR`, fournisseur → `FOURNISSEUR_CODE`, origine → `FOURNISSEUR`. Code produit,
+libellé et « Seulement pour ce produit » = saisies locales non mémorisées. Les règles se
+consultent / s'oublient dans l'onglet Référentiels.
+
+⚠️ **À vérifier au premier import réel** :
+- Texas exporte ses descriptions **entre guillemets** (`"Pantalon chino…"`, 5 304 / 5 304) ;
+  on les réécrit de même. Si Texas les garde littéralement à l'import, retirer les guillemets
+  dans `quoteDescription()` (`trames.ts`).
+- Les colonnes **prix** de PFTarif sont vides dans l'export du 30/11/2026 : les prix ne
+  passent pas par cette trame.
+- Au 30/11/2026, l'apprentissage ne repose que sur l'export **S27** (211 produits) : les types
+  d'hiver (PARK, MANT, GANT, BAGS…) sortent en orange/rouge. Déposer ExpPFTar **toutes
+  saisons** pour élargir l'apprentissage.
 

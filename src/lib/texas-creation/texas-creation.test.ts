@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import { parseTexasFile, templateDefaults } from "./referentiels";
+import { parseCollection, seasonFromFileName } from "./collection";
+import {
+  compositionKey,
+  deduceAll,
+  firstWord,
+  learn,
+  parseSizeSpec,
+  referenceType,
+  sizePositions,
+  type TexasContext,
+} from "./deduction";
+import { buildDescriptionRows, buildProductRows, colorisSpecifique, firstLine } from "./trames";
+
+// En-tête réduit de la trame produits Texas (ExpPFTar), dans l'ordre réel des colonnes utiles.
+const TAR_HEADERS = [
+  "Code saison", "Code produit", "Libellé 1", "Code marque", "Gamme de taille", "Taille début",
+  "Taille fin", "Gestion du stock", "Code famille compta", "Code famille stat",
+  "Code sous famille stat", "Code composition", "Code interne NCEE", "Code origine", "Poids",
+  "Code fournisseur", "Coloris spécifique (Code1-Libellé1 §§ Code2-Libellé2 §§ ...)", " ",
+];
+const tar = (code: string, label: string, fam: string, sfam: string, cpta: string, ncee: string, gamme: string, orig: string, poids: string, fourn: string) =>
+  ["S27", code, label, "000", gamme, "1", "7", "1", cpta, fam, sfam, "00002", ncee, orig, poids, fourn, "752-Bleu marine§§", null];
+
+const TAR_ROWS = [
+  TAR_HEADERS,
+  tar("SMCHML_C001", "Chemise ml lin unie", "CHE", "CML", "002", "001", "HAU", "TR", "0.3", "ENTEKS"),
+  tar("SMCHML_C002", "Chemise ml rayure", "CHE", "CML", "002", "001", "HAU", "TR", "0.3", "ENTEKS"),
+  tar("SMCHML_C003", "Chemise ml voile", "CHE", "CML", "002", "013", "HAU", "TR", "0.3", "ENTEKS"),
+  tar("SMPULL_C001", "Pull col rond", "KNI", "PUL", "028", "029", "HAU", "IT", "0.25", "ARETEX"),
+  tar("SMPULL_C002", "Pull col v", "KNI", "PUL", "028", "029", "HAU", "IT", "0.25", "ARETEX"),
+];
+
+function context(): TexasContext {
+  const p = parseTexasFile("PFTarif", TAR_ROWS);
+  if (!p || p.kind !== "TEMPLATE") throw new Error("trame non reconnue");
+  return {
+    lists: {
+      COLORIS: [{ code: "752", label: "Bleu marine" }, { code: "213", label: "Chocolat" }, { code: "630", label: "Violet figue" }],
+      FAMSTAT: [{ code: "CHE", label: "Chemise" }, { code: "KNI", label: "Knitwear" }, { code: "OUT", label: "Outerwear" }],
+      SFAMSTAT: [{ code: "CML", label: "Chemise ML" }, { code: "PUL", label: "Pull" }, { code: "PAR", label: "Parka" }],
+      FAMCPTA: [{ code: "002", label: "VENTES CHEMISES" }, { code: "028", label: "VENTES MAILLE" }, { code: "033", label: "VENTES OUTERWEAR" }],
+      GTAILLE: [
+        { code: "000", label: "Mono taille", sizes: ["TU"] },
+        { code: "HAU", label: "Taille Haut", sizes: ["S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL"] },
+        { code: "PAN", label: "Taille Pantalon", sizes: ["28", "29", "30", "31", "32", "33", "34", "36", "38", "40", "42", "44", "46"] },
+      ],
+      COMPOSIT: [{ code: "00007", label: "98% coton 2% élasthanne" }, { code: "00056", label: "80% laine 20% polyamide" }],
+      ORIGINE: [{ code: "TR", label: "TURQUIE" }, { code: "IT", label: "ITALIE" }],
+    },
+    learned: learn(p.articles),
+    rules: [],
+    existing: { AMBAGS_P006: ["000"] },
+  };
+}
+
+const SHEET = [
+  [null, " Références MCS", "désignation", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG"],
+  ["Knitwear", "TMPULL_W001", "Pull lambswool col rond", "Marine 752", "80% laine 20% polyamide", "S au 4XL", null, "ARETEX", "Pull en laine :\nCol rond.", "Lambswool jumper:\nCrew neck."],
+  ["Knitwear", null, null, "Chocolat 213", null, null, null, null, null, null],
+  ["Knitwear", null, null, "Violet figue", null, null, null, null, null, null],
+  [null, null, null, null, null, null, null, null, null, null],
+  ["Outerwear", "TMPARK_C001", "Parka armurée", "Marine 752", "?", "S au 2XL", "1200", "KATA", null, null],
+  ["Accessoires", "AMBAGS_P006", "Sac weekend cuir", "Chocolat 213", null, "TU", null, null, null, null],
+  ["Accessoires", "AMBAGS_P006", null, "Bleu 999", null, null, null, null, null, null],
+];
+
+describe("référentiels Texas", () => {
+  it("reconnaît les fichiers à leur en-tête", () => {
+    expect(parseTexasFile("FamStat", [["Code famille statistique", "Libellé"], ["000", "Sans"], ["CHE", "Chemise"]]))
+      .toEqual({ kind: "LIST", list: "FAMSTAT", items: [{ code: "000", label: "Sans" }, { code: "CHE", label: "Chemise" }] });
+    expect(parseTexasFile("x", [["Colonne inconnue"]])).toBeNull();
+  });
+
+  it("lit les gammes de tailles dans l'ordre Texas, bornées au nombre maxi", () => {
+    const r = parseTexasFile("GTaille", [
+      ["Code gamme", "Code langue", "Libellé", "Nombre tailles maxi", "Libellé taille 1 à X 1", "Libellé taille 1 à X 2", "Libellé taille 1 à X 3"],
+      ["CAS", "FRA", "Taille casquette", "2", "S/M", "L/XL", " "],
+    ]);
+    expect(r).toEqual({ kind: "LIST", list: "GTAILLE", items: [{ code: "CAS", label: "Taille casquette", sizes: ["S/M", "L/XL"] }] });
+  });
+
+  it("préfère la famille de coloris 000 et écarte les coloris bloqués", () => {
+    const r = parseTexasFile("CFamCol", [
+      ["Clé famille coloris PF", "Code coloris", "Libellé", "Bloqué"],
+      ["W27FRA000", "752", "Marine W27", "0"],
+      ["000FRA000", "752", "Bleu marine", "0"],
+      ["000FRA000", "001", "Blanc", "1"],
+    ]);
+    expect(r).toEqual({ kind: "LIST", list: "COLORIS", items: [{ code: "752", label: "Bleu marine" }] });
+  });
+
+  it("garde comme défaut la valeur d'une colonne présente sur 90 % des lignes", () => {
+    const d = templateDefaults(["A", "B"], [["1", "x"], ["1", "y"], ["1", "x"]]);
+    expect(d).toEqual({ A: "1", B: " " });
+  });
+
+  it("sépare saison et code dans l'export des descriptions", () => {
+    const r = parseTexasFile("ComplémentsPF", [
+      ["Code Produit", "Code Langue", "Description"],
+      ["S27SMACCE_C001", "ANG", "x"],
+      ["S27SMACCE_C001", "FRA", "y"],
+    ]);
+    expect(r?.kind === "TEMPLATE" && r.articles).toEqual([{ season: "S27", code: "SMACCE_C001", label: null, fields: null }]);
+  });
+});
+
+describe("Google Sheet collection", () => {
+  it("regroupe les couleurs sous leur référence et s'arrête aux lignes vides", () => {
+    const p = parseCollection(SHEET);
+    expect(p.map((x) => x.reference)).toEqual(["TMPULL_W001", "TMPARK_C001", "AMBAGS_P006"]);
+    expect(p[0].colors).toEqual(["Marine 752", "Chocolat 213", "Violet figue"]);
+    expect(p[2].colors).toEqual(["Chocolat 213", "Bleu 999"]);
+    expect(p[1].weightGrams).toBe(1200);
+  });
+
+  it("devine la saison Texas depuis le nom du fichier", () => {
+    expect(seasonFromFileName("Collection MCS HIVER 27.xlsx")).toBe("W27");
+    expect(seasonFromFileName("Collection MCS ETE 28.xlsx")).toBe("S28");
+    expect(seasonFromFileName("collection.xlsx")).toBe("");
+  });
+});
+
+describe("outils de déduction", () => {
+  it("lit le type dans la référence", () => {
+    expect(referenceType("TMPTCH_C001")).toBe("PTCH");
+    expect(referenceType("SMD201_C001")).toBe("D201");
+    expect(referenceType("TMMANT-W001")).toBe("MANT");
+    expect(firstWord("Gants en maille")).toBe("gant");
+  });
+
+  it("comprend les écritures de tailles de la sheet", () => {
+    const hau = ["S", "M", "L", "XL", "2XL", "3XL", "4XL"];
+    expect(sizePositions(parseSizeSpec("S au 4XL")!, hau)).toEqual({ debut: 1, fin: 7 });
+    expect(sizePositions(parseSizeSpec("S à  XXL")!, hau)).toEqual({ debut: 1, fin: 5 });
+    expect(sizePositions(parseSizeSpec("L et 3XL")!, ["L", "3XL"])).toEqual({ debut: 1, fin: 2 });
+    expect(sizePositions(parseSizeSpec("S/M-L/XL-2XL/3XL")!, ["S-M", "L-XL", "2XL-3XL"])).toEqual({ debut: 1, fin: 3 });
+    expect(sizePositions(parseSizeSpec("TU")!, ["TU"])).toEqual({ debut: 1, fin: 1 });
+    expect(parseSizeSpec("28*16*7")).toBeNull();
+  });
+
+  it("compare les compositions quelle que soit l'écriture", () => {
+    expect(compositionKey("98% coton 2% élasthanne")).toBe(compositionKey("2% EA, 98% CO"));
+    expect(compositionKey("80% laine 20% polyamide")).not.toBe(compositionKey("80% polyester 20% laine"));
+  });
+});
+
+describe("déduction d'une collection", () => {
+  const ctx = context();
+  const lines = deduceAll(parseCollection(SHEET), ctx);
+  const [pull, parka, bag] = lines;
+
+  it("déduit un type connu à partir des produits Texas", () => {
+    expect(pull.fields.famStat).toMatchObject({ value: "KNI", status: "ok" });
+    expect(pull.fields.sFamStat.value).toBe("PUL");
+    expect(pull.fields.famCpta.value).toBe("028");
+    expect(pull.fields.gamme.value).toBe("HAU");
+    expect([pull.fields.tailleDebut.value, pull.fields.tailleFin.value]).toEqual(["1", "7"]);
+    expect(pull.fields.composition).toMatchObject({ value: "00056", status: "ok" });
+    expect(pull.fields.origine).toMatchObject({ value: "IT", status: "ok" });
+    expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
+  });
+
+  it("devine un type inconnu sans le valider, et bloque ce qui manque", () => {
+    expect(parka.fields.sFamStat).toMatchObject({ value: "PAR", status: "guess" });
+    expect(parka.fields.famStat).toMatchObject({ value: "OUT", status: "guess" });
+    expect(parka.fields.composition.status).toBe("missing");
+    expect(parka.fields.poids.value).toBe("1.2");
+    expect(parka.status).toBe("missing");
+  });
+
+  it("signale un produit déjà dans Texas et une couleur inconnue", () => {
+    expect(bag.existsIn).toEqual(["000"]);
+    expect(bag.colors[1]).toMatchObject({ code: "999", status: "missing" });
+  });
+
+  it("applique les règles mémorisées et les saisies à la main", () => {
+    const withRules: TexasContext = {
+      ...ctx,
+      rules: [
+        { kind: "TYPE", key: "PARK", value: { famStat: "OUT", famCpta: "033", ncee: "020" } },
+        { kind: "COMPOSITION", key: compositionKey("?"), value: { code: "00056" } },
+      ],
+    };
+    const [, p] = deduceAll(parseCollection(SHEET), withRules, {
+      [`${parka.source.row}:TMPARK_C001`]: { composition: "00007" },
+    });
+    expect(p.fields.famStat).toMatchObject({ value: "OUT", status: "ok" });
+    expect(p.fields.famCpta).toMatchObject({ value: "033", status: "ok" });
+    expect(p.fields.composition).toMatchObject({ value: "00007", status: "ok" });
+  });
+
+  it("rejette un code absent de la liste Texas", () => {
+    const [p] = deduceAll(parseCollection(SHEET), ctx, { [`${pull.source.row}:TMPULL_W001`]: { famStat: "ZZZ" } });
+    expect(p.fields.famStat.status).toBe("missing");
+  });
+});
+
+describe("génération des trames", () => {
+  const ctx = context();
+  const tpl = parseTexasFile("PFTarif", TAR_ROWS);
+  if (!tpl || tpl.kind !== "TEMPLATE") throw new Error();
+  const [pull] = deduceAll(parseCollection(SHEET), ctx);
+
+  it("remplit la trame produits dans l'ordre exact des colonnes Texas", () => {
+    const rows = buildProductRows([pull], tpl, "W27", "000");
+    expect(rows[0]).toEqual(TAR_HEADERS);
+    const r = Object.fromEntries(TAR_HEADERS.map((h, i) => [h, rows[1][i]]));
+    expect(r["Code saison"]).toBe("W27");
+    expect(r["Code produit"]).toBe("TMPULL_W001");
+    expect(r["Code famille stat"]).toBe("KNI");
+    expect(r["Gestion du stock"]).toBe("1"); // constante de l'export
+    expect(r["Code composition"]).toBe("00056");
+    expect(colorisSpecifique(pull)).toBe("752-Bleu marine§§213-Chocolat§§630-Violet figue§§");
+  });
+
+  it("écrit deux lignes de description par produit, anglais puis français", () => {
+    const t = { sheetName: "ComplémentsPF", headers: ["Code Produit", "Code Langue", "Description", "Libelle langue", "Libelle langue2"], defaults: {} };
+    const rows = buildDescriptionRows([pull], t, "W27");
+    expect(rows.slice(1)).toEqual([
+      ["W27TMPULL_W001", "ANG", '"Lambswool jumper:\nCrew neck."', "Lambswool jumper", "W27"],
+      ["W27TMPULL_W001", "FRA", '"Pull en laine :\nCol rond."', " ", " "],
+    ]);
+    expect(firstLine("\n Titre :\nsuite")).toBe("Titre");
+  });
+});

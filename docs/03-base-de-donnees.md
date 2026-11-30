@@ -32,7 +32,7 @@ Quand tu ajoutes un champ : édite `prisma/schema.prisma`, fais `npx prisma gene
 local (pour que TypeScript voie le champ), code, et le `db push` du déploiement créera la
 colonne.
 
-## Catalogue des modèles (43)
+## Catalogue des modèles (47)
 
 ### Référentiel produit
 - **`Product`** — produit = couple **(reference, color)** unique. Champs clés : `reference`,
@@ -128,6 +128,17 @@ colonne.
   1er / dernier jour vu et jour de retrait. TIO ne date rien : dates = nos relevés
   (`presentAtStart` / `removedBeforeTracking` = déjà là / déjà retiré au 1er relevé). Voir
   [`08`](08-fonctionnalites.md#suivi-des-collections-suivi-collections-menu-analyse).
+
+### Création produits Texas (voir `08-fonctionnalites.md`)
+- **`TexasRefItem`** — listes Texas `(list, code)` unique : COLORIS, FAMSTAT, SFAMSTAT,
+  FAMCPTA, GTAILLE (`sizes` = libellés de tailles séparés par « | »), MARQUE, ORIGINE,
+  COMPOSIT. Un nouveau dépôt **remplace** la liste.
+- **`TexasTemplate`** — les deux trames (`kind` PRODUITS / DESCRIPTIONS) : colonnes exactes
+  (`headers`) et valeurs par défaut (`defaults`).
+- **`TexasArticle`** — produits déjà dans Texas `(season, code)` : base d'apprentissage.
+  `fields` (colonne → valeur) seulement s'ils viennent d'ExpPFTar ; null = code connu par
+  ExpPFComplements.
+- **`TexasRule`** — corrections mémorisées `(kind, key)` → `value` JSON, `updatedBy`.
 
 ### Système & auth
 - **`User`** — utilisateur. `name`, **`code`** (unique, 4 chiffres — sert d'identifiant ET

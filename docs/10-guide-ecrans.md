@@ -18,7 +18,7 @@ par étape du flux métier**, pas à plat : 26 entrées alignées devenaient ill
 | **Commandes** | Commandes client, Lancement de commande, Contrôle commandes, Vente en conditionnelle |
 | **Répartition & expédition** | Répartition, Répartition magasin, Préparation, Livraisons, Vue dépôt, Récap clients, À vendre |
 | **Analyse** | Statistiques, Comparaison saisons / catalogues, Comparaison clients |
-| **Fichiers & exports** | Fichier d'intégration CC, Exports |
+| **Fichiers & exports** | Fichier d'intégration CC, Création produits Texas, Exports |
 | *(premier niveau)* | **BtoC** |
 | **Réglages** | Configuration, Utilisateurs *(admin)* |
 | *(bas de menu)* | Centre d'aide, Mon compte |
@@ -805,6 +805,19 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - **Source** : fichier `.xlsx` uploadé + `Product.sizeScale`. Logique pure
   `src/lib/repartition.ts` (testée). ⚠️ distinct de la **Répartition (allocation)**.
 - **Pièges** : réfs hors catalogue → `missingRefs` ; pièces hors grille → `totalDropped`.
+
+## Création produits Texas (`/texas-creation`)
+
+- **Rôle** : produire les deux fichiers d'import produits de Texas Win (produits + descriptions)
+  à partir de l'export Excel de la Google Sheet collection, sans fichier de correspondance.
+- **Source** : la sheet déposée (lue dans le navigateur) + les référentiels Texas stockés en
+  base (onglet « Référentiels Texas » : listes, trames, produits déjà créés, corrections).
+- **Fonctionnalités** : déduction automatique des codes (famille, sous-famille, compta, NCEE,
+  gamme/tailles, coloris, composition, fournisseur, origine, poids), statut par case
+  (blanc / orange / rouge), fenêtre de correction mémorisée, génération des deux `.xlsx`.
+- **Impacts** : aucun sur les autres écrans ; n'écrit rien dans Texas (l'import reste manuel).
+- **Pièges** : voir [`08`](08-fonctionnalites.md#création-produits-texas-texas-creation-menu-fichiers--exports--gestlog-22)
+  (guillemets des descriptions, apprentissage limité à S27, compositions à créer dans Texas).
 
 ## Fichier d'intégration CC (`/integration-cc`)
 - **Rôle** : transformer un export **EAN / BL** (format Texas, ~77 colonnes) en **fichier

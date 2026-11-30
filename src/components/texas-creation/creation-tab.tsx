@@ -1,0 +1,356 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import * as XLSX from "xlsx";
+import { toast } from "sonner";
+import { AlertTriangle, Download, FileSpreadsheet, Upload, X } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { fileStamp } from "@/lib/file-stamp";
+import {
+  isCollectionSheet,
+  parseCollection,
+  seasonFromFileName,
+  type CollectionProduct,
+} from "@/lib/texas-creation/collection";
+import { deduceAll, worst, type Field, type LineOverrides, type Status, type TexasLine } from "@/lib/texas-creation/deduction";
+import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/trames";
+import { LineEditor } from "./line-editor";
+import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
+
+type Filter = "all" | Status | "selected";
+
+function download(rows: string[][], sheetName: string, fileName: string) {
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws["!cols"] = rows[0].map((h) => ({ wch: Math.min(40, Math.max(8, h.length + 2)) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  XLSX.writeFile(wb, fileName);
+}
+
+function Cell({ f, children, className }: { f: Field | Field[]; children: React.ReactNode; className?: string }) {
+  const fs = Array.isArray(f) ? f : [f];
+  const s = worst(...fs.map((x) => x.status));
+  const notes = fs.map((x) => x.note).filter(Boolean).join(" · ");
+  return (
+    <TableCell className={cn("whitespace-nowrap text-sm", STATUS_STYLE[s], className)} title={notes || undefined}>
+      {children}
+    </TableCell>
+  );
+}
+
+export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload: () => Promise<void> }) {
+  const [fileName, setFileName] = useState("");
+  const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
+  const [sheets, setSheets] = useState<string[]>([]);
+  const [sheet, setSheet] = useState("");
+  const [products, setProducts] = useState<CollectionProduct[]>([]);
+  const [season, setSeason] = useState("");
+  const [brand, setBrand] = useState("000");
+  const [overrides, setOverrides] = useState<Record<string, LineOverrides>>({});
+  const [toggles, setToggles] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState<Filter>("all");
+  const [editing, setEditing] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const lines = useMemo(() => deduceAll(products, ctx, overrides), [products, ctx, overrides]);
+  const isSelected = (l: TexasLine) =>
+    l.status !== "missing" && (toggles[l.key] ?? l.existsIn.length === 0);
+  const chosen = lines.filter(isSelected);
+  const counts = { ok: 0, guess: 0, missing: 0 };
+  for (const l of lines) counts[l.status]++;
+  const visible = lines.filter((l) =>
+    filter === "all" ? true : filter === "selected" ? isSelected(l) : l.status === filter
+  );
+  const editLine = lines.find((l) => l.key === editing);
+
+  const tplP = ctx.templates.PRODUITS;
+  const tplD = ctx.templates.DESCRIPTIONS;
+  const missingSetup = [
+    !tplP && "la trame produits (ExpPFTar)",
+    !tplD && "la trame descriptions (ExpPFComplements)",
+    !ctx.summary.lists.COLORIS && "la liste des couleurs",
+    !ctx.summary.lists.GTAILLE && "les gammes de tailles",
+    !ctx.summary.lists.COMPOSIT && "les compositions",
+  ].filter(Boolean) as string[];
+
+  const reset = () => {
+    setFileName("");
+    setWorkbook(null);
+    setSheets([]);
+    setSheet("");
+    setProducts([]);
+    setOverrides({});
+    setToggles({});
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const loadSheet = (wb: XLSX.WorkBook, name: string) => {
+    setSheet(name);
+    setProducts(parseCollection(sheetRows(wb, name)));
+    setOverrides({});
+    setToggles({});
+  };
+
+  const handleFile = async (f: File) => {
+    try {
+      const wb = XLSX.read(await f.arrayBuffer());
+      const usable = wb.SheetNames.filter((n) => isCollectionSheet(sheetRows(wb, n)));
+      if (usable.length === 0) {
+        toast.error("Format non reconnu", {
+          description: "Aucune feuille avec les colonnes « Références MCS », « désignation » et « COULEURS MCS ».",
+        });
+        return;
+      }
+      setFileName(f.name);
+      setWorkbook(wb);
+      setSheets(usable);
+      setSeason(seasonFromFileName(f.name) || season);
+      // La feuille principale est celle qui porte les descriptions (la feuille « Marketing »
+      // reprend la même collection sans elles) : on prend celle qui a le plus de références.
+      const best = usable
+        .map((n) => ({ n, c: parseCollection(sheetRows(wb, n)).filter((p) => p.descriptionFr || p.descriptionEn).length }))
+        .sort((a, b) => b.c - a.c)[0].n;
+      loadSheet(wb, best);
+    } catch {
+      toast.error("Impossible de lire le fichier");
+    }
+  };
+
+  const generate = () => {
+    if (!tplP || !tplD) return;
+    const s = season.trim().toUpperCase();
+    if (!/^[A-Z0-9]{3}$/.test(s)) {
+      toast.error("Saison Texas invalide", { description: "3 caractères, ex. W27 ou S28." });
+      return;
+    }
+    const stamp = fileStamp();
+    download(buildProductRows(chosen, tplP, s, brand), tplP.sheetName, `texas_produits_${s}_${stamp}.xlsx`);
+    const desc = buildDescriptionRows(chosen, tplD, s);
+    if (desc.length > 1) download(desc, tplD.sheetName, `texas_descriptions_${s}_${stamp}.xlsx`);
+    toast.success(`${chosen.length} produit(s) générés`, {
+      description: desc.length > 1 ? `${desc.length - 1} lignes de description` : "aucune description dans la sheet",
+    });
+  };
+
+  return (
+    <div className="space-y-6">
+      {missingSetup.length > 0 && (
+        <Card className="border-amber-200 bg-amber-50/50">
+          <CardContent className="flex items-start gap-2 text-sm text-amber-800">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              Il manque {missingSetup.join(", ")}. Dépose-les dans l&apos;onglet « Référentiels Texas »
+              avant de générer.
+            </span>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50">
+              <FileSpreadsheet className="h-5 w-5 text-emerald-600" />
+            </div>
+            <div>
+              <CardTitle className="text-base">Collection (export de la Google Sheet)</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Dans Google Sheets : Fichier → Télécharger → Microsoft Excel, puis dépose le fichier ici.
+              </p>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors hover:bg-muted/40">
+            <Upload className="h-6 w-6 text-muted-foreground" />
+            <span className="text-sm font-medium">{fileName || "Choisir le fichier .xlsx de la collection"}</span>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".xlsx,.xls"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleFile(f);
+              }}
+            />
+          </label>
+
+          <div className="flex flex-wrap items-end gap-4">
+            {sheets.length > 1 && workbook && (
+              <div className="space-y-1">
+                <label className="text-xs font-medium">Feuille</label>
+                <select
+                  className="h-8 rounded-md border bg-background px-2 text-sm"
+                  value={sheet}
+                  onChange={(e) => loadSheet(workbook, e.target.value)}
+                >
+                  {sheets.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Saison Texas</label>
+              <Input value={season} onChange={(e) => setSeason(e.target.value.toUpperCase())} placeholder="W27" className="h-8 w-24" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Marque</label>
+              <select className="h-8 rounded-md border bg-background px-2 text-sm" value={brand} onChange={(e) => setBrand(e.target.value)}>
+                {(ctx.lists.MARQUE?.length ? ctx.lists.MARQUE : [{ code: "000", label: "MCS" }]).map((m) => (
+                  <option key={m.code} value={m.code}>
+                    {m.code} — {m.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {products.length > 0 && (
+              <Button variant="outline" size="sm" onClick={reset} className="gap-2">
+                <X className="h-4 w-4" /> Réinitialiser
+              </Button>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {lines.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["all", `Toutes (${lines.length})`],
+                  ["ok", `${STATUS_LABEL.ok} (${counts.ok})`],
+                  ["guess", `${STATUS_LABEL.guess} (${counts.guess})`],
+                  ["missing", `${STATUS_LABEL.missing} (${counts.missing})`],
+                  ["selected", `Sélectionnées (${chosen.length})`],
+                ] as [Filter, string][]
+              ).map(([k, label]) => (
+                <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => setFilter(k)} className="gap-2">
+                  {k !== "all" && k !== "selected" && <StatusDot status={k} />}
+                  {label}
+                </Button>
+              ))}
+            </div>
+            <Button onClick={generate} disabled={chosen.length === 0 || !tplP || !tplD} className="gap-2">
+              <Download className="h-4 w-4" /> Générer les trames ({chosen.length} produits)
+            </Button>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            Clique sur une ligne pour la corriger. <span className={cn("rounded px-1", STATUS_STYLE.guess)}>Orange</span> =
+            deviné, à relire ; <span className={cn("rounded px-1", STATUS_STYLE.missing)}>rouge</span> = introuvable,
+            la ligne ne peut pas être générée. Survole une case pour voir d&apos;où vient la valeur. Les codes
+            déjà présents dans Texas sont décochés.
+          </p>
+
+          <Card>
+            <CardContent className="p-0">
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-8" />
+                      <TableHead>Référence</TableHead>
+                      <TableHead>Libellé</TableHead>
+                      <TableHead>Fam. / S-fam. / Compta</TableHead>
+                      <TableHead>NCEE</TableHead>
+                      <TableHead>Tailles</TableHead>
+                      <TableHead>Couleurs</TableHead>
+                      <TableHead>Compo.</TableHead>
+                      <TableHead>Fourn. → origine</TableHead>
+                      <TableHead>Poids</TableHead>
+                      <TableHead>Desc.</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {visible.map((l) => {
+                      const f = l.fields;
+                      const colorStatus = worst(...l.colors.map((c) => c.status), l.colors.length ? "ok" : "missing");
+                      return (
+                        <TableRow key={l.key} className="cursor-pointer" onClick={() => setEditing(l.key)}>
+                          <TableCell onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4"
+                                checked={isSelected(l)}
+                                disabled={l.status === "missing"}
+                                onChange={(e) => setToggles((t) => ({ ...t, [l.key]: e.target.checked }))}
+                                aria-label={`Générer ${f.code.value}`}
+                              />
+                              <StatusDot status={l.status} />
+                            </div>
+                          </TableCell>
+                          <Cell f={f.code} className="font-mono text-xs">
+                            {f.code.value || "—"}
+                            {l.existsIn.length > 0 && (
+                              <Badge variant="outline" className="ml-2">
+                                déjà dans Texas
+                              </Badge>
+                            )}
+                          </Cell>
+                          <Cell f={f.libelle} className="max-w-64 truncate">
+                            {f.libelle.value}
+                          </Cell>
+                          <Cell f={[f.famStat, f.sFamStat, f.famCpta]} className="font-mono text-xs">
+                            {f.famStat.value || "?"} / {f.sFamStat.value || "?"} / {f.famCpta.value || "?"}
+                          </Cell>
+                          <Cell f={f.ncee} className="font-mono text-xs">
+                            {f.ncee.value || "?"}
+                          </Cell>
+                          <Cell f={[f.gamme, f.tailleDebut, f.tailleFin]} className="font-mono text-xs">
+                            {f.gamme.value || "?"} {f.tailleDebut.value || "?"}→{f.tailleFin.value || "?"}
+                          </Cell>
+                          <TableCell
+                            className={cn("whitespace-nowrap text-xs", STATUS_STYLE[colorStatus])}
+                            title={l.colors.map((c) => `${c.raw} → ${c.code || "?"} ${c.label}${c.note ? ` (${c.note})` : ""}`).join("\n")}
+                          >
+                            {l.colors.length} coul.
+                            {l.colors.some((c) => c.status === "missing") && " · à compléter"}
+                          </TableCell>
+                          <Cell f={f.composition} className="font-mono text-xs">
+                            {f.composition.value || "?"}
+                          </Cell>
+                          <Cell f={[f.fournisseur, f.origine]} className="text-xs">
+                            {f.fournisseur.value || "?"} → {f.origine.value || "?"}
+                          </Cell>
+                          <Cell f={f.poids} className="text-xs">
+                            {f.poids.value || "?"}
+                          </Cell>
+                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                            {[l.descriptionFr && "FR", l.descriptionEn && "EN"].filter(Boolean).join(" + ") || "—"}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {editLine && (
+        <LineEditor
+          line={editLine}
+          ctx={ctx}
+          onClose={() => setEditing(null)}
+          onSaved={async (local) => {
+            if (Object.keys(local).length) {
+              setOverrides((o) => ({ ...o, [editLine.key]: { ...o[editLine.key], ...local } }));
+            }
+            await reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
