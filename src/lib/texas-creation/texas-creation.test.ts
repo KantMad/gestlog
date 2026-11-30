@@ -18,10 +18,13 @@ const TAR_HEADERS = [
   "Code saison", "Code produit", "Libellé 1", "Code marque", "Gamme de taille", "Taille début",
   "Taille fin", "Gestion du stock", "Code famille compta", "Code famille stat",
   "Code sous famille stat", "Code composition", "Code interne NCEE", "Code origine", "Poids",
-  "Code fournisseur", "Coloris spécifique (Code1-Libellé1 §§ Code2-Libellé2 §§ ...)", " ",
+  "Code fournisseur", "Tarif-Saison tarif", "Prix 1ère taille", "Prix 2ème taille", "Prix 3ème taille",
+  "Prix 4ème taille", "Prix 5ème taille", "Prix 6ème taille", "Prix 7ème taille", "Prix 8ème taille",
+  "Coloris spécifique (Code1-Libellé1 §§ Code2-Libellé2 §§ ...)", " ",
 ];
 const tar = (code: string, label: string, fam: string, sfam: string, cpta: string, ncee: string, gamme: string, orig: string, poids: string, fourn: string) =>
-  ["S27", code, label, "000", gamme, "1", "7", "1", cpta, fam, sfam, "00002", ncee, orig, poids, fourn, "752-Bleu marine§§", null];
+  ["S27", code, label, "000", gamme, "1", "7", "1", cpta, fam, sfam, "00002", ncee, orig, poids, fourn,
+   "000-S27", "33", "33", "33", "33", "33", "33", "33", " ", "752-Bleu marine§§", null];
 
 const TAR_ROWS = [
   TAR_HEADERS,
@@ -30,6 +33,9 @@ const TAR_ROWS = [
   tar("SMCHML_C003", "Chemise ml voile", "CHE", "CML", "002", "013", "HAU", "TR", "0.3", "ENTEKS"),
   tar("SMPULL_C001", "Pull col rond", "KNI", "PUL", "028", "029", "HAU", "IT", "0.25", "ARETEX"),
   tar("SMPULL_C002", "Pull col v", "KNI", "PUL", "028", "029", "HAU", "IT", "0.25", "ARETEX"),
+  // Vieille fiche : « 000 » = non renseigné, ne doit pas compter dans l'apprentissage.
+  tar("SMPULL_C003", "Pull ancien", "KNI", "PUL", "028", "000", "HAU", "000", "0", "ARETEX"),
+  tar("SMPULL_C004", "Pull ancien 2", "KNI", "PUL", "028", "000", "HAU", "000", "0", "ARETEX"),
 ];
 
 function context(): TexasContext {
@@ -56,8 +62,8 @@ function context(): TexasContext {
 }
 
 const SHEET = [
-  [null, " Références MCS", "désignation", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG"],
-  ["Knitwear", "TMPULL_W001", "Pull lambswool col rond", "Marine 752", "80% laine 20% polyamide", "S au 4XL", null, "ARETEX", "Pull en laine :\nCol rond.", "Lambswool jumper:\nCrew neck."],
+  [null, " Références MCS", "désignation", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG", "prix whosale détaillant", "PVTTC détaillant"],
+  ["Knitwear", "TMPULL_W001", "Pull lambswool col rond", "Marine 752", "80% laine 20% polyamide", "S au 4XL", null, "ARETEX", "Pull en laine :\nCol rond.", "Lambswool jumper:\nCrew neck.", "36,3333", "109"],
   ["Knitwear", null, null, "Chocolat 213", null, null, null, null, null, null],
   ["Knitwear", null, null, "Violet figue", null, null, null, null, null, null],
   [null, null, null, null, null, null, null, null, null, null],
@@ -159,6 +165,9 @@ describe("déduction d'une collection", () => {
     expect([pull.fields.tailleDebut.value, pull.fields.tailleFin.value]).toEqual(["1", "7"]);
     expect(pull.fields.composition).toMatchObject({ value: "00056", status: "ok" });
     expect(pull.fields.origine).toMatchObject({ value: "IT", status: "ok" });
+    // Les deux fiches « 000 » ne font pas tomber le NCEE 029 sous les 80 %.
+    expect(pull.fields.ncee).toMatchObject({ value: "029", status: "ok" });
+    expect(pull.prices).toEqual([{ tarif: "000", value: "36.33", status: "ok" }]);
     expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
   });
 
@@ -213,6 +222,25 @@ describe("génération des trames", () => {
     expect(r["Gestion du stock"]).toBe("1"); // constante de l'export
     expect(r["Code composition"]).toBe("00056");
     expect(colorisSpecifique(pull)).toBe("752-Bleu marine§§213-Chocolat§§630-Violet figue§§");
+    expect(r["Tarif-Saison tarif"]).toBe("000-W27");
+    expect([1, 2, 7, 8].map((n) => r[`Prix ${n}${n === 1 ? "ère" : "ème"} taille`])).toEqual(["36.33", "36.33", "36.33", " "]);
+  });
+
+  it("répète le produit une fois par tarif, sans ligne de tarif quand il n'y a pas de prix", () => {
+    const withTarifs: TexasContext = {
+      ...ctx,
+      rules: [{ kind: "TARIFS", key: "config", value: { "000": "prix whosale detaillant", "001": "pvttc detaillant" } }],
+    };
+    const [p, parka] = deduceAll(parseCollection(SHEET), withTarifs);
+    const rows = buildProductRows([p, parka], tpl, "W27", "000");
+    const iTarif = TAR_HEADERS.indexOf("Tarif-Saison tarif");
+    const iCode = TAR_HEADERS.indexOf("Code produit");
+    expect(rows.slice(1).map((r) => [r[iCode], r[iTarif]])).toEqual([
+      ["TMPULL_W001", "000-W27"],
+      ["TMPULL_W001", "001-W27"],
+      ["TMPARK_C001", " "],
+    ]);
+    expect(parka.prices.every((x) => x.status === "guess")).toBe(true);
   });
 
   it("écrit deux lignes de description par produit, anglais puis français", () => {

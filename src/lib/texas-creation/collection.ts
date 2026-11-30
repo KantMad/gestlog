@@ -22,6 +22,8 @@ export interface CollectionProduct {
   supplier: string;
   descriptionFr: string;
   descriptionEn: string;
+  /** Toutes les cellules de la 1re ligne de la référence, par en-tête normalisé (prix…). */
+  values: Record<string, string>;
 }
 
 const COLUMNS = {
@@ -65,6 +67,23 @@ export function isCollectionSheet(rows: unknown[][]): boolean {
   return c.designation >= 0 && c.color >= 0;
 }
 
+/** En-têtes de la feuille collection (libellé d'origine + forme normalisée), pour choisir
+ *  la colonne de prix de chaque tarif. */
+export function collectionHeaders(rows: unknown[][]): { label: string; key: string }[] {
+  const hi = findHeaderRow(rows);
+  if (hi < 0) return [];
+  const seen = new Set<string>();
+  const out: { label: string; key: string }[] = [];
+  for (const h of rows[hi] ?? []) {
+    const label = cell(h);
+    const key = norm(label);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ label, key });
+  }
+  return out;
+}
+
 function grams(v: unknown): number | null {
   const s = cell(v).replace(",", ".").replace(/[^\d.]/g, "");
   const n = Number(s);
@@ -75,6 +94,7 @@ export function parseCollection(rows: unknown[][]): CollectionProduct[] {
   const hi = findHeaderRow(rows);
   if (hi < 0) return [];
   const c = findColumns((rows[hi] ?? []).map(cell));
+  const headers = (rows[hi] ?? []).map((h) => norm(cell(h)));
   const get = (r: unknown[], k: ColumnKey) => (c[k] >= 0 ? cell(r[c[k]]) : "");
 
   const out: CollectionProduct[] = [];
@@ -98,6 +118,13 @@ export function parseCollection(rows: unknown[][]): CollectionProduct[] {
         supplier: get(r, "supplier"),
         descriptionFr: get(r, "descriptionFr"),
         descriptionEn: get(r, "descriptionEn"),
+        // `reverse` : en cas d'en-tête en double, la PREMIÈRE colonne l'emporte.
+        values: Object.fromEntries(
+          headers
+            .map((h, j) => [h, cell(r[j])] as const)
+            .filter(([h, v]) => h && v)
+            .reverse()
+        ),
       };
       out.push(cur);
     } else if (!ref && !color) {

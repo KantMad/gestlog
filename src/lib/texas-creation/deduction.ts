@@ -63,6 +63,32 @@ export interface TexasRuleValue {
   value: Record<string, string>;
 }
 
+/**
+ * Tarifs à générer : code tarif Texas → en-tête (normalisé) de la colonne de prix dans la
+ * sheet. Chaque tarif donne UNE ligne de plus dans la trame produits (le produit y est
+ * répété). Réglable à l'écran (règle `TARIFS|config`).
+ */
+export const DEFAULT_TARIFS: Record<string, string> = { "000": "prix whosale detaillant" };
+
+export function tarifsOf(ctx: TexasContext): Record<string, string> {
+  const r = ctx.rules.find((x) => x.kind === "TARIFS" && x.key === "config");
+  return r && Object.keys(r.value).length ? r.value : DEFAULT_TARIFS;
+}
+
+/** « 36,3333 » → « 36.33 ». Vide, zéro ou illisible → "". */
+export function priceValue(raw: string | undefined): string {
+  const n = Number(String(raw ?? "").replace(/\s|€/g, "").replace(",", "."));
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return String(Math.round(n * 100) / 100);
+}
+
+export interface PriceLine {
+  tarif: string;
+  value: string;
+  status: Status;
+  note?: string;
+}
+
 export interface TexasContext {
   lists: Partial<Record<RefList, RefItem[]>>;
   learned: Learned;
@@ -93,9 +119,10 @@ export function firstWord(label: string): string {
 function mostCommon(values: string[]): Stat | undefined {
   const counts = new Map<string, number>();
   for (const v of values) if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+  const total = values.filter(Boolean).length;
   let best: Stat | undefined;
   for (const [value, count] of counts) {
-    if (!best || count > best.count) best = { value, count, total: values.length };
+    if (!best || count > best.count) best = { value, count, total };
   }
   return best;
 }
@@ -141,8 +168,15 @@ export interface LearnArticle {
 
 export function learn(articles: LearnArticle[]): Learned {
   const withFields = articles.filter((a) => a.fields);
-  const f = (a: LearnArticle, field: keyof typeof ARTICLE_COLUMNS) =>
-    (a.fields?.[ARTICLE_COLUMNS[field]] ?? "").trim();
+  // « 000 » (et un poids « 0 ») est l'écriture Texas de « non renseigné » sur les vieilles
+  // fiches : 805 des 3 064 produits de l'historique ont un NCEE « 000 ». Compté comme une
+  // valeur, il l'emporterait sur le vrai code des fiches récentes. Seule la gamme « 000 »
+  // (mono taille) est une vraie valeur.
+  const f = (a: LearnArticle, field: keyof typeof ARTICLE_COLUMNS) => {
+    const v = (a.fields?.[ARTICLE_COLUMNS[field]] ?? "").trim();
+    if (field !== "gamme" && (v === "000" || (field === "poids" && Number(v) === 0))) return "";
+    return v;
+  };
 
   const statsFor = (list: LearnArticle[]) => {
     const out: Partial<Record<TypeField, Stat>> = {};
@@ -304,6 +338,8 @@ export interface TexasLine {
   type: string;
   fields: Record<LineField, Field>;
   colors: ColorLine[];
+  /** Un prix par tarif configuré ; un prix vide = pas de ligne pour ce tarif. */
+  prices: PriceLine[];
   descriptionFr: string;
   descriptionEn: string;
   /** Saisons Texas où ce code produit existe déjà (vide = nouveau produit). */
@@ -615,9 +651,17 @@ export function deduceLine(
   const colors = p.colors.map((c) => R.color(c));
   const existsIn = ctx.existing[code] ?? [];
 
+  const prices: PriceLine[] = Object.entries(tarifsOf(ctx)).map(([tarif, column]) => {
+    const value = priceValue(p.values?.[column]);
+    return value
+      ? { tarif, value, status: "ok" }
+      : { tarif, value: "", status: "guess", note: `pas de prix dans la colonne « ${column} » : pas de ligne pour le tarif ${tarif}` };
+  });
+
   const status = worst(
     ...Object.values(fields).map((f) => f.status),
     ...colors.map((c) => c.status),
+    ...prices.map((x) => x.status),
     colors.length === 0 ? "missing" : "ok"
   );
 
@@ -627,6 +671,7 @@ export function deduceLine(
     type,
     fields,
     colors,
+    prices,
     descriptionFr: p.descriptionFr,
     descriptionEn: p.descriptionEn,
     existsIn,

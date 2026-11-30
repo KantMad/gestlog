@@ -1,0 +1,103 @@
+"use client";
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { Plus, Trash2 } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { saveRule } from "./shared";
+
+// Tarifs générés dans la trame produits : chaque tarif = une ligne de plus par produit
+// (« Tarif-Saison tarif » = <code>-<saison>), son prix lu dans la colonne choisie de la
+// sheet. Mémorisé une fois pour toutes (règle TARIFS|config).
+export function TarifsCard({
+  tarifs,
+  headers,
+  onSaved,
+}: {
+  tarifs: Record<string, string>;
+  headers: { label: string; key: string }[];
+  onSaved: () => Promise<void>;
+}) {
+  const initial = Object.entries(tarifs).map(([code, column]) => ({ code, column }));
+  const [rows, setRows] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify(rows) !== JSON.stringify(initial);
+
+  const save = async () => {
+    const clean = rows.map((r) => ({ code: r.code.trim(), column: r.column })).filter((r) => r.code && r.column);
+    if (clean.some((r) => !/^[A-Z0-9]{3}$/i.test(r.code))) {
+      toast.error("Un code tarif fait 3 caractères (ex. 000)");
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveRule({
+        kind: "TARIFS",
+        key: "config",
+        value: Object.fromEntries(clean.map((r) => [r.code.toUpperCase(), r.column])),
+      });
+      await onSaved();
+      toast.success("Tarifs enregistrés");
+    } catch {
+      toast.error("Enregistrement impossible");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const known = new Set(headers.map((h) => h.key));
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Tarifs</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Un tarif = une ligne de plus par produit dans la trame, avec le prix de la colonne
+          choisie (arrondi à 2 décimales) recopié sur toutes ses tailles.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex flex-wrap items-center gap-2">
+            <Input
+              value={r.code}
+              onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, code: e.target.value.toUpperCase() } : x)))}
+              placeholder="000"
+              className="h-8 w-20 font-mono"
+              aria-label="Code tarif"
+            />
+            <span className="text-sm text-muted-foreground">←</span>
+            <select
+              className="h-8 max-w-xs rounded-md border bg-background px-2 text-sm"
+              value={r.column}
+              onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, column: e.target.value } : x)))}
+              aria-label="Colonne de prix"
+            >
+              {!known.has(r.column) && <option value={r.column}>{r.column || "— choisir une colonne —"}</option>}
+              {headers.map((h) => (
+                <option key={h.key} value={h.key}>
+                  {h.label}
+                </option>
+              ))}
+            </select>
+            <Button variant="ghost" size="icon-sm" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Retirer ce tarif">
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        ))}
+        <div className="flex gap-2 pt-1">
+          <Button variant="outline" size="sm" className="gap-1" onClick={() => setRows((rs) => [...rs, { code: "", column: "" }])}>
+            <Plus className="h-4 w-4" /> Ajouter un tarif
+          </Button>
+          {dirty && (
+            <Button size="sm" onClick={save} disabled={busy}>
+              {busy ? "Enregistrement…" : "Enregistrer les tarifs"}
+            </Button>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -12,14 +12,24 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { fileStamp } from "@/lib/file-stamp";
 import {
+  collectionHeaders,
   isCollectionSheet,
   parseCollection,
   seasonFromFileName,
   type CollectionProduct,
 } from "@/lib/texas-creation/collection";
-import { deduceAll, worst, type Field, type LineOverrides, type Status, type TexasLine } from "@/lib/texas-creation/deduction";
+import {
+  deduceAll,
+  tarifsOf,
+  worst,
+  type Field,
+  type LineOverrides,
+  type Status,
+  type TexasLine,
+} from "@/lib/texas-creation/deduction";
 import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/trames";
 import { LineEditor } from "./line-editor";
+import { TarifsCard } from "./tarifs-card";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
 
 type Filter = "all" | Status | "selected";
@@ -49,6 +59,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const [sheets, setSheets] = useState<string[]>([]);
   const [sheet, setSheet] = useState("");
   const [products, setProducts] = useState<CollectionProduct[]>([]);
+  const [headers, setHeaders] = useState<{ label: string; key: string }[]>([]);
   const [season, setSeason] = useState("");
   const [brand, setBrand] = useState("000");
   const [overrides, setOverrides] = useState<Record<string, LineOverrides>>({});
@@ -84,6 +95,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
     setSheets([]);
     setSheet("");
     setProducts([]);
+    setHeaders([]);
     setOverrides({});
     setToggles({});
     if (inputRef.current) inputRef.current.value = "";
@@ -91,7 +103,9 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
 
   const loadSheet = (wb: XLSX.WorkBook, name: string) => {
     setSheet(name);
-    setProducts(parseCollection(sheetRows(wb, name)));
+    const rows = sheetRows(wb, name);
+    setProducts(parseCollection(rows));
+    setHeaders(collectionHeaders(rows));
     setOverrides({});
     setToggles({});
   };
@@ -221,6 +235,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
 
       {lines.length > 0 && (
         <>
+          <TarifsCard key={JSON.stringify(tarifsOf(ctx))} tarifs={tarifsOf(ctx)} headers={headers} onSaved={reload} />
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
               {(
@@ -266,6 +282,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                       <TableHead>Compo.</TableHead>
                       <TableHead>Fourn. → origine</TableHead>
                       <TableHead>Poids</TableHead>
+                      <TableHead>Prix</TableHead>
                       <TableHead>Desc.</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -324,6 +341,12 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                           <Cell f={f.poids} className="text-xs">
                             {f.poids.value || "?"}
                           </Cell>
+                          <TableCell
+                            className={cn("whitespace-nowrap text-xs", STATUS_STYLE[worst(...l.prices.map((p) => p.status))])}
+                            title={l.prices.map((p) => p.note).filter(Boolean).join("\n") || undefined}
+                          >
+                            {l.prices.map((p) => `${p.tarif} : ${p.value || "—"}`).join(" · ") || "—"}
+                          </TableCell>
                           <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                             {[l.descriptionFr && "FR", l.descriptionEn && "EN"].filter(Boolean).join(" + ") || "—"}
                           </TableCell>

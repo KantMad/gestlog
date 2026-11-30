@@ -744,8 +744,14 @@ export Excel. Requête : `b2bAggregates` dans `src/lib/sales-history-db.ts`.
 Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Excel de la
 **Google Sheet collection** (« Collection MCS HIVER 27 ») :
 - **trame produits** = colonnes de l'export Texas **ExpPFTar** (feuille `PFTarif`, 71 colonnes) :
-  **une ligne par référence**, toutes les couleurs dans « Coloris spécifique »
-  (`752-Bleu marine§§213-Chocolat§§`) ;
+  **une ligne par référence ET par tarif** (le produit est répété, c'est ainsi que Texas importe
+  plusieurs prix), toutes les couleurs dans « Coloris spécifique » (`752-Bleu marine§§213-Chocolat§§`).
+  « Tarif-Saison tarif » = `<code tarif>-<saison>` (`000-W27`) ; le prix (arrondi à 2 décimales)
+  est recopié dans « Prix Nème taille » pour N = taille début … fin (N = position dans la gamme :
+  un pantalon PAN 2→12 a ses prix en colonnes 2 à 12). Les tarifs se règlent à l'écran (carte
+  « Tarifs », règle `TARIFS|config` : code tarif → colonne de la sheet) ; défaut
+  **`000` ← « prix whosale détaillant »** (vérifié : 36,33 € pour le chino = prix Texas
+  historique). Sans prix → une seule ligne, sans tarif (orange) ;
 - **trame descriptions** = colonnes de **ExpPFComplements** (feuille `ComplémentsPF`) :
   **deux lignes par produit** (ANG puis FRA), code produit **préfixé de la saison**
   (`W27TMPULL_W001`). Côté ANG, « Libelle langue » = 1re ligne de la description anglaise et
@@ -784,6 +790,14 @@ bloque la génération).
 (`Gestion du stock = 1`, `Code département CEE = 075`…), sinon « » (l'écriture Texas d'une
 case vide). Tout est écrit **en texte** (zéros de tête des codes).
 
+**Export de saison vs export d'historique.** Un ExpPFTar / ExpPFComplements dont **toutes** les
+lignes sont en saison `000` est un export d'**historique** (3 064 produits au 30/11/2026). Il
+nourrit l'apprentissage mais **ne remplace pas** une trame déjà tirée d'un export de saison :
+ses constantes sont celles d'anciennes fiches (`Transfert … Net = 1` au lieu de 0, département
+075 et type d'emballage non majoritaires). Déposer donc **aussi** un export de saison (S27…).
+À l'apprentissage, « 000 » (et un poids 0) = **non renseigné** et n'est pas compté (805 fiches
+historiques ont un NCEE « 000 ») — sauf la gamme `000` (mono taille).
+
 **Corrections** (fenêtre d'une ligne) : classement → règle `TYPE` (fusionnée champ par champ),
 tailles → `TAILLES` (clé `type|texte`), composition → `COMPOSITION` (clé de composition),
 couleur → `COULEUR`, fournisseur → `FOURNISSEUR_CODE`, origine → `FOURNISSEUR`. Code produit,
@@ -794,9 +808,7 @@ consultent / s'oublient dans l'onglet Référentiels.
 - Texas exporte ses descriptions **entre guillemets** (`"Pantalon chino…"`, 5 304 / 5 304) ;
   on les réécrit de même. Si Texas les garde littéralement à l'import, retirer les guillemets
   dans `quoteDescription()` (`trames.ts`).
-- Les colonnes **prix** de PFTarif sont vides dans l'export du 30/11/2026 : les prix ne
-  passent pas par cette trame.
-- Au 30/11/2026, l'apprentissage ne repose que sur l'export **S27** (211 produits) : les types
-  d'hiver (PARK, MANT, GANT, BAGS…) sortent en orange/rouge. Déposer ExpPFTar **toutes
-  saisons** pour élargir l'apprentissage.
+- Avec l'historique + S27 (3 275 fiches, 244 types), sur l'hiver 27 : familles sûres pour
+  88/89 références, types d'hiver (PARK, MANT, GANT, BAGS…) trouvés ; reste surtout des
+  **compositions absentes de Texas** (58) et des NCEE / poids à relire (ils varient dans un type).
 

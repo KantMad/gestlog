@@ -65,7 +65,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, count: b.items.length });
     }
 
-    await prisma.texasTemplate.upsert({
+    // Un export d'HISTORIQUE (tous les produits rangés en saison « 000 ») n'a pas les
+    // constantes d'aujourd'hui : « Transfert Net » y vaut 1 au lieu de 0, le département 075
+    // et le type d'emballage n'y sont pas majoritaires. Il nourrit l'apprentissage mais ne
+    // remplace pas une trame déjà tirée d'un export de saison.
+    const historyOnly = b.articles.length > 0 && b.articles.every((a) => a.season === "000");
+    const existingTemplate = await prisma.texasTemplate.findUnique({ where: { kind: b.template } });
+    const keepTemplate = historyOnly && !!existingTemplate;
+    if (!keepTemplate) await prisma.texasTemplate.upsert({
       where: { kind: b.template },
       create: {
         kind: b.template,
@@ -112,7 +119,7 @@ export async function POST(request: NextRequest) {
         skipDuplicates: true,
       });
     }
-    return NextResponse.json({ ok: true, count: b.articles.length });
+    return NextResponse.json({ ok: true, count: b.articles.length, templateKept: keepTemplate });
   } catch (e) {
     return handleApiError(e, "api/texas-creation/referentiels");
   }

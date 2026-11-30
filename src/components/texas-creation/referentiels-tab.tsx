@@ -56,6 +56,8 @@ export function ReferentielsTab({
             body: JSON.stringify(parsed),
           });
           if (!r.ok) throw new Error();
+          const res: { templateKept?: boolean } = await r.json();
+          const kept = res.templateKept ? " (export d'historique : trame actuelle conservée)" : "";
           out.push({
             file: f.name,
             ok: true,
@@ -63,8 +65,8 @@ export function ReferentielsTab({
               parsed.kind === "LIST"
                 ? `${REF_LIST_LABELS[parsed.list]} : ${parsed.items.length} codes`
                 : parsed.template === "PRODUITS"
-                  ? `Trame produits + ${parsed.articles.length} produits Texas pour l'apprentissage`
-                  : `Trame descriptions + ${parsed.articles.length} codes produits existants`,
+                  ? `Trame produits + ${parsed.articles.length} produits Texas pour l'apprentissage${kept}`
+                  : `Trame descriptions + ${parsed.articles.length} codes produits existants${kept}`,
           });
         } catch {
           out.push({ file: f.name, ok: false, text: "erreur de lecture ou d'enregistrement" });
@@ -100,7 +102,9 @@ export function ReferentielsTab({
             Listes exportées de Texas (CFamCol, FamStat, SFamStat, FamVCpta, GTaille, Marque,
             Origine, Composit) et exports produits (ExpPFTar, ExpPFComplements). Tu peux tout
             déposer d&apos;un coup : chaque fichier est reconnu à ses colonnes. Un fichier redéposé
-            remplace l&apos;ancien.
+            remplace l&apos;ancien. Les colonnes et valeurs par défaut des trames viennent d&apos;un
+            export de <strong>saison</strong> (ex. S27) ; un export d&apos;historique (saison 000)
+            sert seulement à l&apos;apprentissage.
           </p>
         </CardHeader>
         <CardContent className="space-y-3">

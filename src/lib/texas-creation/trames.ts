@@ -37,7 +37,13 @@ export function colorisSpecifique(line: TexasLine): string {
   return line.colors.map((c) => `${c.code}-${c.label}§§`).join("");
 }
 
-/** Trame produits (PFTarif) : une ligne par référence, couleurs regroupées. */
+/**
+ * Trame produits (PFTarif) : une ligne par référence ET PAR TARIF (le produit est répété,
+ * c'est ainsi que Texas importe plusieurs prix), couleurs regroupées. Sans aucun prix, une
+ * seule ligne sans tarif. « Tarif-Saison tarif » = `<tarif>-<saison>` (« 000-W27 ») ; le
+ * prix est recopié dans « Prix Nème taille » pour N = taille début … taille fin (N = position
+ * dans la gamme, comme les exports Texas).
+ */
 export function buildProductRows(
   lines: TexasLine[],
   t: TemplateDef,
@@ -46,28 +52,48 @@ export function buildProductRows(
 ): string[][] {
   const rows: string[][] = [t.headers];
   for (const l of lines) {
-    const row = baseRow(t);
-    const set = setter(t.headers, row);
-    const f = l.fields;
-    set("Code saison", season);
-    set("Code produit", f.code.value);
-    set("Libellé 1", f.libelle.value);
-    set("Code marque", brand);
-    set("Gamme de taille", f.gamme.value);
-    set("Taille début", f.tailleDebut.value);
-    set("Taille fin", f.tailleFin.value);
-    set("Code famille compta", f.famCpta.value);
-    set("Code famille stat", f.famStat.value);
-    set("Code sous famille stat", f.sFamStat.value);
-    set("Code composition", f.composition.value);
-    set("Code interne NCEE", f.ncee.value);
-    set("Code origine", f.origine.value);
-    set("Poids", f.poids.value);
-    set("Code fournisseur", f.fournisseur.value);
-    set("Coloris spécifique", colorisSpecifique(l), true);
-    rows.push(row);
+    const priced = (l.prices ?? []).filter((p) => p.value);
+    for (const price of priced.length ? priced : [null]) {
+      rows.push(productRow(l, t, season, brand, price));
+    }
   }
   return rows;
+}
+
+function productRow(
+  l: TexasLine,
+  t: TemplateDef,
+  season: string,
+  brand: string,
+  price: { tarif: string; value: string } | null
+): string[] {
+  const row = baseRow(t);
+  const set = setter(t.headers, row);
+  const f = l.fields;
+  set("Code saison", season);
+  set("Code produit", f.code.value);
+  set("Libellé 1", f.libelle.value);
+  set("Code marque", brand);
+  set("Gamme de taille", f.gamme.value);
+  set("Taille début", f.tailleDebut.value);
+  set("Taille fin", f.tailleFin.value);
+  set("Code famille compta", f.famCpta.value);
+  set("Code famille stat", f.famStat.value);
+  set("Code sous famille stat", f.sFamStat.value);
+  set("Code composition", f.composition.value);
+  set("Code interne NCEE", f.ncee.value);
+  set("Code origine", f.origine.value);
+  set("Poids", f.poids.value);
+  set("Code fournisseur", f.fournisseur.value);
+  set("Coloris spécifique", colorisSpecifique(l), true);
+  // Les prix ne viennent JAMAIS des défauts de l'export (ce seraient ceux d'un autre produit).
+  set("Tarif-Saison tarif", price ? `${price.tarif}-${season}` : "");
+  const debut = Number(f.tailleDebut.value) || 1;
+  const fin = Number(f.tailleFin.value) || debut;
+  for (let n = 1; n <= 16; n++) {
+    set(`Prix ${n}${n === 1 ? "ère" : "ème"} taille`, price && n >= debut && n <= fin ? price.value : "");
+  }
+  return row;
 }
 
 /** Première ligne d'une description, sans le « : » final : sert de libellé anglais. */

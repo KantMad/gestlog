@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 // FUSIONNÉS avec la règle existante (corriger la famille ne doit pas effacer le poids
 // mémorisé la veille). Les autres règles sont remplacées. Une valeur vide retire le champ.
 const Body = z.object({
-  kind: z.enum(["TYPE", "COULEUR", "COMPOSITION", "FOURNISSEUR", "FOURNISSEUR_CODE", "TAILLES"]),
+  kind: z.enum(["TYPE", "COULEUR", "COMPOSITION", "FOURNISSEUR", "FOURNISSEUR_CODE", "TAILLES", "TARIFS"]),
   key: z.string().min(1).max(300),
   value: z.record(z.string(), z.string().max(200)),
   /** Oublie la règle entière (bouton « Oublier » de l'écran). */
