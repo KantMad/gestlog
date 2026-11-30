@@ -121,6 +121,15 @@ describe("Google Sheet collection", () => {
     expect(p[1].weightGrams).toBe(1200);
   });
 
+  it("écarte les couleurs barrées et supprime un produit dont tout est barré", () => {
+    // Cases barrées : « Chocolat 213 » du pull (ligne 2, col. 3) et la parka entière (ligne 5).
+    const p = parseCollection(SHEET, new Set(["2,3", "5,1", "5,3"]));
+    expect(p[0].colors).toEqual(["Marine 752", "Violet figue"]);
+    expect(p[0]).toMatchObject({ struckColors: ["Chocolat 213"], removed: false });
+    expect(p[1]).toMatchObject({ reference: "TMPARK_C001", colors: [], removed: true });
+    expect(p[2].removed).toBe(false);
+  });
+
   it("devine la saison Texas depuis le nom du fichier", () => {
     expect(seasonFromFileName("Collection MCS HIVER 27.xlsx")).toBe("W27");
     expect(seasonFromFileName("Collection MCS ETE 28.xlsx")).toBe("S28");

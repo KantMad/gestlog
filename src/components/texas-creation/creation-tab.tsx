@@ -27,6 +27,7 @@ import {
   type Status,
   type TexasLine,
 } from "@/lib/texas-creation/deduction";
+import { struckCells } from "@/lib/texas-creation/strike";
 import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/trames";
 import { LineEditor } from "./line-editor";
 import { TarifsCard } from "./tarifs-card";
@@ -59,6 +60,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const [sheets, setSheets] = useState<string[]>([]);
   const [sheet, setSheet] = useState("");
   const [products, setProducts] = useState<CollectionProduct[]>([]);
+  // Produits dont toutes les couleurs sont barrées dans la sheet : supprimés, jamais importés.
+  const [removed, setRemoved] = useState<CollectionProduct[]>([]);
   const [headers, setHeaders] = useState<{ label: string; key: string }[]>([]);
   const [season, setSeason] = useState("");
   const [brand, setBrand] = useState("000");
@@ -95,6 +98,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
     setSheets([]);
     setSheet("");
     setProducts([]);
+    setRemoved([]);
     setHeaders([]);
     setOverrides({});
     setToggles({});
@@ -104,7 +108,9 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const loadSheet = (wb: XLSX.WorkBook, name: string) => {
     setSheet(name);
     const rows = sheetRows(wb, name);
-    setProducts(parseCollection(rows));
+    const all = parseCollection(rows, struckCells(wb, name));
+    setProducts(all.filter((p) => !p.removed));
+    setRemoved(all.filter((p) => p.removed));
     setHeaders(collectionHeaders(rows));
     setOverrides({});
     setToggles({});
@@ -112,7 +118,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
 
   const handleFile = async (f: File) => {
     try {
-      const wb = XLSX.read(await f.arrayBuffer());
+      // Styles + fichiers bruts : nécessaires pour repérer les couleurs barrées.
+      const wb = XLSX.read(await f.arrayBuffer(), { cellStyles: true, bookFiles: true });
       const usable = wb.SheetNames.filter((n) => isCollectionSheet(sheetRows(wb, n)));
       if (usable.length === 0) {
         toast.error("Format non reconnu", {
@@ -235,6 +242,23 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
 
       {lines.length > 0 && (
         <>
+          {(removed.length > 0 || products.some((p) => p.struckColors.length)) && (
+            <div className="rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+              <p className="font-medium">Couleurs barrées dans la sheet : non importées</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {products.reduce((n, p) => n + p.struckColors.length, 0)} couleur(s) écartée(s) sur des
+                produits gardés.
+                {removed.length > 0 && (
+                  <>
+                    {" "}
+                    {removed.length} produit(s) supprimé(s) car toutes leurs couleurs sont barrées :{" "}
+                    <span className="font-mono">{removed.map((p) => p.reference).join(", ")}</span>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+
           <TarifsCard key={JSON.stringify(tarifsOf(ctx))} tarifs={tarifsOf(ctx)} headers={headers} onSaved={reload} />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -327,9 +351,13 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                           </Cell>
                           <TableCell
                             className={cn("whitespace-nowrap text-xs", STATUS_STYLE[colorStatus])}
-                            title={l.colors.map((c) => `${c.raw} → ${c.code || "?"} ${c.label}${c.note ? ` (${c.note})` : ""}`).join("\n")}
+                            title={[
+                              ...l.colors.map((c) => `${c.raw} → ${c.code || "?"} ${c.label}${c.note ? ` (${c.note})` : ""}`),
+                              ...l.source.struckColors.map((c) => `${c} — barrée, non importée`),
+                            ].join("\n")}
                           >
                             {l.colors.length} coul.
+                            {l.source.struckColors.length > 0 && ` · ${l.source.struckColors.length} barrée(s)`}
                             {l.colors.some((c) => c.status === "missing") && " · à compléter"}
                           </TableCell>
                           <Cell f={f.composition} className="max-w-56 truncate text-xs">

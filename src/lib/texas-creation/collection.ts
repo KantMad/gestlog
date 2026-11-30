@@ -16,6 +16,10 @@ export interface CollectionProduct {
   supplierReference: string;
   designation: string;
   colors: string[];
+  /** Couleurs barrées dans la sheet : variantes abandonnées, non importées. */
+  struckColors: string[];
+  /** Toutes les couleurs sont barrées : produit supprimé, rien n'est importé. */
+  removed: boolean;
   composition: string;
   sizes: string;
   weightGrams: number | null;
@@ -90,7 +94,12 @@ function grams(v: unknown): number | null {
   return s && Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export function parseCollection(rows: unknown[][]): CollectionProduct[] {
+/**
+ * `struck` = cases barrées (`"ligne,colonne"`, cf. `struckCells`). Une couleur dont la case
+ * est barrée est une variante abandonnée : elle est écartée (`struckColors`). Si TOUTES les
+ * couleurs d'une référence sont barrées, le produit entier est supprimé (`removed`).
+ */
+export function parseCollection(rows: unknown[][], struck: Set<string> = new Set()): CollectionProduct[] {
   const hi = findHeaderRow(rows);
   if (hi < 0) return [];
   const c = findColumns((rows[hi] ?? []).map(cell));
@@ -112,6 +121,8 @@ export function parseCollection(rows: unknown[][]): CollectionProduct[] {
         supplierReference: get(r, "supplierReference"),
         designation: get(r, "designation"),
         colors: [],
+        struckColors: [],
+        removed: false,
         composition: get(r, "composition"),
         sizes: get(r, "sizes"),
         weightGrams: c.weight >= 0 ? grams(r[c.weight]) : null,
@@ -133,8 +144,12 @@ export function parseCollection(rows: unknown[][]): CollectionProduct[] {
       cur = null;
       continue;
     }
-    if (cur && color && !cur.colors.includes(color)) cur.colors.push(color);
+    if (!cur || !color) continue;
+    if (c.color >= 0 && struck.has(`${i},${c.color}`)) {
+      if (!cur.struckColors.includes(color)) cur.struckColors.push(color);
+    } else if (!cur.colors.includes(color)) cur.colors.push(color);
   }
+  for (const p of out) p.removed = p.colors.length === 0 && p.struckColors.length > 0;
   return out;
 }
 

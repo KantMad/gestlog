@@ -772,6 +772,10 @@ bloque la génération).
   tailles et poids habituel (le plus fréquent du type ; `ok` si ≥ 80 % et ≥ 2 produits).
   Type jamais vu → premier mot de la désignation, puis libellés des listes Texas trouvés
   dans la désignation / la catégorie (colonne A), puis sous-famille → famille → compta.
+- **Couleurs barrées** dans la sheet (police barrée sur la case couleur) = variantes
+  abandonnées : **non importées**. Si toutes les couleurs d'une référence sont barrées, le
+  **produit entier est supprimé** (liste affichée au-dessus du tableau). Lecture du style via
+  le XML de la feuille (`strike.ts`) : le fichier est lu avec `cellStyles` + `bookFiles`.
 - **Couleur** « Marine 752 » → code 752 vérifié dans CFamCol (famille `000FRA000`
   préférée, coloris bloqués écartés). Sans code → recherche par nom (orange).
 - **Tailles** « S au 4XL », « 29 au 44 », « TU », « L et 3XL », « S/M-L/XL-2XL/3XL » →
