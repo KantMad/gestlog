@@ -68,7 +68,43 @@ export interface TexasRuleValue {
  * sheet. Chaque tarif donne UNE ligne de plus dans la trame produits (le produit y est
  * répété). Réglable à l'écran (règle `TARIFS|config`).
  */
-export const DEFAULT_TARIFS: Record<string, string> = { "000": "prix whosale detaillant" };
+/** Tarifs de Texas (liste fournie le 02/12/2026). Les 5 premiers codes sont NUMÉRIQUES : écrits en texte. */
+export const TARIF_LABELS: Record<string, string> = {
+  "000": "Tarif Wholesale",
+  "001": "Prix de vente conseillé",
+  "002": "Tarif wholesale EU",
+  "003": "Prix de vente Monde",
+  "004": "Prix vente conseillé EU",
+  ACC: "Tarif achat Céline",
+  ACD: "Tarif achat dollars",
+  ACH: "Tarif achat",
+  ADD: "Tarif achat dollars DDP",
+  AFA: "Tarif façon",
+  BZA: "BZA",
+  C30: "Tarif BtoC 30%",
+  CC2: "Prix Country J",
+  CC3: "Prix country L",
+  CC4: "Prix country SG",
+  OLJ: "Tarif Oscar et Louise mod",
+  PCH: "Prix vente conseillé CHE",
+  ZPA: "PAMP",
+  ZPU: "CMUP",
+};
+
+/**
+ * Tarif Texas ← colonne de la sheet collection (en-tête normalisé). Proposé tant qu'aucun
+ * réglage n'est enregistré (règle TARIFS|config). « 003 Prix de vente Monde » n'a pas de
+ * colonne dans la sheet. ACH ← « PA HT rendu » (coût rendu en €, la colonne d'achat la
+ * plus remplie) : à confirmer au premier import.
+ */
+export const DEFAULT_TARIFS: Record<string, string> = {
+  "000": "prix whosale detaillant",
+  "001": "pvttc detaillant",
+  "002": "paht whosale eu",
+  "004": "pvttc conseille eu",
+  ACH: "paht rendu",
+  ACD: "paht dollars fob",
+};
 
 export function tarifsOf(ctx: TexasContext): Record<string, string> {
   const r = ctx.rules.find((x) => x.kind === "TARIFS" && x.key === "config");

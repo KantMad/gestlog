@@ -10,6 +10,7 @@ import { norm, type RefList } from "@/lib/texas-creation/referentiels";
 import {
   compositionKey,
   LIBELLE_MAX,
+  TARIF_LABELS,
   supplierKey,
   type Field,
   type LineField,
@@ -218,6 +219,7 @@ export function LineEditor({
                   <label className="flex items-center gap-2 text-xs font-medium">
                     <StatusDot status={prices[p.tarif]?.trim() ? "ok" : "guess"} />
                     Tarif {p.tarif}
+                    {TARIF_LABELS[p.tarif] && <span className="font-normal text-muted-foreground">{TARIF_LABELS[p.tarif]}</span>}
                   </label>
                   <Input
                     value={prices[p.tarif] ?? ""}

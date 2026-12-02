@@ -749,9 +749,18 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
   « Tarif-Saison tarif » = `<code tarif>-<saison>` (`000-W27`) ; le prix (arrondi à 2 décimales)
   est recopié dans « Prix Nème taille » pour N = taille début … fin (N = position dans la gamme :
   un pantalon PAN 2→12 a ses prix en colonnes 2 à 12). Les tarifs se règlent à l'écran (carte
-  « Tarifs », règle `TARIFS|config` : code tarif → colonne de la sheet) ; défaut
-  **`000` ← « prix whosale détaillant »** (vérifié : 36,33 € pour le chino = prix Texas
-  historique). Sans prix → une seule ligne, sans tarif (orange) ;
+  « Tarifs », règle `TARIFS|config` : code tarif → colonne de la sheet). Liste des tarifs Texas
+  dans `TARIF_LABELS` (`deduction.ts`) ; les 5 premiers (000 à 004) sont **numériques**, écrits
+  en texte. Tarifs proposés tant que rien n'est enregistré (bouton « Reprendre les tarifs
+  proposés ») :
+  - `000` Wholesale ← « prix whosale détaillant » (vérifié : 36,33 € pour le chino = prix Texas) ;
+  - `001` PVC ← « PVTTC détaillant » ; `002` Wholesale EU ← « PA HT whosale EU » ;
+    `004` PVC EU ← « PVTTC conseillé EU » ;
+  - `ACH` Achat ← « PA HT rendu » (**à confirmer** au premier import) ; `ACD` Achat dollars ←
+    « PA HT dollars FOB » ;
+  - `003` Prix de vente Monde : pas de colonne dans la sheet.
+
+  Sans prix → une seule ligne, sans tarif (orange) ;
 - **trame descriptions** = colonnes de **ExpPFComplements** (feuille `ComplémentsPF`) :
   **deux lignes par produit** (ANG puis FRA), code produit **préfixé de la saison**
   (`W27TMPULL_W001`). Côté ANG, « Libelle langue » = 1re ligne de la description anglaise et

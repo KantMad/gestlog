@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DEFAULT_TARIFS, TARIF_LABELS } from "@/lib/texas-creation/deduction";
 import { saveRule } from "./shared";
 
 // Tarifs générés dans la trame produits : chaque tarif = une ligne de plus par produit
@@ -65,9 +66,13 @@ export function TarifsCard({
               value={r.code}
               onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, code: e.target.value.toUpperCase() } : x)))}
               placeholder="000"
+              list="texas-tarifs"
               className="h-8 w-20 font-mono"
               aria-label="Code tarif"
             />
+            <span className="w-44 truncate text-xs text-muted-foreground">
+              {TARIF_LABELS[r.code.trim()] ?? (r.code.trim() ? "code inconnu de la liste Texas" : "")}
+            </span>
             <span className="text-sm text-muted-foreground">←</span>
             <select
               className="h-8 max-w-xs rounded-md border bg-background px-2 text-sm"
@@ -87,9 +92,23 @@ export function TarifsCard({
             </Button>
           </div>
         ))}
-        <div className="flex gap-2 pt-1">
+        <datalist id="texas-tarifs">
+          {Object.entries(TARIF_LABELS).map(([c, l]) => (
+            <option key={c} value={c}>
+              {l}
+            </option>
+          ))}
+        </datalist>
+        <div className="flex flex-wrap gap-2 pt-1">
           <Button variant="outline" size="sm" className="gap-1" onClick={() => setRows((rs) => [...rs, { code: "", column: "" }])}>
             <Plus className="h-4 w-4" /> Ajouter un tarif
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setRows(Object.entries(DEFAULT_TARIFS).map(([code, column]) => ({ code, column })))}
+          >
+            Reprendre les tarifs proposés
           </Button>
           {dirty && (
             <Button size="sm" onClick={save} disabled={busy}>

@@ -181,7 +181,11 @@ describe("déduction d'une collection", () => {
     expect(pull.fields.origine).toMatchObject({ value: "IT", status: "ok" });
     // Les deux fiches « 000 » ne font pas tomber le NCEE 029 sous les 80 %.
     expect(pull.fields.ncee).toMatchObject({ value: "029", status: "ok" });
-    expect(pull.prices).toEqual([{ tarif: "000", value: "36.33", status: "ok" }]);
+    // Tarifs proposés : 000 (gros) et 001 (PVC) ont une colonne dans la sheet de test.
+    expect(pull.prices.filter((p) => p.value)).toEqual([
+      { tarif: "000", value: "36.33", status: "ok" },
+      { tarif: "001", value: "109", status: "ok" },
+    ]);
     expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
   });
 
