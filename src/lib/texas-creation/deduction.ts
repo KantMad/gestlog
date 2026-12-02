@@ -94,15 +94,14 @@ export const TARIF_LABELS: Record<string, string> = {
 /**
  * Tarif Texas ← colonne de la sheet collection (en-tête normalisé). Proposé tant qu'aucun
  * réglage n'est enregistré (règle TARIFS|config). « 003 Prix de vente Monde » n'a pas de
- * colonne dans la sheet. ACH ← « PA HT rendu » (coût rendu en €, la colonne d'achat la
- * plus remplie) : à confirmer au premier import.
+ * colonne dans la sheet. ACH ← « PA HT € FOB/CIF/DDU » (confirmé le 02/12/2026).
  */
 export const DEFAULT_TARIFS: Record<string, string> = {
   "000": "prix whosale detaillant",
   "001": "pvttc detaillant",
   "002": "paht whosale eu",
   "004": "pvttc conseille eu",
-  ACH: "paht rendu",
+  ACH: "paht € fob/cif/ddu",
   ACD: "paht dollars fob",
 };
 
