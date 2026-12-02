@@ -763,7 +763,7 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
   Sans prix → une seule ligne, sans tarif (orange) ;
 - **trame descriptions** = colonnes de **ExpPFComplements** (feuille `ComplémentsPF`) :
   **deux lignes par produit** (ANG puis FRA), code produit **préfixé de la saison**
-  (`W27TMPULL_W001`). Côté ANG, « Libelle langue » = 1re ligne de la description anglaise et
+  (`W27TMPULL_W001`). Côté ANG, « Libelle langue » = 1re ligne de la description anglaise **sans ponctuation** et
   « Libelle langue2 » = la saison (c'est ce que Texas remplit).
 
 **Architecture.** Toute la logique est pure et testée dans `src/lib/texas-creation/` :

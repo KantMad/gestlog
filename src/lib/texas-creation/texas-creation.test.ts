@@ -294,5 +294,7 @@ describe("génération des trames", () => {
       ["W27TMPULL_W001", "FRA", '"Pull en laine :\nCol rond."', " ", " "],
     ]);
     expect(firstLine("\n Titre :\nsuite")).toBe("Titre");
+    expect(firstLine("Plain gabardine tapered chino trousers.\nMore")).toBe("Plain gabardine tapered chino trousers");
+    expect(firstLine("Lambswool 1/2-zip jumper, men's (gauge 7)!")).toBe("Lambswool 1/2-zip jumper men's gauge 7");
   });
 });

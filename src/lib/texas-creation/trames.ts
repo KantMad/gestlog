@@ -98,10 +98,17 @@ function productRow(
   return row;
 }
 
-/** Première ligne d'une description, sans le « : » final : sert de libellé anglais. */
+/**
+ * Première ligne d'une description, SANS PONCTUATION (demande MCS du 02/12/2026) : sert de
+ * libellé anglais. « Plain gabardine tapered chino trousers. » → « Plain gabardine tapered
+ * chino trousers ». Les signes qui font partie des mots (1/2, T-shirt, men's) sont gardés.
+ */
 export function firstLine(text: string): string {
   const line = text.split(/\r?\n/).map((x) => x.trim()).find(Boolean) ?? "";
-  return line.replace(/\s*:\s*$/, "");
+  return line
+    .replace(/[.,;:!?…"«»“”()[\]{}]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
