@@ -296,7 +296,8 @@ const FIBERS: Record<string, string> = {
  */
 export function compositionKey(text: string): string {
   const t = norm(text)
-    .replace(/,/g, " ")
+    // « 99% CO / 1% EA », « cuir d'agneau » : séparateurs et apostrophes = espaces.
+    .replace(/[,;\/'’]/g, " ")
     // « 5% AF » = « 5% autres fibres » ; « polyamide recycl. » = polyamide.
     .replace(/autres? fibres?/g, "af")
     .replace(/\s+recycl\w*\.?/g, "");

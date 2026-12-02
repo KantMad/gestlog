@@ -785,6 +785,10 @@ bloque la génération).
   comparée aux libellés Composit. Absente → rouge : **la créer dans Texas** puis redéposer Composit.
   Synonymes compris : AF = autres fibres, lyocell/lyocel = tencel, rayon = viscose, cot = coton,
   « recyclé » ignoré. Le tableau montre le code **et** le texte de la sheet.
+  La liste Composit est **commune à toutes les saisons** (saison `000`, 230 compositions au
+  30/11/2026). Sur l'hiver 27, 27 compositions n'y existent pas avec ces pourcentages :
+  bouton **« Compositions à créer »** → Excel (composition + références concernées) à créer
+  dans Texas, puis redéposer Composit.
 - **Fournisseur** : code de la sheet (le 1er si « A/B » ; à une lettre près d'un code Texas
   connu → proposé) ; **origine** = origine habituelle du fournisseur dans Texas.
 - **Libellé** : désignation capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé

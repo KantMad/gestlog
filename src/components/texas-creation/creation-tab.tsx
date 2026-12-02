@@ -75,6 +75,23 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const isSelected = (l: TexasLine) =>
     l.status !== "missing" && (toggles[l.key] ?? l.existsIn.length === 0);
   const chosen = lines.filter(isSelected);
+  // Compositions de la sheet absentes de Texas (hors « ? ») : à créer dans Texas.
+  const compoToCreate = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const l of lines) {
+      const t = l.source.composition.trim();
+      if (l.fields.composition.status !== "missing" || !t || /^\?+$/.test(t)) continue;
+      m.set(t, [...(m.get(t) ?? []), l.fields.code.value]);
+    }
+    return [...m.entries()];
+  }, [lines]);
+
+  const downloadCompoToCreate = () =>
+    download(
+      [["Composition à créer dans Texas", "Références concernées"], ...compoToCreate.map(([t, refs]) => [t, refs.join(", ")])],
+      "Compositions",
+      `compositions_a_creer_${season.trim().toUpperCase() || "saison"}_${fileStamp()}.xlsx`
+    );
   const counts = { ok: 0, guess: 0, missing: 0 };
   for (const l of lines) counts[l.status]++;
   const visible = lines.filter((l) =>
@@ -278,9 +295,16 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                 </Button>
               ))}
             </div>
-            <Button onClick={generate} disabled={chosen.length === 0 || !tplP || !tplD} className="gap-2">
-              <Download className="h-4 w-4" /> Générer les trames ({chosen.length} produits)
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {compoToCreate.length > 0 && (
+                <Button variant="outline" onClick={downloadCompoToCreate} className="gap-2">
+                  <Download className="h-4 w-4" /> Compositions à créer ({compoToCreate.length})
+                </Button>
+              )}
+              <Button onClick={generate} disabled={chosen.length === 0 || !tplP || !tplD} className="gap-2">
+                <Download className="h-4 w-4" /> Générer les trames ({chosen.length} produits)
+              </Button>
+            </div>
           </div>
 
           <p className="text-xs text-muted-foreground">

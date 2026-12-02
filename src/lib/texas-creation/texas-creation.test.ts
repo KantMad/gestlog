@@ -161,6 +161,8 @@ describe("outils de déduction", () => {
     expect(compositionKey("70% laine 25% polyamide 5% AF")).toBe(compositionKey("70% laine 25% polyamide 5% autres fibres"));
     expect(compositionKey("73% coton 25% lyocell 2% élasthanne")).toBe(compositionKey("73% coton 25% tencel 2% elasthanne"));
     expect(compositionKey("100% polyester recyclé")).toBe(compositionKey("100% polyester"));
+    expect(compositionKey("99% CO / 1% EA")).toBe(compositionKey("99% coton 1% élasthanne"));
+    expect(compositionKey("100% cuir d'agneau")).toBe(compositionKey("100% cuir d agneau"));
   });
 });
 
