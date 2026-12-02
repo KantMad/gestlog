@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTexasFile, templateDefaults } from "./referentiels";
-import { parseCollection, seasonFromFileName } from "./collection";
+import { isCollectionSheet, parseCollection, seasonFromFileName } from "./collection";
 import {
   compositionKey,
   deduceAll,
@@ -128,6 +128,15 @@ describe("Google Sheet collection", () => {
     expect(p[0]).toMatchObject({ struckColors: ["Chocolat 213"], removed: false });
     expect(p[1]).toMatchObject({ reference: "TMPARK_C001", colors: [], removed: true });
     expect(p[2].removed).toBe(false);
+  });
+
+  it("préfère la colonne « désignation TEXAS » à la désignation précise", () => {
+    const sheet = [
+      [null, " Références MCS", "Désignation précise", "désignation TEXAS", "COULEURS MCS"],
+      ["Pantalon", "TMPTCH_C001", "Pantalon chino tapered gabardine unie très long", "Pantalon chino gabardine", "Marine 752"],
+    ];
+    expect(isCollectionSheet(sheet)).toBe(true);
+    expect(parseCollection(sheet)[0].designation).toBe("Pantalon chino gabardine");
   });
 
   it("devine la saison Texas depuis le nom du fichier", () => {

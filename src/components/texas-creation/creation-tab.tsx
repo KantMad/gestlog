@@ -151,8 +151,11 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       // La feuille principale est celle qui porte les descriptions (la feuille « Marketing »
       // reprend la même collection sans elles) : on prend celle qui a le plus de références.
       const best = usable
-        .map((n) => ({ n, c: parseCollection(sheetRows(wb, n)).filter((p) => p.descriptionFr || p.descriptionEn).length }))
-        .sort((a, b) => b.c - a.c)[0].n;
+        .map((n) => {
+          const ps = parseCollection(sheetRows(wb, n));
+          return { n, d: ps.filter((p) => p.descriptionFr || p.descriptionEn).length, c: ps.length };
+        })
+        .sort((a, b) => b.d - a.d || b.c - a.c)[0].n;
       loadSheet(wb, best);
     } catch {
       toast.error("Impossible de lire le fichier");
@@ -256,6 +259,17 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
           </div>
         </CardContent>
       </Card>
+
+      {fileName && products.length === 0 && removed.length === 0 && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Aucun produit trouvé dans la feuille « {sheet} ». GestLog cherche une ligne d&apos;en-tête avec
+            « Références MCS », « désignation TEXAS » (ou « désignation ») et « COULEURS MCS », puis une
+            référence par produit.
+          </span>
+        </div>
+      )}
 
       {lines.length > 0 && (
         <>

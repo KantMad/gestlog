@@ -800,7 +800,8 @@ bloque la génération).
   dans Texas, puis redéposer Composit.
 - **Fournisseur** : code de la sheet (le 1er si « A/B » ; à une lettre près d'un code Texas
   connu → proposé) ; **origine** = origine habituelle du fournisseur dans Texas.
-- **Libellé** : désignation capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé
+- **Libellé** : colonne **« désignation TEXAS »** de la sheet (ajoutée en déc. 2026), à défaut
+  « désignation » puis « Désignation précise » ; capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé
   dans Texas) → orange. Un libellé saisi à la main de plus de 40 caractères (espaces compris) → rouge.
 - Code **déjà présent dans Texas** (produits permanents `AM…`, `RM…` de la saison `000`,
   connus par ExpPFComplements) → **décoché** par défaut. Référence en double dans la sheet → rouge.

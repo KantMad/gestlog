@@ -33,7 +33,9 @@ export interface CollectionProduct {
 const COLUMNS = {
   reference: ["references mcs", "reference mcs", "references"],
   supplierReference: ["references fournisseur", "reference fournisseur"],
-  designation: ["designation"],
+  // Par ordre de préférence : « désignation TEXAS » (libellé prévu pour Texas, ajouté à la
+  // sheet en déc. 2026), puis l'ancienne « désignation », puis « Désignation précise ».
+  designation: ["designation texas", "designation", "designation precise"],
   color: ["couleurs mcs", "couleur mcs"],
   composition: ["contexture", "composition"],
   sizes: ["tailles", "taille"],
@@ -49,7 +51,9 @@ function findColumns(headers: string[]): Record<ColumnKey, number> {
   const h = headers.map((x) => norm(x));
   const out = {} as Record<ColumnKey, number>;
   for (const key of Object.keys(COLUMNS) as ColumnKey[]) {
-    out[key] = h.findIndex((x) => (COLUMNS[key] as readonly string[]).includes(x));
+    // Le premier nom de la liste présent dans la feuille l'emporte.
+    const names = COLUMNS[key] as readonly string[];
+    out[key] = names.map((n) => h.indexOf(n)).find((i) => i >= 0) ?? -1;
   }
   return out;
 }
