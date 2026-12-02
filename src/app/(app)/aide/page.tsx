@@ -4,37 +4,13 @@ import { useMemo, useState } from "react";
 import { Topbar } from "@/components/layout/topbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, ArrowLeft, ChevronRight, Lightbulb, LifeBuoy, Compass, ArrowRight } from "lucide-react";
+import { Search, ArrowLeft, ChevronRight, LifeBuoy, Compass, GraduationCap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import { menuPath, visibleNav, isGroup, NAV_FOOTER } from "@/lib/navigation";
+import { visibleNav, isGroup, NAV_FOOTER } from "@/lib/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { HELP_THEMES, type HelpArticle } from "./content";
-
-/** Libellé de l'emplacement d'une fiche dans le menu, calculé depuis NAV_TREE. */
-function whereLabel(screen?: string): string | null {
-  const p = screen ? menuPath(screen) : null;
-  if (!p) return null;
-  return p.group ? `${p.group} \u203a ${p.label}` : p.label;
-}
-
-// Rendu d'une ligne avec **gras** inline (petit parseur maison, contenu maîtrisé).
-function RichLine({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return (
-    <>
-      {parts.map((p, i) =>
-        p.startsWith("**") && p.endsWith("**") ? (
-          <strong key={i} className="font-semibold text-foreground">
-            {p.slice(2, -2)}
-          </strong>
-        ) : (
-          <span key={i}>{p}</span>
-        )
-      )}
-    </>
-  );
-}
+import { CorpsFiche, whereLabel } from "@/components/aide/article-body";
 
 function ArticleCard({ article, themeTitle }: { article: HelpArticle; themeTitle?: string }) {
   const [open, setOpen] = useState(false);
@@ -66,41 +42,8 @@ function ArticleCard({ article, themeTitle }: { article: HelpArticle; themeTitle
         </div>
       </button>
       {open && (
-        <div className="space-y-4 border-t px-4 py-4 text-sm text-muted-foreground">
-          {/* Où trouver l'écran — cliquable : on lit l'aide puis on y va. */}
-          {where && article.screen && (
-            <Link
-              href={article.screen}
-              className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-            >
-              <Compass className="h-3.5 w-3.5 text-primary" />
-              Menu : {where}
-              <ArrowRight className="h-3 w-3 text-muted-foreground" />
-            </Link>
-          )}
-          {article.sections.map((s, i) => (
-            <div key={i} className="space-y-1.5">
-              {s.h && <p className="font-semibold text-foreground">{s.h}</p>}
-              <ul className="space-y-1">
-                {s.lines.map((l, j) => (
-                  <li key={j} className="flex gap-2">
-                    <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-muted-foreground/50" />
-                    <span>
-                      <RichLine text={l} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {s.tip && (
-                <div className="mt-2 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-                  <Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>
-                    <RichLine text={s.tip} />
-                  </span>
-                </div>
-              )}
-            </div>
-          ))}
+        <div className="border-t px-4 py-4">
+          <CorpsFiche article={article} />
         </div>
       )}
     </div>
@@ -179,6 +122,8 @@ export default function AidePage() {
             a.keywords +
             " " +
             (whereLabel(a.screen) ?? "") +
+            " " +
+            (a.etapes || []).join(" ") +
             " " +
             a.sections.map((s) => (s.h || "") + " " + s.lines.join(" ") + " " + (s.tip || "")).join(" ")
           ).toLowerCase(),
@@ -273,24 +218,44 @@ export default function AidePage() {
         ) : (
           /* Grille des thématiques */
           <div className="grid gap-3 sm:grid-cols-2">
-            {HELP_THEMES.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTheme(t.id)}
-                className="group rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/40"
-              >
-                <div className="flex items-start justify-between">
-                  <span className="text-2xl">{t.emoji}</span>
-                  <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                </div>
-                <p className="mt-2 font-semibold">{t.title}</p>
-                <p className="mt-0.5 text-sm text-muted-foreground">{t.blurb}</p>
-                <p className="mt-2 text-xs text-muted-foreground/70">
-                  {t.articles.length} fiche{t.articles.length > 1 ? "s" : ""}
-                </p>
-              </button>
-            ))}
+            {HELP_THEMES.map((t) => {
+              // Le tutoriel est un PARCOURS : on l'ouvre en entier, pas en accordéon.
+              const tuile = (
+                <>
+                  <div className="flex items-start justify-between">
+                    <span className="text-2xl">{t.emoji}</span>
+                    {t.id === "tutoriel" ? (
+                      <GraduationCap className="h-4 w-4 text-primary" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                    )}
+                  </div>
+                  <p className="mt-2 font-semibold">{t.title}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{t.blurb}</p>
+                  <p className="mt-2 text-xs text-muted-foreground/70">
+                    {t.id === "tutoriel"
+                      ? `${t.articles.length} étapes`
+                      : `${t.articles.length} fiche${t.articles.length > 1 ? "s" : ""}`}
+                  </p>
+                </>
+              );
+              const classes =
+                "group rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 hover:bg-accent/40";
+              return t.id === "tutoriel" ? (
+                <Link key={t.id} href="/aide/tutoriel" className={cn(classes, "border-primary/30")}>
+                  {tuile}
+                </Link>
+              ) : (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTheme(t.id)}
+                  className={classes}
+                >
+                  {tuile}
+                </button>
+              );
+            })}
           </div>
         )}
 

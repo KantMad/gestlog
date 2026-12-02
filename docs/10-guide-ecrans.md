@@ -1497,3 +1497,40 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - **Rôle** : documentation **utilisateur** in-app (recherche + thématiques + sous-thèmes),
   accessible à **tous** les connectés (comme `/account`, hors permissions d'écran). Contenu
   dérivé de ce guide, en version grand public. Fichier `src/app/(app)/aide/page.tsx`.
+- **Source unique du contenu** : `src/app/(app)/aide/content.ts` (`HELP_THEMES`). Une fiche
+  (`HelpArticle`) porte un `screen` = le href de l'écran concerné, **jamais** un libellé
+  recopié : déplacer une entrée de menu met l'aide à jour toute seule (`menuPath`).
+  - `sections` disent *à quoi ça sert* et *ce qu'il faut savoir* ; `etapes` (optionnel) dit
+    *quoi cliquer*, dans l'ordre, et s'affiche numéroté avant les sections. ⚠️ Ne pas
+    remplir `etapes` en reformulant les sections — une liste numérotée qui paraphrase
+    n'apporte rien.
+- **Rendu partagé** : `src/components/aide/article-body.tsx` (`CorpsFiche`, `Etapes`,
+  `RichLine`, `whereLabel`). Le centre d'aide, le tutoriel et la bulle « ? » s'en servent
+  tous les trois — une fiche corrigée l'est partout.
+
+## Tutoriel (`/aide/tutoriel`)
+- **Rôle** : le **parcours** complet, en une page qui se lit de haut en bas — de la saison
+  qui commence au fichier envoyé à l'usine. Le centre d'aide répond à « une question sur cet
+  écran » ; le tutoriel répond à « je découvre l'outil, par où je commence ».
+- **Source** : le thème `tutoriel` de `content.ts`, lu via `fichesDuTutoriel()`. Chaque étape
+  renvoie vers son écran (`screen`) pour la faire en vrai au fur et à mesure.
+- Accessible à **tous** les connectés (préfixe `/aide`, hors permissions d'écran). Dans le
+  centre d'aide, la tuile « Tutoriel » est un **lien** vers cette page, pas un accordéon.
+
+## Bulle « ? » (sur tous les écrans)
+- **Rôle** : ouvrir l'aide de l'écran **où l'on se trouve**, dans un panneau latéral, sans
+  quitter son travail. Bouton rond en bas à droite, `src/components/aide/bulle-aide.tsx`.
+- **Montée une seule fois** dans `src/app/(app)/layout.tsx` → présente sur tous les écrans,
+  **y compris ceux qui n'existent pas encore**. Masquée sur `/aide` (on y est déjà).
+- **Rattachement** : `fichesPourChemin()` (`src/lib/aide-ecran.ts`, testé). 🔴 Seul le
+  rattachement **le plus spécifique** est retenu — sur `/import/receptions`, les fiches de la
+  correction de réception gagnent contre celles de `/import`, sinon l'aide du parent noierait
+  celle de l'écran affiché. Un écran peut avoir plusieurs fiches (la répartition en a neuf) :
+  toutes sont affichées.
+- ⚠️ **`aide-ecran.test.ts` verrouille la couverture** : le test échoue si un écran de
+  `APP_SCREENS` n'a aucune fiche. Ajouter un écran sans fiche casse donc le build — c'est
+  voulu, une bulle muette est pire que pas de bulle.
+- **L'ouverture est dérivée du chemin**, pas un booléen : le composant mémorise l'écran pour
+  lequel le panneau a été ouvert (`ouvertPour === pathname`). Changer d'écran le referme donc
+  tout seul — la disposition de l'application n'étant pas remontée d'une page à l'autre, un
+  panneau resté ouvert parlerait de l'écran précédent.

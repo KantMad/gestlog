@@ -12,6 +12,16 @@ export interface HelpArticle {
   title: string;
   keywords: string;
   /**
+   * Marche à suivre, dans l'ordre : « fais ceci, puis cela ». Affichée numérotée, avant
+   * les sections.
+   *
+   * ⚠️ Ce n'est PAS un résumé de la fiche. Les `sections` expliquent *à quoi ça sert* et
+   * *ce qu'il faut savoir* ; `etapes` dit *quoi cliquer*. Une fiche qui se contente de
+   * reformuler ses sections en liste numérotée n'apporte rien — ne remplir ce champ que
+   * lorsqu'il y a une vraie suite de gestes.
+   */
+  etapes?: string[];
+  /**
    * Écran concerné (href du menu). Le centre d'aide en déduit l'emplacement exact
    * (« Menu : Répartition & expédition › À vendre ») via `menuPath`, et l'ajoute à
    * l'index de recherche. On stocke le href, JAMAIS le libellé du groupe : déplacer
@@ -30,6 +40,186 @@ export interface HelpTheme {
 }
 
 export const HELP_THEMES: HelpTheme[] = [
+  // ─────────────────────────────────────────── Tutoriel
+  // Les autres thématiques expliquent chaque écran isolément. Celle-ci est un PARCOURS :
+  // l'ordre dans lequel on travaille vraiment, d'une saison qui commence au fichier qu'on
+  // envoie à l'usine. C'est ce que lit quelqu'un qui découvre l'outil.
+  {
+    id: "tutoriel",
+    emoji: "🎓",
+    title: "Tutoriel : se servir de GestLog",
+    blurb: "Le parcours complet, écran par écran, dans l'ordre où on travaille.",
+    articles: [
+      {
+        id: "tuto-demarrage",
+        icon: "1\ufe0f\u20e3",
+        title: "Démarrer : la saison, puis le menu",
+        keywords: "tutoriel démarrer saison menu première connexion débuter prise en main",
+        screen: "/dashboard",
+        etapes: [
+          "En haut de l'écran, ouvre le sélecteur de **saison** et choisis celle sur laquelle tu travailles (AH26, PE27…). Tout l'outil s'y cale : commandes, stocks, exports.",
+          "Ton choix est **mémorisé** — tu le retrouveras à ta prochaine connexion, sur tous les écrans.",
+          "Dans le menu de gauche, les écrans sont rangés par métier : Marchandise, Commandes, Répartition & expédition, Analyse, Fichiers & exports.",
+          "Commence par le **Tableau de bord** : c'est la photo du jour — commandé, livré, facturé, réceptions en attente.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Si un écran cité dans ce tutoriel n'apparaît pas dans ton menu, c'est qu'il ne t'a pas été ouvert — ce n'est pas une panne.",
+            ],
+            tip: "Perdue ? Le bouton rond **?** en bas à droite de chaque écran ouvre l'aide de l'écran où tu te trouves.",
+          },
+        ],
+      },
+      {
+        id: "tuto-donnees",
+        icon: "2\ufe0f\u20e3",
+        title: "Faire entrer les données",
+        keywords: "tutoriel import données synchro automatique fichier déposer annuler",
+        screen: "/import",
+        etapes: [
+          "La plupart des données arrivent **toutes seules, chaque nuit** : commandes clients, produits, codes-barres, stocks, BL et factures. Tu n'as rien à faire.",
+          "Ce qui s'importe à la main se fait dans **Import** : commandes clients Texas, commandes fournisseurs, réceptions, stock.",
+          "Dépose le fichier, regarde l'**aperçu**, puis valide. L'écran annonce combien de lignes ont été lues et ce qui a été ignoré.",
+          "Un import se **défait** : la liste des imports garde chacun d'eux et permet de supprimer ce qu'il a créé.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Les messages d'erreur d'un import sont presque toujours des **produits inconnus du référentiel** (référence ou code couleur qui ne correspond à rien), pas un problème de fichier.",
+            ],
+            tip: "Supprimer une **commande fournisseur** supprime aussi ses **réceptions**. L'écran le rappelle avant d'agir.",
+          },
+        ],
+      },
+      {
+        id: "tuto-verifier",
+        icon: "3\ufe0f\u20e3",
+        title: "Vérifier avant d'agir",
+        keywords: "tutoriel vérifier contrôle écart comparaison sélection tio texas",
+        screen: "/controle-tio-texas",
+        etapes: [
+          "**Contrôle TIO ↔ Texas** : dépose l'export TIO et l'export Texas. L'outil dit si tout a été ressaisi à l'identique — commandes présentes, produits, quantités taille par taille, montants.",
+          "**Contrôle commandes** : repère les « sélections », ces lignes où un client n'a commandé qu'une seule taille, pour les faire corriger dans TIO.",
+          "**Comparaison** : commandé contre reçu, fournisseur par fournisseur, réception par réception.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Ces trois écrans ne **modifient rien**. On peut s'en servir autant de fois qu'on veut, sans risque.",
+              "C'est le bon moment : corriger avant de répartir évite de refaire la répartition.",
+            ],
+            tip: "L'écart le plus traître est celui où le **total est juste mais la répartition des tailles diffère**. Seul le contrôle TIO ↔ Texas le voit.",
+          },
+        ],
+      },
+      {
+        id: "tuto-repartir",
+        icon: "4\ufe0f\u20e3",
+        title: "Répartir la marchandise",
+        keywords: "tutoriel répartition simulation valider priorité plafond échantillon surplus",
+        screen: "/allocation",
+        etapes: [
+          "Ouvre **Répartition** et choisis la commande fournisseur ou la réception à répartir.",
+          "Règle les priorités : rang des clients, plafonds, seuil minimum.",
+          "Lance la **simulation**. Rien n'est écrit tant que tu n'as pas validé — ajuste autant de fois que nécessaire.",
+          "Quand le résultat te convient, **valide** : les livraisons sont créées.",
+          "Besoin de garder des pièces de côté ? Passe par **Échantillons** *avant* de répartir : elles sont alors retirées du disponible.",
+        ],
+        sections: [
+          {
+            lines: [
+              "« Ce qui reste vraiment à répartir » tient compte des pièces déjà promises et des pièces soldées.",
+              "Les pièces livrées **en plus** par le fournisseur se répartissent à part, en surplus.",
+            ],
+            tip: "Une simulation ne bloque rien et ne s'envoie à personne. Tant qu'elle n'est pas validée, elle n'existe que pour toi.",
+          },
+        ],
+      },
+      {
+        id: "tuto-livrer",
+        icon: "5\ufe0f\u20e3",
+        title: "Préparer, expédier, suivre",
+        keywords: "tutoriel préparation dépôt livraison bl facture caisse expédiée",
+        screen: "/deliveries",
+        etapes: [
+          "**Préparation** : les livraisons à préparer, client par client.",
+          "**Vue dépôt** : ce qu'il faut sortir, présenté comme on travaille à l'entrepôt.",
+          "**Livraisons** : les BL et factures réellement émis par l'entrepôt.",
+          "Une livraison passée en **expédiée** part automatiquement à la caisse, en réception de stock. Tu n'as rien à ressaisir.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Deux notions de « livré » coexistent : celui de l'**entrepôt** (les BL) et celui des **répartitions** que tu as générées. Les deux peuvent différer, et chaque écran précise laquelle il affiche.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "tuto-analyser",
+        icon: "6\ufe0f\u20e3",
+        title: "Analyser",
+        keywords: "tutoriel statistiques tableau de bord récap comparaison à vendre analyse",
+        screen: "/statistics",
+        etapes: [
+          "**Tableau de bord** pour la photo du jour, **Statistiques** pour le détail d'une saison.",
+          "**Récap clients** : commandé, livré, reste à livrer, taux — client par client.",
+          "**Comparaison saisons** et **Comparaison clients** pour mesurer une évolution.",
+          "**À vendre** pour écouler ce qui reste en stock.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Attention au mot « CA » : selon l'écran, c'est le montant **commandé** ou le montant **facturé**. Chaque fiche le précise.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "tuto-exports",
+        icon: "7\ufe0f\u20e3",
+        title: "Sortir un fichier Excel",
+        keywords: "tutoriel export excel fichier télécharger usine caisse lancement",
+        screen: "/export",
+        etapes: [
+          "Tous les exports Excel sont regroupés dans **Exports** ; chaque carte dit ce qu'elle produit et sur quel périmètre.",
+          "Choisis ton périmètre (saison, catalogue, boutiques…), puis télécharge — le fichier se génère à la demande.",
+          "Pour l'usine : **Lancement de commande** et **Répartition magasin** (un onglet par fournisseur).",
+          "Pour la caisse : **Fichier d'intégration CC**.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Un export volumineux annonce le nombre de lignes **avant** le téléchargement : c'est le moment de resserrer le périmètre si le chiffre paraît énorme.",
+            ],
+            tip: "Les codes-barres sortent en **texte**, jamais en nombre : un EAN converti en nombre perdrait ses zéros de tête.",
+          },
+        ],
+      },
+      {
+        id: "tuto-bulle",
+        icon: "💬",
+        title: "La bulle « ? » : l'aide de l'écran où tu es",
+        keywords: "bulle point interrogation aide contextuelle écran panneau raccourci",
+        etapes: [
+          "En bas à droite de **chaque écran**, un bouton rond **?**.",
+          "Clique : l'aide de l'écran où tu te trouves s'ouvre sur le côté, sans rien quitter.",
+          "Tu y trouves la marche à suivre, à quoi sert l'écran et les pièges à connaître.",
+          "Le lien en bas du panneau ouvre **tout le centre d'aide**, avec la recherche.",
+        ],
+        sections: [
+          {
+            lines: [
+              "Si un écran n'a pas encore de fiche, la bulle te l'annonce et propose la recherche plutôt que de rester muette.",
+            ],
+            tip: "Au clavier : **Échap** referme le panneau.",
+          },
+        ],
+      },
+    ],
+  },
+
   // ─────────────────────────────────────────── Bien démarrer
   {
     id: "demarrer",
