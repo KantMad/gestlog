@@ -98,6 +98,13 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
     filter === "all" ? true : filter === "selected" ? isSelected(l) : l.status === filter
   );
   const editLine = lines.find((l) => l.key === editing);
+  // Case « tout cocher » : agit sur les lignes affichées (filtre en cours) qui peuvent être
+  // générées — les rouges restent décochées.
+  const selectable = visible.filter((l) => l.status !== "missing");
+  const selectedCount = selectable.filter(isSelected).length;
+  const allSelected = selectable.length > 0 && selectedCount === selectable.length;
+  const setAll = (on: boolean) =>
+    setToggles((t) => ({ ...t, ...Object.fromEntries(selectable.map((l) => [l.key, on])) }));
 
   const tplP = ctx.templates.PRODUITS;
   const tplD = ctx.templates.DESCRIPTIONS;
@@ -334,7 +341,20 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-8" />
+                      <TableHead className="w-8">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4"
+                          checked={allSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = selectedCount > 0 && !allSelected;
+                          }}
+                          disabled={selectable.length === 0}
+                          onChange={(e) => setAll(e.target.checked)}
+                          aria-label={allSelected ? "Tout décocher" : "Tout cocher"}
+                          title={allSelected ? "Tout décocher" : "Tout cocher (hors lignes rouges)"}
+                        />
+                      </TableHead>
                       <TableHead>Référence</TableHead>
                       <TableHead>Libellé</TableHead>
                       <TableHead>Fam. / S-fam. / Compta</TableHead>

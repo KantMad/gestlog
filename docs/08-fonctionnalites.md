@@ -804,7 +804,8 @@ bloque la génération).
   « désignation » puis « Désignation précise » ; capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé
   dans Texas) → orange. Un libellé saisi à la main de plus de 40 caractères (espaces compris) → rouge.
 - Code **déjà présent dans Texas** (produits permanents `AM…`, `RM…` de la saison `000`,
-  connus par ExpPFComplements) → **décoché** par défaut. Référence en double dans la sheet → rouge.
+  connus par ExpPFComplements) → **décoché** par défaut. Case en tête du tableau : **tout cocher / tout décocher**
+  (lignes affichées par le filtre, hors lignes rouges). Référence en double dans la sheet → rouge.
 
 **Colonnes non déduites** : valeur prise par ≥ 90 % des lignes de l'export Texas déposé
 (`Gestion du stock = 1`, `Code département CEE = 075`…), sinon « » (l'écriture Texas d'une
