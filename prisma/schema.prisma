@@ -1093,3 +1093,23 @@ model TexasRule {
 
   @@unique([kind, key])
 }
+
+// « Catégories éphémères » : regroupements d'ANALYSE posés sur des produits × coloris, sans
+// toucher aux vraies catégories (Product.category / subCategory, qui viennent de TIO et
+// seraient écrasées par la synchro). Une ligne = la décision MANUELLE d'un utilisateur
+// pour un coloris dans une analyse ; sans ligne, l'analyse propose un classement
+// automatique (mots-clés). Première analyse : `CHEMISE_MOTIF` (écran Analyse chemises).
+// `itemKey` = Product.externalId (« 3119_53 ») ou, pour un produit créé par une commande
+// fournisseur sans id TIO, « REF:<référence>|<code couleur> ».
+model EphemeralTag {
+  id        String   @id @default(cuid())
+  analysis  String
+  itemKey   String
+  tag       String
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([analysis, itemKey])
+  @@index([analysis])
+}

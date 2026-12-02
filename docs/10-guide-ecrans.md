@@ -17,7 +17,7 @@ par étape du flux métier**, pas à plat : 26 entrées alignées devenaient ill
 | **Marchandise** | Import, Correction réception, Comparaison, Échantillons, Infos produits, Recherche EAN, Renommage photos |
 | **Commandes** | Commandes client, Lancement de commande, Contrôle commandes, Vente en conditionnelle |
 | **Répartition & expédition** | Répartition, Répartition magasin, Préparation, Livraisons, Vue dépôt, Récap clients, À vendre |
-| **Analyse** | Statistiques, Comparaison saisons / catalogues, Comparaison clients |
+| **Analyse** | Statistiques, Comparaison saisons / catalogues, Comparaison clients, Historique des ventes, Ruptures de stock, Tendances, Suivi des collections, Analyse chemises |
 | **Fichiers & exports** | Fichier d'intégration CC, Création produits Texas, Exports |
 | *(premier niveau)* | **BtoC** |
 | **Réglages** | Configuration, Utilisateurs *(admin)* |
@@ -720,6 +720,42 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   commandés usine, et **Présenté → usine** (%). Puis **comparaison des saisons** et **ajouts et
   retraits datés** (depuis le 1er relevé).
 - Règles : [`08-fonctionnalites.md`](08-fonctionnalites.md#suivi-des-collections-suivi-collections-menu-analyse).
+
+## Analyse chemises (`/analyse-chemises`, menu Analyse)
+
+- **But** : savoir, pour les chemises d'une saison (AH26 par défaut), combien de **modèles**
+  (référence) et de **coloris** (référence × couleur) ont été **proposés** au catalogue TIO,
+  **commandés** par les boutiques et **produits**, ventilés par **motif** : rayures,
+  micro-motif, uni, à carreaux, surchemise (+ « À classer »). Demande de Quentin, 02/12/2026.
+- **Sources** (mêmes règles que le Suivi des collections) :
+  - **Proposé** = `TioCatalogItem` des catalogues TIO **de collection** de la saison
+    (`NON_COLLECTION` écarte stock / offres / propositions), retirés compris.
+  - **Commandé** = `ClientOrderLine` de la **source active** (Texas si importé, sinon TIO),
+    hors commandes `ANNULEE`.
+  - **Produit** = `SupplierOrderLine` des commandes fournisseurs de la saison (import
+    StatGen). Pas de nouvel import : *au 24/09/2026 elles couvraient 245 réfs AH26 sur 343
+    (96 % des pièces)* — une commande fournisseur non importée fait baisser le taux.
+- **Chiffres** : `Proposé → produit` = coloris proposés produits ÷ coloris proposés ;
+  `Précommandé / produit` = pièces boutiques ÷ pièces usine ; « Produits hors catalogue » =
+  coloris produits jamais proposés (site, réassort).
+- **Qu'est-ce qu'une chemise** : `category`, `subCategory` ou `label` contient « chemise »
+  (donc aussi « surchemise ») ou « overshirt ». Un produit manqué peut être ajouté en le
+  classant à la main ; un faux positif se classe « Pas une chemise » (sorti des comptes).
+- 🔴 **Le motif est une « catégorie éphémère »** : table **`EphemeralTag`**
+  (`analysis = "CHEMISE_MOTIF"`, `itemKey`, `tag`, `updatedBy`). On **ne touche jamais**
+  `Product.category` / `subCategory` : ils viennent de TIO et la synchro les écraserait.
+  `itemKey` = `Product.externalId`, ou `REF:<référence>|<code couleur>` pour un produit créé
+  par une commande fournisseur sans id TIO. La table est générique : une autre analyse
+  (pantalons par coupe…) n'a qu'à prendre un autre nom d'`analysis`.
+- **Classement automatique** (`src/lib/chemises-motifs.ts`, testé) : surchemise d'abord,
+  puis on lit le **libellé de couleur** (« Bleu rayé » — un même modèle peut exister uni et
+  rayé), puis libellé produit + sous-catégorie ; ordre carreaux > rayures > micro-motif >
+  uni. Mots-clés : carreau/vichy/tartan/madras/écossais/check · rayure/rayé/raie/stripe/
+  bayadère · micro/imprimé/print/pois/motif/jacquard/fleur/liberty/paisley/pied-de-poule ·
+  uni/unie/plain. Rien de reconnu → « À classer ». **La correction manuelle l'emporte.**
+- **API** : `GET /api/analyse-chemises?season=` (tableau + détail) ; `POST` `{ keys, tag }`
+  (`tag: null` = revenir à l'automatique). Export Excel côté navigateur (onglets Par motif,
+  Détail coloris, Source).
 
 ## Tendances (`/tendances`, menu Analyse)
 

@@ -22,7 +22,7 @@ fichier spécifique concerné. Ce `README.md` est l'index et le mode d'emploi.
 |---|---|---|
 | [`01-architecture.md`](01-architecture.md) | Stack, structure des dossiers, conventions, libs clés | tu démarres / tu codes une feature |
 | [`02-deploiement.md`](02-deploiement.md) | VPS OVH, SSH, `deploy.sh`, pm2, variables d'env, coexistence avec la caisse | tu déploies ou débogues la prod |
-| [`03-base-de-donnees.md`](03-base-de-donnees.md) | Prisma 7.8, catalogue des 35 modèles, `db push` additif, Supabase, sauvegardes | tu touches au schéma ou aux données |
+| [`03-base-de-donnees.md`](03-base-de-donnees.md) | Prisma 7.8, catalogue des 48 modèles, `db push` additif, Supabase, sauvegardes | tu touches au schéma ou aux données |
 | [`04-sources-et-n8n.md`](04-sources-et-n8n.md) | Source TIO MySQL, workflows n8n, endpoints `/api/sync/*`, webhooks | tu travailles sur la synchro de données |
 | [`05-authentification.md`](05-authentification.md) | Login code 4 chiffres, sessions, `/account`, permissions par écran, middleware | tu touches à l'auth ou aux accès |
 | [`06-integration-caisse.md`](06-integration-caisse.md) | Intégration sortante GestLog → CaissePro (réception de stock + création produits) | tu travailles sur l'envoi des livraisons à la caisse |

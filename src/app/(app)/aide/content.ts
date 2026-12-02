@@ -1153,6 +1153,31 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
+        id: "analyse-chemises",
+        icon: "👔",
+        title: "Analyse chemises : proposé au catalogue vs produit, par motif",
+        keywords: "chemise surchemise motif rayures rayé micro-motif uni carreaux catalogue tio production usine commande fournisseur ratio précommande catégorie éphémère classement",
+        screen: "/analyse-chemises",
+        etapes: [
+          "Choisis la **saison** (AH26 par défaut).",
+          "Lis le tableau du haut : pour chaque motif, les modèles / coloris **proposés**, **commandés** par les boutiques et **produits**, puis les pièces.",
+          "Dans « Classement par motif », clique sur **À classer** pour voir les chemises que GestLog n'a pas reconnues.",
+          "Coche une ou plusieurs lignes et choisis leur motif (ou change le motif d'une ligne dans sa liste). Le tableau du haut se met à jour.",
+          "Clique sur **Export Excel** pour récupérer le tableau par motif et le détail de chaque coloris.",
+        ],
+        sections: [
+          {
+            lines: [
+              "**Proposé** = la chemise est dans un catalogue TIO de collection de la saison (même si elle a été retirée ensuite). **Produit** = elle est dans une commande fournisseur de la saison (écran Import).",
+              "**Proposé → produit** : part des coloris proposés qui ont réellement été produits. **Précommandé / produit** : pièces commandées par les boutiques ÷ pièces commandées à l'usine.",
+              "Le motif est une **catégorie d'analyse** : il ne change pas les catégories produit de TIO. GestLog le devine d'après le nom (« rayé », « carreaux », « uni »…) ; ta correction l'emporte et reste enregistrée.",
+              "« **Pas une chemise** » sort une ligne des comptes si un produit a été pris pour une chemise par erreur.",
+            ],
+            tip: "Une chemise produite mais jamais proposée au catalogue (site, réassort) est comptée à part, dans « Produits hors catalogue ».",
+          },
+        ],
+      },
+      {
         id: "tendances",
         icon: "📉",
         title: "Tendances : précommandes et commandes finales",

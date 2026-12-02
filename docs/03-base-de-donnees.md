@@ -32,7 +32,7 @@ Quand tu ajoutes un champ : édite `prisma/schema.prisma`, fais `npx prisma gene
 local (pour que TypeScript voie le champ), code, et le `db push` du déploiement créera la
 colonne.
 
-## Catalogue des modèles (47)
+## Catalogue des modèles (48)
 
 ### Référentiel produit
 - **`Product`** — produit = couple **(reference, color)** unique. Champs clés : `reference`,
@@ -139,6 +139,11 @@ colonne.
   `fields` (colonne → valeur) seulement s'ils viennent d'ExpPFTar ; null = code connu par
   ExpPFComplements.
 - **`TexasRule`** — corrections mémorisées `(kind, key)` → `value` JSON, `updatedBy`.
+
+### Analyses
+- **`EphemeralTag`** — « catégories éphémères » : regroupement d'analyse posé à la main sur
+  un produit × coloris `(analysis, itemKey)` → `tag`, sans toucher aux catégories TIO. Première
+  analyse : `CHEMISE_MOTIF` (écran Analyse chemises, cf. `10-guide-ecrans.md`).
 
 ### Système & auth
 - **`User`** — utilisateur. `name`, **`code`** (unique, 4 chiffres — sert d'identifiant ET

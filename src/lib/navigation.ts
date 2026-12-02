@@ -3,7 +3,7 @@ import {
   Users, Tag, ClipboardList, Warehouse, Receipt, RefreshCw, ShoppingBag, Store,
   ArrowLeftRight, Building2, UserCog, Download, LifeBuoy, ScanSearch, PackageCheck,
   FlaskConical, FileSpreadsheet, Rocket, Tags, Handshake, Boxes, ClipboardCheck, Barcode,
-  Send, SlidersHorizontal, FileCheck2, History, PackageX, TrendingDown, Layers, Camera, PackagePlus, type LucideIcon,
+  Send, SlidersHorizontal, FileCheck2, History, PackageX, TrendingDown, Layers, Camera, PackagePlus, Shirt, type LucideIcon,
 } from "lucide-react";
 import { canAccessScreen } from "./screens";
 
@@ -97,6 +97,7 @@ export const NAV_TREE: NavEntry[] = [
       { href: "/ruptures", label: "Ruptures de stock", icon: PackageX },
       { href: "/tendances", label: "Tendances", icon: TrendingDown },
       { href: "/suivi-collections", label: "Suivi des collections", icon: Layers },
+      { href: "/analyse-chemises", label: "Analyse chemises", icon: Shirt },
     ],
   },
   {
