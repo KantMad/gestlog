@@ -101,9 +101,15 @@ export const DEFAULT_TARIFS: Record<string, string> = {
   "001": "pvttc detaillant",
   "002": "paht whosale eu",
   "004": "pvttc conseille eu",
-  ACH: "paht € fob/cif/ddu",
+  // Achat : le prix en dollars FOB s'il est rempli, sinon le prix en € FOB/CIF/DDU (02/12/2026).
+  ACH: "paht dollars fob || paht € fob/cif/ddu",
   ACD: "paht dollars fob",
 };
+
+/** Séparateur des colonnes de secours d'un tarif : « a || b » = colonne a, sinon b. */
+export const COLUMN_FALLBACK = " || ";
+export const tarifColumns = (column: string): string[] =>
+  column.split("||").map((c) => c.trim()).filter(Boolean);
 
 export function tarifsOf(ctx: TexasContext): Record<string, string> {
   const r = ctx.rules.find((x) => x.kind === "TARIFS" && x.key === "config");
@@ -707,10 +713,13 @@ export function deduceLine(
       const v = priceValue(manual);
       return v ? { tarif, value: v, status: "ok", note: "saisi à la main" } : { tarif, value: "", status: "guess", note: `pas de prix : pas de ligne pour le tarif ${tarif}` };
     }
-    const value = priceValue(p.values?.[column]);
-    return value
-      ? { tarif, value, status: "ok" }
-      : { tarif, value: "", status: "guess", note: `pas de prix dans la colonne « ${column} » : pas de ligne pour le tarif ${tarif}` };
+    // Première colonne remplie parmi la colonne et ses colonnes de secours.
+    const cols = tarifColumns(column);
+    for (const [i, col] of cols.entries()) {
+      const value = priceValue(p.values?.[col]);
+      if (value) return i === 0 ? { tarif, value, status: "ok" } : { tarif, value, status: "ok", note: `pris dans « ${col} » (« ${cols[0]} » vide)` };
+    }
+    return { tarif, value: "", status: "guess", note: `pas de prix dans ${cols.map((c) => `« ${c} »`).join(" ni ")} : pas de ligne pour le tarif ${tarif}` };
   });
 
   const status = worst(

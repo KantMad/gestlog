@@ -4,6 +4,7 @@ import { isCollectionSheet, parseCollection, seasonFromFileName } from "./collec
 import {
   compositionKey,
   deduceAll,
+  deduceLine,
   firstWord,
   learn,
   parseSizeSpec,
@@ -196,6 +197,15 @@ describe("déduction d'une collection", () => {
       { tarif: "001", value: "109", status: "ok" },
     ]);
     expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
+  });
+
+  it("prend le prix d'achat en dollars FOB, sinon en € FOB/CIF/DDU", () => {
+    const p = parseCollection(SHEET)[0];
+    const ach = (values: Record<string, string>) =>
+      deduceLine({ ...p, values: { ...p.values, ...values } }, ctx).prices.find((x) => x.tarif === "ACH");
+    expect(ach({ "paht dollars fob": "12,5", "paht € fob/cif/ddu": "11" })).toEqual({ tarif: "ACH", value: "12.5", status: "ok" });
+    expect(ach({ "paht dollars fob": "", "paht € fob/cif/ddu": "11" })).toMatchObject({ value: "11", status: "ok" });
+    expect(ach({})).toMatchObject({ value: "", status: "guess" });
   });
 
   it("devine un type inconnu sans le valider, et bloque ce qui manque", () => {

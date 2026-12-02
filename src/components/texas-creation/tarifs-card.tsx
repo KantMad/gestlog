@@ -6,7 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DEFAULT_TARIFS, TARIF_LABELS } from "@/lib/texas-creation/deduction";
+import { COLUMN_FALLBACK, DEFAULT_TARIFS, TARIF_LABELS, tarifColumns } from "@/lib/texas-creation/deduction";
 import { saveRule } from "./shared";
 
 // Tarifs générés dans la trame produits : chaque tarif = une ligne de plus par produit
@@ -74,19 +74,36 @@ export function TarifsCard({
               {TARIF_LABELS[r.code.trim()] ?? (r.code.trim() ? "code inconnu de la liste Texas" : "")}
             </span>
             <span className="text-sm text-muted-foreground">←</span>
-            <select
-              className="h-8 max-w-xs rounded-md border bg-background px-2 text-sm"
-              value={r.column}
-              onChange={(e) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, column: e.target.value } : x)))}
-              aria-label="Colonne de prix"
-            >
-              {!known.has(r.column) && <option value={r.column}>{r.column || "— choisir une colonne —"}</option>}
-              {headers.map((h) => (
-                <option key={h.key} value={h.key}>
-                  {h.label}
-                </option>
-              ))}
-            </select>
+            {[0, 1].map((slot) => {
+              const cols = tarifColumns(r.column);
+              const value = cols[slot] ?? "";
+              const set = (v: string) => {
+                const next = [...cols];
+                next[slot] = v;
+                const column = [next[0] ?? "", next[1] ?? ""].filter(Boolean).join(COLUMN_FALLBACK);
+                setRows((rs) => rs.map((x, j) => (j === i ? { ...x, column } : x)));
+              };
+              return (
+                <span key={slot} className="flex items-center gap-2">
+                  {slot === 1 && <span className="text-xs text-muted-foreground">sinon</span>}
+                  <select
+                    className="h-8 max-w-56 rounded-md border bg-background px-2 text-sm"
+                    value={value}
+                    onChange={(e) => set(e.target.value)}
+                    aria-label={slot === 0 ? "Colonne de prix" : "Colonne si la première est vide"}
+                  >
+                    {slot === 0 && !known.has(value) && <option value={value}>{value || "— choisir une colonne —"}</option>}
+                    {slot === 1 && <option value="">— aucune —</option>}
+                    {slot === 1 && value && !known.has(value) && <option value={value}>{value}</option>}
+                    {headers.map((h) => (
+                      <option key={h.key} value={h.key}>
+                        {h.label}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              );
+            })}
             <Button variant="ghost" size="icon-sm" onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))} aria-label="Retirer ce tarif">
               <Trash2 className="h-4 w-4" />
             </Button>

@@ -756,8 +756,9 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
   - `000` Wholesale ← « prix whosale détaillant » (vérifié : 36,33 € pour le chino = prix Texas) ;
   - `001` PVC ← « PVTTC détaillant » ; `002` Wholesale EU ← « PA HT whosale EU » ;
     `004` PVC EU ← « PVTTC conseillé EU » ;
-  - `ACH` Achat ← « PA HT € FOB/CIF/DDU » (confirmé) ; `ACD` Achat dollars ←
-    « PA HT dollars FOB » ;
+  - `ACH` Achat ← « PA HT dollars FOB » **s'il est rempli, sinon** « PA HT € FOB/CIF/DDU »
+    (règle du 02/12/2026 ; colonne de secours notée `a || b` dans la règle, 2e liste
+    « sinon » dans la carte Tarifs) ; `ACD` Achat dollars ← « PA HT dollars FOB » ;
   - `003` Prix de vente Monde : pas de colonne dans la sheet.
 
   Sans prix → une seule ligne, sans tarif (orange) ;
