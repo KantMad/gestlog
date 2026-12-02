@@ -15,7 +15,7 @@ import { buildDescriptionRows, buildProductRows, colorisSpecifique, firstLine } 
 
 // En-tête réduit de la trame produits Texas (ExpPFTar), dans l'ordre réel des colonnes utiles.
 const TAR_HEADERS = [
-  "Code saison", "Code produit", "Libellé 1", "Code marque", "Gamme de taille", "Taille début",
+  "Code saison", "Code produit", "Libellé 1", "Libellé 2", "Code marque", "Gamme de taille", "Taille début",
   "Taille fin", "Gestion du stock", "Code famille compta", "Code famille stat",
   "Code sous famille stat", "Code composition", "Code interne NCEE", "Code origine", "Poids",
   "Code fournisseur", "Tarif-Saison tarif", "Prix 1ère taille", "Prix 2ème taille", "Prix 3ème taille",
@@ -23,7 +23,7 @@ const TAR_HEADERS = [
   "Coloris spécifique (Code1-Libellé1 §§ Code2-Libellé2 §§ ...)", " ",
 ];
 const tar = (code: string, label: string, fam: string, sfam: string, cpta: string, ncee: string, gamme: string, orig: string, poids: string, fourn: string) =>
-  ["S27", code, label, "000", gamme, "1", "7", "1", cpta, fam, sfam, "00002", ncee, orig, poids, fourn,
+  ["S27", code, label, " ", "000", gamme, "1", "7", "1", cpta, fam, sfam, "00002", ncee, orig, poids, fourn,
    "000-S27", "33", "33", "33", "33", "33", "33", "33", " ", "752-Bleu marine§§", null];
 
 const TAR_ROWS = [
@@ -260,6 +260,7 @@ describe("génération des trames", () => {
     const r = Object.fromEntries(TAR_HEADERS.map((h, i) => [h, rows[1][i]]));
     expect(r["Code saison"]).toBe("W27");
     expect(r["Code produit"]).toBe("TMPULL_W001");
+    expect(r["Libellé 2"]).toBe("W27"); // code saison
     expect(r["Code famille stat"]).toBe("KNI");
     expect(r["Gestion du stock"]).toBe("1"); // constante de l'export
     expect(r["Code composition"]).toBe("00056");

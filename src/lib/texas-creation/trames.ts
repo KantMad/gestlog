@@ -73,6 +73,8 @@ function productRow(
   set("Code saison", season);
   set("Code produit", f.code.value);
   set("Libellé 1", f.libelle.value);
+  // « Libellé 2 » = code saison (W27), à la demande de MCS (02/12/2026).
+  set("Libellé 2", season);
   set("Code marque", brand);
   set("Gamme de taille", f.gamme.value);
   set("Taille début", f.tailleDebut.value);

@@ -745,7 +745,7 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
 **Google Sheet collection** (« Collection MCS HIVER 27 ») :
 - **trame produits** = colonnes de l'export Texas **ExpPFTar** (feuille `PFTarif`, 71 colonnes) :
   **une ligne par référence ET par tarif** (le produit est répété, c'est ainsi que Texas importe
-  plusieurs prix), toutes les couleurs dans « Coloris spécifique » (`752-Bleu marine§§213-Chocolat§§`).
+  plusieurs prix), « Libellé 2 » = code saison (`W27`), toutes les couleurs dans « Coloris spécifique » (`752-Bleu marine§§213-Chocolat§§`).
   « Tarif-Saison tarif » = `<code tarif>-<saison>` (`000-W27`) ; le prix (arrondi à 2 décimales)
   est recopié dans « Prix Nème taille » pour N = taille début … fin (N = position dans la gamme :
   un pantalon PAN 2→12 a ses prix en colonnes 2 à 12). Les tarifs se règlent à l'écran (carte
