@@ -17,7 +17,7 @@ par étape du flux métier**, pas à plat : 26 entrées alignées devenaient ill
 | **Marchandise** | Import, Correction réception, Comparaison, Échantillons, Infos produits, Recherche EAN, Renommage photos |
 | **Commandes** | Commandes client, Lancement de commande, Contrôle commandes, Vente en conditionnelle |
 | **Répartition & expédition** | Répartition, Répartition magasin, Préparation, Livraisons, Vue dépôt, Récap clients, À vendre |
-| **Analyse** | Statistiques, Comparaison saisons / catalogues, Comparaison clients, Historique des ventes, Ruptures de stock, Tendances, Suivi des collections, Analyse chemises |
+| **Analyse** | Analyse de l'offre, Statistiques, Comparaison saisons / catalogues, Comparaison clients, Historique des ventes, Ruptures de stock, Tendances, Suivi des collections |
 | **Fichiers & exports** | Fichier d'intégration CC, Création produits Texas, Exports |
 | *(premier niveau)* | **BtoC** |
 | **Réglages** | Configuration, Utilisateurs *(admin)* |
@@ -721,41 +721,56 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   retraits datés** (depuis le 1er relevé).
 - Règles : [`08-fonctionnalites.md`](08-fonctionnalites.md#suivi-des-collections-suivi-collections-menu-analyse).
 
-## Analyse chemises (`/analyse-chemises`, menu Analyse)
+## Analyse de l'offre (`/analyse-offre`, menu Analyse)
 
-- **But** : savoir, pour les chemises d'une saison (AH26 par défaut), combien de **modèles**
-  (référence) et de **coloris** (référence × couleur) ont été **proposés** au catalogue TIO,
-  **commandés** par les boutiques et **produits**, ventilés par **motif** : rayures,
-  micro-motif, uni, à carreaux, surchemise (+ « À classer »). Demande de Quentin, 02/12/2026.
+- **But** : pour une **saison** et une **catégorie** (toutes les saisons, toutes les
+  catégories), comparer ce qu'on a **montré** aux boutiques dans les catalogues TIO à ce
+  qu'on a **fait fabriquer**, ventilé par **regroupement**. Première demande (02/12/2026) :
+  les chemises AH26 par motif — rayures, micro-motif, uni, à carreaux, surchemise. La 1re
+  version s'appelait « Analyse chemises » (`/analyse-chemises`, redirige ici).
+- **Structure de l'écran** (revue le 03/12/2026 à la demande de Quentin, la 1re était
+  illisible) : choix saison / catégorie / **compter en modèles ou en coloris** → **3 grands
+  chiffres** (montrés, fabriqués + %, pièces commandées / fabriquées) → onglets
+  **Résultats** (un tableau simple : Montrés · Fabriqués · % fabriqué · Pièces commandées ·
+  Pièces fabriquées, + encadré « comment lire »), **Classement**, **Regroupements**.
+  Modèle = référence ; coloris = référence × couleur. Pas de cases « 12 / 30 » : l'unité se
+  choisit par la bascule.
 - **Sources** (mêmes règles que le Suivi des collections) :
-  - **Proposé** = `TioCatalogItem` des catalogues TIO **de collection** de la saison
+  - **Montré** = `TioCatalogItem` des catalogues TIO **de collection** de la saison
     (`NON_COLLECTION` écarte stock / offres / propositions), retirés compris.
   - **Commandé** = `ClientOrderLine` de la **source active** (Texas si importé, sinon TIO),
     hors commandes `ANNULEE`.
-  - **Produit** = `SupplierOrderLine` des commandes fournisseurs de la saison (import
-    StatGen). Pas de nouvel import : *au 24/09/2026 elles couvraient 245 réfs AH26 sur 343
-    (96 % des pièces)* — une commande fournisseur non importée fait baisser le taux.
-- **Chiffres** : `Proposé → produit` = coloris proposés produits ÷ coloris proposés ;
-  `Précommandé / produit` = pièces boutiques ÷ pièces usine ; « Produits hors catalogue » =
-  coloris produits jamais proposés (site, réassort).
-- **Qu'est-ce qu'une chemise** : `category`, `subCategory` ou `label` contient « chemise »
-  (donc aussi « surchemise ») ou « overshirt ». Un produit manqué peut être ajouté en le
-  classant à la main ; un faux positif se classe « Pas une chemise » (sorti des comptes).
-- 🔴 **Le motif est une « catégorie éphémère »** : table **`EphemeralTag`**
-  (`analysis = "CHEMISE_MOTIF"`, `itemKey`, `tag`, `updatedBy`). On **ne touche jamais**
-  `Product.category` / `subCategory` : ils viennent de TIO et la synchro les écraserait.
-  `itemKey` = `Product.externalId`, ou `REF:<référence>|<code couleur>` pour un produit créé
-  par une commande fournisseur sans id TIO. La table est générique : une autre analyse
-  (pantalons par coupe…) n'a qu'à prendre un autre nom d'`analysis`.
-- **Classement automatique** (`src/lib/chemises-motifs.ts`, testé) : surchemise d'abord,
-  puis on lit le **libellé de couleur** (« Bleu rayé » — un même modèle peut exister uni et
-  rayé), puis libellé produit + sous-catégorie ; ordre carreaux > rayures > micro-motif >
-  uni. Mots-clés : carreau/vichy/tartan/madras/écossais/check · rayure/rayé/raie/stripe/
-  bayadère · micro/imprimé/print/pois/motif/jacquard/fleur/liberty/paisley/pied-de-poule ·
-  uni/unie/plain. Rien de reconnu → « À classer ». **La correction manuelle l'emporte.**
-- **API** : `GET /api/analyse-chemises?season=` (tableau + détail) ; `POST` `{ keys, tag }`
-  (`tag: null` = revenir à l'automatique). Export Excel côté navigateur (onglets Par motif,
-  Détail coloris, Source).
+  - **Fabriqué** = montré ET présent dans une `SupplierOrderLine` de la saison (import
+    StatGen). *Au 24/09/2026 elles couvraient 245 réfs AH26 sur 343 (96 % des pièces)* : une
+    commande fournisseur non importée fait baisser le taux. Les coloris fabriqués sans
+    avoir été montrés sont comptés à part (« fabriqués sans avoir été montrés »).
+  - **Catégorie** = `Product.category` ; la famille **englobe** les catégories qui la
+    contiennent (« Chemise » prend aussi « Surchemise »). La liste des catégories vient des
+    produits de la saison, les plus fournies d'abord ; « Chemise » est choisie par défaut.
+- 🔴 **Regroupements = « catégories éphémères »** : on **ne touche jamais**
+  `Product.category` / `subCategory` (TIO les écraserait). Ordre de résolution, par coloris :
+  1. **Classement manuel** (`EphemeralTag`, `analysis = "GROUPE:<catégorie normalisée>"`) :
+     clé de regroupement, sous-catégorie, ou `EXCLU` (« Hors analyse », sorti des comptes).
+     Un produit d'une autre catégorie rangé à la main entre dans l'analyse.
+  2. **Regroupements personnalisés** de la catégorie (`EphemeralGroup` : nom, mots-clés,
+     ordre) → le **premier** dont un mot-clé apparaît dans la couleur, le libellé, la
+     sous-catégorie ou la catégorie ; sinon « À classer ».
+  3. **Sans regroupement personnalisé** → la **sous-catégorie TIO**.
+  - Les **chemises** ont des regroupements **par défaut dans le code** (`CHEMISE_GROUPS`,
+    ordre Surchemise > Carreaux > Rayures > Micro-motif > Uni), utilisés tant que rien n'est
+    enregistré. ⚠️ « Revenir au rangement par défaut » (liste vide) les ramène : on ne peut
+    pas ranger les chemises par sous-catégorie.
+  - **Mots-clés** : mots entiers, accents/majuscules ignorés, accords tolérés (`uni` trouve
+    unie/unis/unies, pas « unicolore » ; `carreau` trouve carreaux). `hasKeyword`.
+  - Un regroupement garde sa **clé** quand on le renomme (ses classements manuels suivent) ;
+    supprimé, ses classements manuels sont ignorés (retour à l'automatique).
+  - Les classements de la 1re version (`analysis = "CHEMISE_MOTIF"`, mêmes clés que les
+    motifs par défaut) restent **lus** pour les chemises ; le nouveau nom l'emporte.
+- **Code** : logique pure `src/lib/analyse-offre.ts` (testée), base
+  `src/lib/analyse-offre-db.ts`, API `GET /api/analyse-offre?season=&category=`,
+  `POST /api/analyse-offre` `{ category, keys, tag }` (`tag: null` = automatique),
+  `PUT /api/analyse-offre/regroupements` `{ category, groups }`. Export Excel côté
+  navigateur (Résultats en modèles ET coloris, Détail, Source).
 
 ## Tendances (`/tendances`, menu Analyse)
 

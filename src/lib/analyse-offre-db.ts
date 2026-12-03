@@ -1,10 +1,19 @@
-// Accès base de l'écran Analyse → Analyse chemises. Logique de classement et de comptage :
-// src/lib/chemises-motifs.ts (pure, testée).
+// Accès base de l'écran Analyse → Analyse de l'offre. Logique de classement et de comptage :
+// src/lib/analyse-offre.ts (pure, testée).
 
 import { prisma } from "@/lib/prisma";
 import { NON_COLLECTION } from "@/lib/collections";
 import { tioCatalogs } from "@/lib/collections-db";
-import { CHEMISE_ANALYSIS, variationKey, type VariationInput } from "@/lib/chemises-motifs";
+import {
+  analysisName,
+  defaultGroups,
+  LEGACY_CHEMISE_ANALYSIS,
+  normalize,
+  parseKeywords,
+  variationKey,
+  type GroupDef,
+  type VariationInput,
+} from "@/lib/analyse-offre";
 
 interface ProductCols {
   externalId: string | null;
@@ -34,7 +43,7 @@ export async function catalogSeasons(): Promise<string[]> {
   return [...new Set(all.map((c) => c.seasonName).filter((s): s is string => !!s))].sort((a, b) => order(b) - order(a));
 }
 
-/** Toutes les variations (proposées, commandées ou produites) de la saison, avant filtre « chemise ». */
+/** Toutes les variations (montrées, commandées ou fabriquées) de la saison, toutes catégories. */
 export async function seasonVariations(seasonName: string, catalogIds: number[]): Promise<VariationInput[]> {
   const [catalog, factory, client] = await Promise.all([
     catalogIds.length
@@ -109,7 +118,19 @@ export async function seasonVariations(seasonName: string, catalogIds: number[])
   ];
 }
 
-export async function chemiseOverrides(): Promise<Map<string, string>> {
-  const rows = await prisma.ephemeralTag.findMany({ where: { analysis: CHEMISE_ANALYSIS }, select: { itemKey: true, tag: true } });
+/** Classements manuels d'une catégorie (et, pour les chemises, ceux de la 1re version). */
+export async function groupOverrides(category: string): Promise<Map<string, string>> {
+  const names = [analysisName(category)];
+  if (/chemise/.test(normalize(category))) names.unshift(LEGACY_CHEMISE_ANALYSIS);
+  const rows = await prisma.ephemeralTag.findMany({ where: { analysis: { in: names } }, select: { analysis: true, itemKey: true, tag: true } });
+  // Le nom actuel l'emporte sur l'ancien : on l'applique en dernier.
+  rows.sort((a, b) => names.indexOf(a.analysis) - names.indexOf(b.analysis));
   return new Map(rows.map((r) => [r.itemKey, r.tag]));
+}
+
+/** Regroupements de la catégorie : enregistrés, sinon ceux par défaut (chemises), sinon aucun. */
+export async function categoryGroups(category: string): Promise<{ groups: GroupDef[]; saved: boolean }> {
+  const rows = await prisma.ephemeralGroup.findMany({ where: { category: normalize(category) }, orderBy: { position: "asc" } });
+  if (rows.length) return { groups: rows.map((r) => ({ key: r.key, label: r.label, keywords: parseKeywords(r.keywords) })), saved: true };
+  return { groups: defaultGroups(category), saved: false };
 }

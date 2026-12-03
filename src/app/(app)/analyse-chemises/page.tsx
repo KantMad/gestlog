@@ -1,20 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Topbar } from "@/components/layout/topbar";
-import { PageHeader } from "@/components/layout/page-header";
-import { AnalyseChemises } from "@/components/analyse-chemises/analyse-chemises";
-
+// Ancienne adresse (1re version, 02/12/2026) : l'analyse couvre désormais toutes les catégories.
 export default function AnalyseChemisesPage() {
-  return (
-    <div>
-      <Topbar title="Analyse chemises" />
-      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
-        <PageHeader
-          title="Analyse chemises"
-          description="Modèles proposés au catalogue TIO face aux modèles produits, par motif : rayures, micro-motif, uni, carreaux, surchemise"
-        />
-        <AnalyseChemises />
-      </div>
-    </div>
-  );
+  redirect("/analyse-offre");
 }

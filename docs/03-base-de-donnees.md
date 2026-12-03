@@ -32,7 +32,7 @@ Quand tu ajoutes un champ : édite `prisma/schema.prisma`, fais `npx prisma gene
 local (pour que TypeScript voie le champ), code, et le `db push` du déploiement créera la
 colonne.
 
-## Catalogue des modèles (48)
+## Catalogue des modèles (49)
 
 ### Référentiel produit
 - **`Product`** — produit = couple **(reference, color)** unique. Champs clés : `reference`,
@@ -141,9 +141,12 @@ colonne.
 - **`TexasRule`** — corrections mémorisées `(kind, key)` → `value` JSON, `updatedBy`.
 
 ### Analyses
-- **`EphemeralTag`** — « catégories éphémères » : regroupement d'analyse posé à la main sur
-  un produit × coloris `(analysis, itemKey)` → `tag`, sans toucher aux catégories TIO. Première
-  analyse : `CHEMISE_MOTIF` (écran Analyse chemises, cf. `10-guide-ecrans.md`).
+- **`EphemeralGroup`** — regroupements d'analyse **personnalisés** d'une catégorie
+  `(category normalisée, key)` : `label`, `keywords` (virgules), `position` (priorité).
+- **`EphemeralTag`** — « catégories éphémères » : rangement posé à la main sur un produit ×
+  coloris `(analysis, itemKey)` → `tag`, sans toucher aux catégories TIO. `analysis` =
+  `GROUPE:<catégorie>` (ancien : `CHEMISE_MOTIF`). Écran Analyse de l'offre, cf.
+  `10-guide-ecrans.md`.
 
 ### Système & auth
 - **`User`** — utilisateur. `name`, **`code`** (unique, 4 chiffres — sert d'identifiant ET
