@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, parseBody } from "@/lib/api";
 import { getSession } from "@/lib/auth";
-import { analysisName, buildOfferAnalysis, listCategories } from "@/lib/analyse-offre";
+import { analysisName, buildOfferAnalysis, listCategories, overridesForSubCategoryView } from "@/lib/analyse-offre";
 import { catalogSeasons, categoryGroups, collectionCatalogs, groupOverrides, seasonVariations } from "@/lib/analyse-offre-db";
 
 export const maxDuration = 60;
@@ -12,7 +12,9 @@ export const maxDuration = 60;
 // les catalogues TIO de collection, commandés par les boutiques et fabriqués (commandes
 // fournisseurs), par regroupement (personnalisé, ou sous-catégorie TIO).
 // Paramètres : season (défaut AH26 si elle existe, sinon la plus récente),
-// category (défaut : la catégorie « Chemise » si elle existe, sinon la plus fournie).
+// category (défaut : la catégorie « Chemise » si elle existe, sinon la plus fournie),
+// view = groups (défaut : regroupements de la catégorie) | subCategory (sous-catégories TIO,
+// même quand la catégorie a des regroupements).
 export async function GET(request: NextRequest) {
   try {
     const p = request.nextUrl.searchParams;
@@ -31,7 +33,11 @@ export async function GET(request: NextRequest) {
     if (!category) return NextResponse.json({ seasons, season, categories, category, catalogs: [], groups: [], rows: [], total: null, details: [] });
 
     const [{ groups, saved }, overrides] = await Promise.all([categoryGroups(category), groupOverrides(category)]);
-    const result = buildOfferAnalysis(variations, category, groups, overrides);
+    const view = p.get("view") === "subCategory" && groups.length ? "subCategory" : "groups";
+    const result =
+      view === "subCategory"
+        ? buildOfferAnalysis(variations, category, [], overridesForSubCategoryView(overrides, groups))
+        : buildOfferAnalysis(variations, category, groups, overrides);
     return NextResponse.json({
       seasons,
       season,
@@ -40,6 +46,7 @@ export async function GET(request: NextRequest) {
       catalogs: catalogs.map((c) => ({ tioCatalogId: c.tioCatalogId, name: c.name })),
       groups,
       groupsSaved: saved,
+      view,
       ...result,
     });
   } catch (e) {

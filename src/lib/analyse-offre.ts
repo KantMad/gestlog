@@ -156,6 +156,17 @@ export interface GroupRow {
   ordered: Count;
   /** Montrés ET fabriqués. */
   made: Count;
+  /**
+   * Montrés mais PAS fabriqués, en deux parts qui s'additionnent : jamais commandés par une
+   * boutique, ou commandés quand même (sans doute trop peu de pièces pour lancer la
+   * fabrication). Montrés = fabriqués + jamais commandés + commandés non fabriqués.
+   * En modèles : un modèle est « non fabriqué » si AUCUN de ses coloris ne l'a été, et
+   * « commandé » si au moins un de ses coloris l'a été.
+   */
+  notMadeNeverOrdered: Count;
+  notMadeOrdered: Count;
+  /** Pièces commandées par les boutiques sur des coloris montrés jamais fabriqués. */
+  notMadeOrderedPieces: number;
   /** Fabriqués sans avoir été montrés (site, réassort…). */
   madeOutsideCatalog: Count;
   /** % fabriqué = fabriqués ÷ montrés. */
@@ -262,12 +273,27 @@ export function buildOfferAnalysis(
     const m = count(shown.filter((d) => d.factoryPieces > 0));
     const clientPieces = ds.reduce((t, d) => t + d.clientPieces, 0);
     const factoryPieces = ds.reduce((t, d) => t + d.factoryPieces, 0);
+    // Modèles non fabriqués : aucun coloris fabriqué ; « commandé » si l'un d'eux l'a été.
+    const byModel = new Map<string, { made: boolean; ordered: boolean }>();
+    for (const d of shown) {
+      const k = d.reference ?? d.key;
+      const cur = byModel.get(k) ?? { made: false, ordered: false };
+      cur.made ||= d.factoryPieces > 0;
+      cur.ordered ||= d.clientPieces > 0;
+      byModel.set(k, cur);
+    }
+    const models = [...byModel.values()].filter((x) => !x.made);
+    const notMade = shown.filter((d) => d.factoryPieces <= 0);
+    const notMadeOrdered = notMade.filter((d) => d.clientPieces > 0);
     return {
       group,
       label,
       shown: s,
       ordered: count(shown.filter((d) => d.clientPieces > 0)),
       made: m,
+      notMadeNeverOrdered: { models: models.filter((x) => !x.ordered).length, colors: notMade.length - notMadeOrdered.length },
+      notMadeOrdered: { models: models.filter((x) => x.ordered).length, colors: notMadeOrdered.length },
+      notMadeOrderedPieces: notMadeOrdered.reduce((t, d) => t + d.clientPieces, 0),
       madeOutsideCatalog: count(ds.filter((d) => !d.inCatalog && d.factoryPieces > 0)),
       madeRate: { models: pct(m.models, s.models), colors: pct(m.colors, s.colors) },
       clientPieces,
@@ -290,6 +316,32 @@ export function buildOfferAnalysis(
     total: row("TOTAL", "Total", counted),
     details,
   };
+}
+
+export type OfferStatus = "MADE" | "ORDERED_NOT_MADE" | "NEVER_ORDERED" | "OUTSIDE_CATALOG";
+
+/** Où en est un coloris : fabriqué, commandé mais pas fabriqué, jamais commandé, ou hors catalogue. */
+export function offerStatus(d: Pick<DetailRow, "inCatalog" | "clientPieces" | "factoryPieces">): OfferStatus {
+  if (d.factoryPieces > 0) return d.inCatalog ? "MADE" : "OUTSIDE_CATALOG";
+  if (!d.inCatalog) return "OUTSIDE_CATALOG";
+  return d.clientPieces > 0 ? "ORDERED_NOT_MADE" : "NEVER_ORDERED";
+}
+
+export const OFFER_STATUS_LABEL: Record<OfferStatus, string> = {
+  MADE: "Fabriqué",
+  ORDERED_NOT_MADE: "Commandé, pas fabriqué",
+  NEVER_ORDERED: "Jamais commandé",
+  OUTSIDE_CATALOG: "Hors catalogue",
+};
+
+/**
+ * Pour regarder par sous-catégorie une catégorie qui a des regroupements personnalisés :
+ * on garde seulement les classements manuels qui ne sont pas des clés de regroupement
+ * (« hors analyse », sous-catégories).
+ */
+export function overridesForSubCategoryView(overrides: Map<string, string>, groups: GroupDef[]): Map<string, string> {
+  const keys = new Set(groups.map((g) => g.key));
+  return new Map([...overrides].filter(([, tag]) => !keys.has(tag)));
 }
 
 /** Clé d'une variation : l'id TIO si on l'a, sinon la référence et le code couleur. */

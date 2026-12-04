@@ -735,6 +735,19 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   Pièces fabriquées, + encadré « comment lire »), **Classement**, **Regroupements**.
   Modèle = référence ; coloris = référence × couleur. Pas de cases « 12 / 30 » : l'unité se
   choisit par la bascule.
+- **Montrés mais pas fabriqués** (ajout du 04/12/2026, demande de Quentin) : coupés en
+  **jamais commandés** (aucune boutique) et **commandés** (des boutiques en ont commandé,
+  fabrication non lancée — sans doute pas assez de pièces), avec les **pièces commandées
+  perdues** sur ces derniers. Montrés = fabriqués + jamais commandés + commandés non
+  fabriqués. ⚠️ **En modèles**, un modèle n'est « non fabriqué » que si **aucun** de ses
+  coloris ne l'a été, et « commandé » si **au moins un** l'a été : les trois parts
+  s'additionnent aussi. Une 4e carte en haut, trois colonnes encadrées dans Résultats,
+  une colonne **État** (Fabriqué / Commandé, pas fabriqué / Jamais commandé / Hors
+  catalogue, `offerStatus`) et un filtre par état dans l'onglet **Détail et classement**.
+- **Ranger par** : `view=subCategory` force les **sous-catégories TIO** même quand la
+  catégorie a des regroupements (chemises → par sous-catégorie au lieu des motifs). Les
+  classements manuels qui sont des clés de regroupement sont alors ignorés
+  (`overridesForSubCategoryView`) ; « hors analyse » et sous-catégories manuelles restent.
 - **Sources** (mêmes règles que le Suivi des collections) :
   - **Montré** = `TioCatalogItem` des catalogues TIO **de collection** de la saison
     (`NON_COLLECTION` écarte stock / offres / propositions), retirés compris.

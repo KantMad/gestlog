@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
-import { ArrowDown, ArrowUp, Download, Factory, Loader2, Package, Plus, Store, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Factory, Loader2, Package, PackageX, Plus, Store, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/u
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatNumber } from "@/lib/utils";
 import { fileStamp } from "@/lib/file-stamp";
-import { EXCLUDED, TO_CLASSIFY, type DetailRow, type GroupDef, type GroupRow } from "@/lib/analyse-offre";
+import { EXCLUDED, OFFER_STATUS_LABEL, offerStatus, TO_CLASSIFY, type DetailRow, type GroupDef, type GroupRow, type OfferStatus } from "@/lib/analyse-offre";
 
 interface Data {
   seasons: string[];
@@ -21,6 +21,8 @@ interface Data {
   groups: GroupDef[];
   groupsSaved?: boolean;
   mode?: "custom" | "subCategory";
+  /** Rangement affiché : regroupements de la catégorie, ou sous-catégories TIO. */
+  view?: "groups" | "subCategory";
   rows: GroupRow[];
   total: GroupRow | null;
   details: DetailRow[];
@@ -35,12 +37,13 @@ export function AnalyseOffre() {
   const [season, setSeason] = useState("");
   const [category, setCategory] = useState("");
   const [unit, setUnit] = useState<Unit>("models");
+  const [view, setView] = useState<"groups" | "subCategory">("groups");
   const [data, setData] = useState<Data | null>(null);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const queryKey = `${season}|${category}|${reload}`;
+  const queryKey = `${season}|${category}|${view}|${reload}`;
   const loading = loadedKey !== queryKey;
 
   useEffect(() => {
@@ -48,6 +51,7 @@ export function AnalyseOffre() {
     const p = new URLSearchParams();
     if (season) p.set("season", season);
     if (category) p.set("category", category);
+    if (view === "subCategory") p.set("view", "subCategory");
     fetch(`/api/analyse-offre?${p}`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -66,10 +70,11 @@ export function AnalyseOffre() {
     return () => {
       cancelled = true;
     };
-  }, [queryKey, season, category]);
+  }, [queryKey, season, category, view]);
 
   const total = data?.total;
   const pending = (data?.details ?? []).filter((d) => d.group === TO_CLASSIFY).length;
+  const rowTitle = data?.mode === "subCategory" ? "Sous-catégorie" : "Regroupement";
   const groupLabel = (k: string) =>
     k === TO_CLASSIFY ? "À classer" : k === EXCLUDED ? "Hors analyse" : (data?.rows.find((r) => r.group === k)?.label ?? data?.groups.find((g) => g.key === k)?.label ?? k);
 
@@ -77,13 +82,18 @@ export function AnalyseOffre() {
     if (!data?.season || !data.category) return;
     const wb = XLSX.utils.book_new();
     const toRow = (r: GroupRow) => ({
-      Regroupement: r.label,
+      [rowTitle]: r.label,
       "Modèles montrés": r.shown.models,
       "Modèles fabriqués": r.made.models,
       "% modèles fabriqués": r.madeRate.models ?? "",
       "Coloris montrés": r.shown.colors,
       "Coloris fabriqués": r.made.colors,
       "% coloris fabriqués": r.madeRate.colors ?? "",
+      "Modèles non fabriqués, jamais commandés": r.notMadeNeverOrdered.models,
+      "Modèles non fabriqués, commandés": r.notMadeOrdered.models,
+      "Coloris non fabriqués, jamais commandés": r.notMadeNeverOrdered.colors,
+      "Coloris non fabriqués, commandés": r.notMadeOrdered.colors,
+      "Pièces commandées sur coloris non fabriqués": r.notMadeOrderedPieces,
       "Coloris commandés par les boutiques": r.ordered.colors,
       "Coloris fabriqués hors catalogue": r.madeOutsideCatalog.colors,
       "Pièces commandées (boutiques)": r.clientPieces,
@@ -104,6 +114,7 @@ export function AnalyseOffre() {
           Regroupement: groupLabel(d.group),
           Classement: d.manual ? "à la main" : "automatique",
           "Montré au catalogue": d.inCatalog ? (d.removedFromCatalog ? "oui (retiré ensuite)" : "oui") : "non",
+          État: OFFER_STATUS_LABEL[offerStatus(d)],
           "Pièces commandées (boutiques)": d.clientPieces,
           "Pièces fabriquées": d.factoryPieces,
         }))
@@ -148,6 +159,19 @@ export function AnalyseOffre() {
                 </Button>
               </div>
             </div>
+            {!!data?.groups.length && (
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-muted-foreground">Ranger par</label>
+                <div className="flex gap-1">
+                  <Button size="sm" variant={view === "groups" ? "default" : "outline"} onClick={() => setView("groups")}>
+                    Regroupements
+                  </Button>
+                  <Button size="sm" variant={view === "subCategory" ? "default" : "outline"} onClick={() => setView("subCategory")}>
+                    Sous-catégories
+                  </Button>
+                </div>
+              </div>
+            )}
             <Button variant="outline" onClick={handleExport} disabled={loading || !data?.details.length}>
               <Download className="h-4 w-4 mr-2" />
               Export Excel
@@ -161,9 +185,9 @@ export function AnalyseOffre() {
         </CardContent>
       </Card>
 
-      {/* 2. Les trois chiffres clés */}
+      {/* 2. Les chiffres clés */}
       {total && (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <BigNumber
             icon={<Store className="h-4 w-4" />}
             title="Montrés aux boutiques"
@@ -180,6 +204,14 @@ export function AnalyseOffre() {
             extra={total.madeOutsideCatalog[unit] ? `+ ${formatNumber(total.madeOutsideCatalog[unit])} fabriqués sans avoir été montrés` : undefined}
           />
           <BigNumber
+            icon={<PackageX className="h-4 w-4" />}
+            title="Montrés, pas fabriqués"
+            value={total.notMadeNeverOrdered[unit] + total.notMadeOrdered[unit]}
+            unit={unitWord(unit, total.notMadeNeverOrdered[unit] + total.notMadeOrdered[unit])}
+            line={`${formatNumber(total.notMadeNeverOrdered[unit])} jamais commandés · ${formatNumber(total.notMadeOrdered[unit])} commandés quand même`}
+            extra={total.notMadeOrderedPieces ? `${formatNumber(total.notMadeOrderedPieces)} pièces commandées n'ont pas été fabriquées` : undefined}
+          />
+          <BigNumber
             icon={<Package className="h-4 w-4" />}
             title="Pièces"
             value={total.clientPieces}
@@ -194,7 +226,7 @@ export function AnalyseOffre() {
       <Tabs defaultValue="resultats">
         <TabsList>
           <TabsTrigger value="resultats">Résultats</TabsTrigger>
-          <TabsTrigger value="classement">Classement{pending ? ` (${pending} à classer)` : ""}</TabsTrigger>
+          <TabsTrigger value="classement">Détail et classement{pending ? ` (${pending} à classer)` : ""}</TabsTrigger>
           <TabsTrigger value="regroupements">Regroupements</TabsTrigger>
         </TabsList>
 
@@ -204,7 +236,7 @@ export function AnalyseOffre() {
               {pending > 0 && (
                 <p className="text-sm text-amber-700 dark:text-amber-400">
                   {formatNumber(pending)} coloris ne sont rangés nulle part : les chiffres par regroupement sont incomplets tant qu&apos;ils ne
-                  sont pas classés (onglet Classement).
+                  sont pas classés (onglet Détail et classement).
                 </p>
               )}
               {!data?.rows.length ? (
@@ -212,12 +244,22 @@ export function AnalyseOffre() {
               ) : (
                 <table className="w-full text-sm">
                   <thead>
+                    <tr className="text-left text-xs text-muted-foreground">
+                      <th className="pt-2 pr-3" colSpan={4} />
+                      <th className="pt-2 px-3 text-center border-x border-t rounded-t" colSpan={3}>
+                        Montrés mais pas fabriqués
+                      </th>
+                      <th className="pt-2" colSpan={2} />
+                    </tr>
                     <tr className="border-b text-left text-xs text-muted-foreground">
-                      <th className="py-2 pr-3">Regroupement</th>
+                      <th className="py-2 pr-3">{rowTitle}</th>
                       <th className="py-2 pr-3 text-right">Montrés</th>
                       <th className="py-2 pr-3 text-right">Fabriqués</th>
                       <th className="py-2 pr-3 text-right">% fabriqué</th>
-                      <th className="py-2 pr-3 text-right">Pièces commandées</th>
+                      <th className="py-2 px-3 text-right border-l">Jamais commandés</th>
+                      <th className="py-2 px-3 text-right">Commandés</th>
+                      <th className="py-2 px-3 text-right border-r">Pièces commandées perdues</th>
+                      <th className="py-2 px-3 text-right">Pièces commandées</th>
                       <th className="py-2 text-right">Pièces fabriquées</th>
                     </tr>
                   </thead>
@@ -228,7 +270,10 @@ export function AnalyseOffre() {
                         <Num v={r.shown[unit]} />
                         <Num v={r.made[unit]} />
                         <td className="py-2 pr-3 text-right tabular-nums">{pctTxt(r.madeRate[unit])}</td>
-                        <Num v={r.clientPieces} />
+                        <td className="py-2 px-3 text-right tabular-nums border-l">{formatNumber(r.notMadeNeverOrdered[unit])}</td>
+                        <td className="py-2 px-3 text-right tabular-nums">{formatNumber(r.notMadeOrdered[unit])}</td>
+                        <td className="py-2 px-3 text-right tabular-nums border-r">{formatNumber(r.notMadeOrderedPieces)}</td>
+                        <td className="py-2 px-3 text-right tabular-nums">{formatNumber(r.clientPieces)}</td>
                         <td className="py-2 text-right tabular-nums">{formatNumber(r.factoryPieces)}</td>
                       </tr>
                     ))}
@@ -239,6 +284,12 @@ export function AnalyseOffre() {
                 <p>
                   <b>Comment lire une ligne</b> — « Rayures : 30 montrés, 15 fabriqués, 50 % » : on a montré 30 {unitWord(unit, 2)} rayés aux
                   boutiques et on en a fait fabriquer 15, soit la moitié.
+                </p>
+                <p>
+                  <b>Montrés mais pas fabriqués</b> = les 15 autres, en deux parts : <b>jamais commandés</b> (aucune boutique n&apos;en a
+                  voulu) et <b>commandés</b> (des boutiques en ont commandé, mais la fabrication n&apos;a pas été lancée — sans doute trop peu
+                  de pièces). <b>Pièces commandées perdues</b> = les pièces commandées sur ces derniers.
+                  {unit === "models" && " En modèles : un modèle compte comme « pas fabriqué » si aucune de ses couleurs ne l'a été."}
                 </p>
                 <p>
                   <b>Montrés</b> = présents dans un catalogue TIO de collection de la saison, même retirés ensuite.{" "}
@@ -267,6 +318,7 @@ export function AnalyseOffre() {
 
 function Classement({ data, groupLabel, onSaved }: { data: Data; groupLabel: (k: string) => string; onSaved: () => void }) {
   const [filter, setFilter] = useState("ALL");
+  const [status, setStatus] = useState<OfferStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -284,9 +336,10 @@ function Classement({ data, groupLabel, onSaved }: { data: Data; groupLabel: (k:
     return data.details.filter(
       (d) =>
         (filter === "ALL" || d.group === filter) &&
+        (status === "ALL" || offerStatus(d) === status) &&
         (!q || [d.reference, d.label, d.colorLabel, d.colorCode].some((x) => String(x ?? "").toLowerCase().includes(q)))
     );
-  }, [data, filter, search]);
+  }, [data, filter, status, search]);
 
   const classify = async (keys: string[], tag: string) => {
     if (!keys.length || !data.category) return;
@@ -332,6 +385,19 @@ function Classement({ data, groupLabel, onSaved }: { data: Data; groupLabel: (k:
               {k === "ALL" ? "Tous" : groupLabel(k)}
             </Button>
           ))}
+          <select
+            className="h-9 rounded-md border bg-background px-2 text-sm"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as OfferStatus | "ALL")}
+            aria-label="État"
+          >
+            <option value="ALL">Tous les états</option>
+            {(Object.keys(OFFER_STATUS_LABEL) as OfferStatus[]).map((k) => (
+              <option key={k} value={k}>
+                {OFFER_STATUS_LABEL[k]}
+              </option>
+            ))}
+          </select>
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Référence, produit, couleur…" className="w-56 h-9" />
         </div>
         {selected.size > 0 && (
@@ -363,7 +429,7 @@ function Classement({ data, groupLabel, onSaved }: { data: Data; groupLabel: (k:
                 <th className="py-2 pr-3">Produit</th>
                 <th className="py-2 pr-3">Couleur</th>
                 <th className="py-2 pr-3">Regroupement</th>
-                <th className="py-2 pr-3">Montré</th>
+                <th className="py-2 pr-3">État</th>
                 <th className="py-2 pr-3 text-right">Pièces commandées</th>
                 <th className="py-2 text-right">Pièces fabriquées</th>
               </tr>
@@ -400,7 +466,10 @@ function Classement({ data, groupLabel, onSaved }: { data: Data; groupLabel: (k:
                       ))}
                     </select>
                   </td>
-                  <td className="py-2 pr-3">{d.inCatalog ? (d.removedFromCatalog ? "oui, retiré ensuite" : "oui") : "non"}</td>
+                  <td className="py-2 pr-3">
+                    {OFFER_STATUS_LABEL[offerStatus(d)]}
+                    {d.removedFromCatalog && <div className="text-xs text-muted-foreground">retiré du catalogue</div>}
+                  </td>
                   <Num v={d.clientPieces} />
                   <td className="py-2 text-right tabular-nums">{formatNumber(d.factoryPieces)}</td>
                 </tr>

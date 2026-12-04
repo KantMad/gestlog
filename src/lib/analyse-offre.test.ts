@@ -12,6 +12,8 @@ import {
   matchGroup,
   NO_SUBCATEGORY,
   normalize,
+  offerStatus,
+  overridesForSubCategoryView,
   parseKeywords,
   TO_CLASSIFY,
   variationKey,
@@ -175,5 +177,56 @@ describe("buildOfferAnalysis — par sous-catégorie (sans regroupement)", () =>
   it("accepte un rangement manuel dans une autre sous-catégorie", () => {
     const { rows } = buildOfferAnalysis(data, "Pantalon", [], new Map([["4", "Chino"]]));
     expect(rows.find((r) => r.group === "Chino")!.shown.colors).toBe(3);
+  });
+});
+
+describe("montrés mais pas fabriqués", () => {
+  const data: VariationInput[] = [
+    // Modèle A : un coloris fabriqué, un commandé non fabriqué, un jamais commandé.
+    v({ key: "a1", reference: "A", subCategory: "Chemise ML", clientPieces: 30, factoryPieces: 40 }),
+    v({ key: "a2", reference: "A", subCategory: "Chemise ML", clientPieces: 4 }),
+    v({ key: "a3", reference: "A", subCategory: "Chemise ML" }),
+    // Modèle B : rien de fabriqué, un coloris commandé.
+    v({ key: "b1", reference: "B", subCategory: "Chemise ML", clientPieces: 6 }),
+    v({ key: "b2", reference: "B", subCategory: "Chemise ML" }),
+    // Modèle C : rien de fabriqué, rien de commandé.
+    v({ key: "c1", reference: "C", subCategory: "Chemise MC" }),
+    // Hors catalogue : ne compte pas dans les montrés.
+    v({ key: "d1", reference: "D", subCategory: "Chemise MC", inCatalog: false, clientPieces: 9 }),
+  ];
+  const { rows, total, details } = buildOfferAnalysis(data, "Chemise", [], new Map());
+
+  it("coupe les non fabriqués en jamais commandés / commandés, en coloris", () => {
+    expect(total.shown.colors).toBe(6);
+    expect(total.made.colors).toBe(1);
+    expect(total.notMadeNeverOrdered.colors).toBe(3); // a3, b2, c1
+    expect(total.notMadeOrdered.colors).toBe(2); // a2, b1
+    expect(total.notMadeOrderedPieces).toBe(10);
+    expect(total.made.colors + total.notMadeNeverOrdered.colors + total.notMadeOrdered.colors).toBe(total.shown.colors);
+  });
+
+  it("en modèles : un modèle avec un coloris fabriqué n'est pas « non fabriqué »", () => {
+    expect(total.made.models).toBe(1); // A
+    expect(total.notMadeOrdered.models).toBe(1); // B
+    expect(total.notMadeNeverOrdered.models).toBe(1); // C
+    expect(total.made.models + total.notMadeNeverOrdered.models + total.notMadeOrdered.models).toBe(total.shown.models);
+  });
+
+  it("par sous-catégorie", () => {
+    const ml = rows.find((r) => r.group === "Chemise ML")!;
+    expect(ml.notMadeOrdered).toEqual({ models: 1, colors: 2 });
+    expect(ml.notMadeNeverOrdered).toEqual({ models: 0, colors: 2 });
+  });
+
+  it("donne l'état de chaque coloris", () => {
+    const st = Object.fromEntries(details.map((d) => [d.key, offerStatus(d)]));
+    expect(st).toMatchObject({ a1: "MADE", a2: "ORDERED_NOT_MADE", a3: "NEVER_ORDERED", d1: "OUTSIDE_CATALOG" });
+  });
+});
+
+describe("vue par sous-catégorie d'une catégorie à regroupements", () => {
+  it("ne garde que les classements manuels qui ne sont pas des regroupements", () => {
+    const o = overridesForSubCategoryView(new Map([["a", "RAYURES"], ["b", EXCLUDED], ["c", "Chemise ML"]]), CHEMISE_GROUPS);
+    expect([...o]).toEqual([["b", EXCLUDED], ["c", "Chemise ML"]]);
   });
 });

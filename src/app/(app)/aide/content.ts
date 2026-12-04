@@ -1172,6 +1172,8 @@ export const HELP_THEMES: HelpTheme[] = [
               "Un **modèle** = une référence, toutes couleurs confondues. Un **coloris** = une référence dans une couleur.",
               "**Montrés** = présents dans un catalogue TIO de collection de la saison (même retirés ensuite). **Fabriqués** = montrés et présents dans une commande fournisseur de la saison. **% fabriqué** = fabriqués ÷ montrés.",
               "Exemple : « Rayures : 30 montrés, 15 fabriqués, 50 % » = on a montré 30 chemises rayées aux boutiques et on en a fait fabriquer la moitié.",
+              "**Montrés mais pas fabriqués** : ceux que **personne n'a commandés**, et ceux **commandés quand même** mais pas lancés en fabrication (sans doute trop peu de pièces), avec les pièces commandées perdues. Le bouton **Ranger par → Sous-catégories** donne ce découpage par sous-catégorie TIO.",
+              "Dans l'onglet **Détail et classement**, le filtre **État** liste par exemple tous les coloris « Commandé, pas fabriqué ».",
               "Les regroupements ne servent qu'à cette analyse : ils **ne changent pas** les catégories produit de TIO. Sans regroupement personnalisé, les produits sont rangés par **sous-catégorie TIO** ; les chemises ont leurs motifs tout prêts.",
               "Un classement fait à la main l'emporte toujours. « **Hors analyse** » retire une ligne des comptes (produit mal catégorisé).",
             ],
