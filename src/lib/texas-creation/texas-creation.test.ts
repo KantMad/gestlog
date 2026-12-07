@@ -13,7 +13,7 @@ import {
   supplierKey,
   type TexasContext,
 } from "./deduction";
-import { explainProblems } from "./problems";
+import { anomalySheets, explainProblems } from "./problems";
 import { buildDescriptionRows, buildProductRows, colorisSpecifique, firstLine } from "./trames";
 
 // En-tête réduit de la trame produits Texas (ExpPFTar), dans l'ordre réel des colonnes utiles.
@@ -271,6 +271,16 @@ describe("déduction d'une collection", () => {
     // Les rouges passent avant les cases orange et les simples informations.
     const levels = groups.map((g) => g.level);
     expect(levels.lastIndexOf("missing")).toBeLessThan(Math.max(levels.indexOf("guess"), levels.indexOf("info"), levels.length));
+  });
+
+  it("exporte les anomalies : une ligne par produit et une par anomalie", () => {
+    const [summary, detail] = anomalySheets(lines, explainProblems(lines));
+    expect(summary.rows[0]).toEqual(["Référence", "Libellé", "Fournisseur", "Ligne de la sheet", "Génération", "Anomalies"]);
+    const bagRow = summary.rows.find((r) => r[0] === "AMBAGS_P006")!;
+    expect(bagRow[4]).toBe("Bloquée");
+    expect(bagRow[5]).toContain("Code couleur inconnu de Texas (");
+    expect(detail.rows.filter((r) => r[0] === "AMBAGS_P006").map((r) => r[3])).toContain("Bloquant");
+    expect(detail.rows.every((r) => r.length === 8)).toBe(true);
   });
 
   it("propose la correspondance à ajouter, puis l'applique (saisie à la main)", () => {

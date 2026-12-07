@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardList, Download, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { FixKind, ProblemGroup, ProblemLevel } from "@/lib/texas-creation/problems";
@@ -21,8 +22,11 @@ export function ProblemsCard({
   groups,
   onOpen,
   onFix,
+  onExport,
 }: {
   groups: ProblemGroup[];
+  /** Télécharge l'Excel des anomalies (à transmettre aux collègues). */
+  onExport: () => void;
   onOpen: (key: string) => void;
   /** Ouvre la fenêtre « Ajouter une correspondance », pré-remplie. */
   onFix: (kind: FixKind, key: string) => void;
@@ -36,9 +40,14 @@ export function ProblemsCard({
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <ClipboardList className="h-4 w-4" /> À corriger
-        </CardTitle>
+        <div className="flex items-center justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ClipboardList className="h-4 w-4" /> À corriger
+          </CardTitle>
+          <Button variant="outline" size="sm" onClick={onExport} className="gap-2">
+            <Download className="h-4 w-4" /> Exporter les anomalies (Excel)
+          </Button>
+        </div>
         <p className="text-sm text-muted-foreground">
           {redRefs > 0
             ? `${redRefs} produit(s) bloqué(s) par au moins une case rouge bloquante, à corriger avant de générer. `

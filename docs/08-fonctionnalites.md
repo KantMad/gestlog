@@ -812,6 +812,11 @@ bloque la génération).
   sans bloquer : référence au format inhabituel, valeurs devinées à relire, description
   anglaise vide, prix de vente manquant (prix d'achat ACH/ACD vides non listés). Le classement
   se fait d'après les notes de la déduction : changer une note → vérifier `kindOf`.
+  Bouton **« Exporter les anomalies (Excel) »** (`anomalySheets`), pour transmettre aux
+  collègues : feuille « Par produit » (référence, libellé, fournisseur, ligne de la sheet,
+  génération bloquée / possible, anomalies à la suite) et feuille « Détail » (une ligne par
+  anomalie : gravité Bloquant / Non bloquant / À relire / Information, précision, ce que ça
+  veut dire, à faire), avec filtres.
 - **Couleurs barrées** dans la sheet (police barrée sur la case couleur) = variantes
   abandonnées : **non importées**. Si toutes les couleurs d'une référence sont barrées, le
   **produit entier est supprimé** (liste affichée au-dessus du tableau). Lecture du style via

@@ -313,3 +313,48 @@ export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
 
   return ORDER.filter((id) => groups.has(id)).map((id) => ({ id, ...KINDS[id], refs: groups.get(id)! }));
 }
+
+export const LEVEL_LABEL: Record<ProblemLevel, string> = {
+  missing: "Bloquant",
+  soft: "Non bloquant",
+  guess: "À relire",
+  info: "Information",
+};
+
+/**
+ * Export des anomalies, à transmettre aux collègues : une feuille « Par produit » (une ligne
+ * par référence, ses anomalies à la suite) et une feuille « Détail » (une ligne par
+ * anomalie, avec l'explication et quoi faire).
+ */
+export function anomalySheets(lines: TexasLine[], groups: ProblemGroup[]): { name: string; rows: string[][] }[] {
+  const byKey = new Map(lines.map((l) => [l.key, l]));
+  const RANK: Record<ProblemLevel, number> = { missing: 0, soft: 1, guess: 2, info: 3 };
+  const detail: string[][] = [["Référence", "Libellé", "Fournisseur", "Gravité", "Anomalie", "Précision", "Ce que ça veut dire", "À faire"]];
+  const perLine = new Map<string, { level: ProblemLevel; titles: string[] }>();
+  for (const g of groups)
+    for (const r of g.refs) {
+      const l = byKey.get(r.key);
+      detail.push([r.reference, l?.fields.libelle.value ?? "", l?.source.supplier ?? "", LEVEL_LABEL[g.level], g.title, r.detail ?? "", g.why, g.todo]);
+      const p = perLine.get(r.key) ?? { level: g.level, titles: [] };
+      if (RANK[g.level] < RANK[p.level]) p.level = g.level;
+      p.titles.push(r.detail ? `${g.title} (${r.detail})` : g.title);
+      perLine.set(r.key, p);
+    }
+  const summary: string[][] = [["Référence", "Libellé", "Fournisseur", "Ligne de la sheet", "Génération", "Anomalies"]];
+  for (const l of lines) {
+    const p = perLine.get(l.key);
+    if (!p) continue;
+    summary.push([
+      l.fields.code.value || l.source.reference,
+      l.fields.libelle.value,
+      l.source.supplier,
+      String(l.source.row),
+      l.status === "missing" ? "Bloquée" : "Possible",
+      p.titles.join(" · "),
+    ]);
+  }
+  return [
+    { name: "Par produit", rows: summary },
+    { name: "Détail", rows: detail },
+  ];
+}

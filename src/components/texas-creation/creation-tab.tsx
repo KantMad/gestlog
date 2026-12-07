@@ -36,7 +36,7 @@ import { LineEditor } from "./line-editor";
 import { TarifsCard } from "./tarifs-card";
 import { ProblemsCard } from "./problems-card";
 import { CorrespondanceDialog, type CorrespondanceKind } from "./correspondance-dialog";
-import { explainProblems } from "@/lib/texas-creation/problems";
+import { anomalySheets, explainProblems } from "@/lib/texas-creation/problems";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
 
 type Filter = "all" | Status | "selected";
@@ -100,6 +100,17 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       `compositions_a_creer_${season.trim().toUpperCase() || "saison"}_${fileStamp()}.xlsx`
     );
   const problems = useMemo(() => explainProblems(lines), [lines]);
+  const downloadAnomalies = () => {
+    const wb = XLSX.utils.book_new();
+    for (const { name, rows } of anomalySheets(lines, problems)) {
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = rows[0].map((h) => ({ wch: ["Anomalies", "Ce que ça veut dire", "À faire"].includes(h) ? 60 : Math.max(12, h.length + 2) }));
+      ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) };
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    }
+    const base = fileName.replace(/\.xlsx?$/i, "").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40);
+    XLSX.writeFile(wb, `anomalies_texas_${base || season.trim().toUpperCase() || "collection"}_${fileStamp()}.xlsx`);
+  };
   const counts = { ok: 0, guess: 0, missing: 0 };
   for (const l of lines) counts[l.status]++;
   const visible = lines.filter((l) =>
@@ -315,7 +326,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             </div>
           )}
 
-          <ProblemsCard groups={problems} onOpen={setEditing} onFix={(kind, key) => setFixing({ kind, key })} />
+          <ProblemsCard groups={problems} onExport={downloadAnomalies} onOpen={setEditing} onFix={(kind, key) => setFixing({ kind, key })} />
 
           <TarifsCard key={JSON.stringify(tarifsOf(ctx))} tarifs={tarifsOf(ctx)} headers={headers} onSaved={reload} />
 
