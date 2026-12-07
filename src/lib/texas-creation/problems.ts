@@ -6,7 +6,7 @@
 import { isSoft, type Field, type LineField, type TexasLine } from "./deduction";
 
 /** missing = bloque la génération ; soft = rouge mais NON BLOQUANT (NCEE, composition,
- *  origine : la case sort vide dans la trame) ; guess = à relire ; info = pour information. */
+ *  fournisseur, origine : la case sort vide dans la trame) ; guess = à relire ; info = pour information. */
 export type ProblemLevel = "missing" | "soft" | "guess" | "info";
 
 export interface ProblemRef {
@@ -98,9 +98,9 @@ const KINDS = {
     todo: "La créer dans Texas (le bouton « Compositions à créer » donne la liste), puis réexporter Composit et le redéposer " + LIST_FILES + ". Ou choisir une composition existante dans la fenêtre du produit.",
   },
   fournisseur: {
-    level: "missing",
+    level: "soft",
     title: "Fournisseur absent de la sheet",
-    why: "La colonne « Fournisseurs » est vide. Sans fournisseur, GestLog ne peut pas trouver non plus le pays d'origine.",
+    why: "La colonne « Fournisseurs » est vide. Sans fournisseur, GestLog ne peut pas trouver non plus le pays d'origine. Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
     todo: "Remplir le fournisseur dans la sheet et redéposer le fichier, ou le saisir dans la fenêtre du produit.",
   },
   origine: {
@@ -137,7 +137,7 @@ const KINDS = {
   },
   softInconnu: {
     level: "soft",
-    title: "Composition, code douane ou origine inconnu de Texas",
+    title: "Composition, code douane, fournisseur ou origine inconnu de Texas",
     why: "La valeur n'existe pas dans la liste Texas correspondante (ou la liste n'est pas déposée)." + " Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
     todo: "Ouvrir le produit et choisir un code dans la liste proposée, ou compléter dans Texas après l'import.",
   },
@@ -170,6 +170,12 @@ const KINDS = {
     title: "Valeurs devinées, à relire",
     why: "En orange : GestLog a proposé une valeur sans en être sûr (type de produit peu connu, libellé raccourci, couleur retrouvée par son nom…). Ça n'empêche pas de générer le fichier.",
     todo: "Ouvrir le produit et vérifier les cases orange ; corriger si besoin. Passer la souris sur une case orange du tableau donne la raison.",
+  },
+  sansFrancais: {
+    level: "missing",
+    title: "Description française vide",
+    why: "La colonne « Description produits FR » est vide : la description française est obligatoire pour créer le produit.",
+    todo: "Remplir la description française dans la sheet et redéposer le fichier, ou la saisir dans la fenêtre du produit.",
   },
   sansAnglais: {
     level: "info",
@@ -228,15 +234,16 @@ const ORDER: KindId[] = [
   "sansCouleur",
   "couleurSansCode",
   "couleurInconnue",
-  "fournisseur",
   "classement",
   "tailles",
   "poids",
   "libelle",
+  "sansFrancais",
   "codeInconnu",
   "autre",
   "compoSheet",
   "compoTexas",
+  "fournisseur",
   "origine",
   "ncee",
   "softInconnu",
@@ -278,6 +285,10 @@ export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
         : id === "compoTexas" ? l.source.composition
         : undefined;
       add(id, l, detail, fixKey);
+    }
+    if (!l.descriptionFr.trim()) {
+      red = true;
+      add("sansFrancais", l);
     }
     if (l.colors.length === 0) {
       red = true;

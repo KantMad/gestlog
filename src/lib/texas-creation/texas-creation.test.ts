@@ -246,9 +246,15 @@ describe("déduction d'une collection", () => {
     // Bloquée par la famille compta ; une fois saisie, il ne reste que composition, NCEE et
     // origine en rouge : ils ne bloquent pas la ligne.
     expect(parka.status).toBe("missing");
-    const fixed = deduceAll(parseCollection(SHEET), ctx, { [parka.key]: { famCpta: "033" } })[1];
+    const fixed = deduceAll(parseCollection(SHEET), ctx, { [parka.key]: { famCpta: "033", descriptionFr: "Parka" } })[1];
     expect(["ncee", "composition", "origine"].map((k) => fixed.fields[k as "ncee"].status)).toEqual(["missing", "missing", "missing"]);
     expect(fixed.status).toBe("guess");
+    // Fournisseur vide : non bloquant non plus. Description FR vide : bloquant.
+    const noSupplier = deduceAll([{ ...parseCollection(SHEET)[1], supplier: "" }], ctx, { [parka.key]: { famCpta: "033", descriptionFr: "Parka" } })[0];
+    expect([noSupplier.fields.fournisseur.status, noSupplier.status]).toEqual(["missing", "guess"]);
+    const noFr = deduceAll(parseCollection(SHEET), ctx, { [parka.key]: { famCpta: "033", descriptionFr: "" } })[1];
+    expect(noFr.status).toBe("missing");
+    expect(explainProblems([noFr]).find((g) => g.id === "sansFrancais")?.level).toBe("missing");
     // Un champ bloquant (référence incomplète) bloque toujours.
     expect(deduceLine({ ...parseCollection(SHEET)[0], reference: "TMP?" }, ctx).status).toBe("missing");
   });

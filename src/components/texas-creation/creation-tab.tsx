@@ -351,7 +351,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
           <p className="text-xs text-muted-foreground">
             Clique sur une ligne pour la corriger. <span className={cn("rounded px-1", STATUS_STYLE.guess)}>Orange</span> =
             deviné, à relire ; <span className={cn("rounded px-1", STATUS_STYLE.missing)}>rouge</span> = introuvable,
-            la ligne ne peut pas être générée — sauf code douane (NCEE), composition et origine, qui ne bloquent
+            la ligne ne peut pas être générée — sauf code douane (NCEE), composition, fournisseur et origine, qui ne bloquent
             pas (la case sort vide dans la trame, à compléter dans Texas). Survole une case pour voir d&apos;où vient la valeur. Les codes
             déjà présents dans Texas sont décochés.
           </p>

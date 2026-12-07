@@ -44,7 +44,7 @@ export function ProblemsCard({
             ? `${redRefs} produit(s) bloqué(s) par au moins une case rouge bloquante, à corriger avant de générer. `
             : "Aucune case rouge bloquante : tout peut être généré. "}
           {groups.some((g) => g.level === "soft") &&
-            "Code douane, composition et origine ne bloquent pas : s'ils manquent, la case sort vide, à compléter dans Texas. "}
+            "Code douane, composition, fournisseur et origine ne bloquent pas : s'ils manquent, la case sort vide, à compléter dans Texas. "}
           Cliquer sur une ligne pour l&apos;explication, puis sur une référence pour ouvrir le produit.
         </p>
       </CardHeader>

@@ -89,7 +89,7 @@ function productRow(
   set("Code interne NCEE", soft(f.ncee));
   set("Code origine", soft(f.origine));
   set("Poids", f.poids.value);
-  set("Code fournisseur", f.fournisseur.value);
+  set("Code fournisseur", soft(f.fournisseur));
   set("Coloris spécifique", colorisSpecifique(l), true);
   // Les prix ne viennent JAMAIS des défauts de l'export (ce seraient ceux d'un autre produit).
   set("Tarif-Saison tarif", price ? `${price.tarif}-${season}` : "");

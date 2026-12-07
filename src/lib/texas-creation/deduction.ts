@@ -419,7 +419,7 @@ export const LIBELLE_MAX = 40;
 
 /** Champs NON BLOQUANTS : introuvables, ils restent en rouge mais la ligne peut être
  *  générée (la case sort vide dans la trame, à compléter dans Texas). */
-export const SOFT_FIELDS: readonly LineField[] = ["ncee", "composition", "origine"];
+export const SOFT_FIELDS: readonly LineField[] = ["ncee", "composition", "fournisseur", "origine"];
 export const isSoft = (k: LineField) => SOFT_FIELDS.includes(k);
 
 const RANK: Record<Status, number> = { ok: 0, guess: 1, missing: 2 };
@@ -741,13 +741,16 @@ export function deduceLine(
     return { tarif, value: "", status: "guess", note: `pas de prix dans ${cols.map((c) => `« ${c} »`).join(" ni ")} : pas de ligne pour le tarif ${tarif}` };
   });
 
+  const descriptionFr = overrides.descriptionFr ?? p.descriptionFr;
+  // La description FR est obligatoire (l'anglaise non : simple information).
   const status = worst(
     ...(Object.entries(fields) as [LineField, Field][]).map(([k, f]) =>
       isSoft(k) && f.status === "missing" ? "guess" : f.status
     ),
     ...colors.map((c) => c.status),
     ...prices.map((x) => x.status),
-    colors.length === 0 ? "missing" : "ok"
+    colors.length === 0 ? "missing" : "ok",
+    descriptionFr.trim() ? "ok" : "missing"
   );
 
   return {
@@ -757,7 +760,7 @@ export function deduceLine(
     fields,
     colors,
     prices,
-    descriptionFr: overrides.descriptionFr ?? p.descriptionFr,
+    descriptionFr,
     descriptionEn: overrides.descriptionEn ?? p.descriptionEn,
     existsIn,
     status,

@@ -780,11 +780,12 @@ serveur stocke les référentiels (`TexasRefItem`, `TexasTemplate`), l'apprentis
 → indices faibles. Statut par valeur : `ok` / `guess` (orange, à relire) / `missing` (rouge,
 bloque la génération).
 - **Champs non bloquants** (décision du 07/12/2026, `SOFT_FIELDS` dans `deduction.ts`) : **code
-  douane (NCEE), composition, origine**. Introuvables ou inconnus de Texas, ils restent en
+  douane (NCEE), composition, fournisseur, origine** (colonnes « NCEE », « Compo. » et
+  « Fourn. → origine » de l'écran). Introuvables ou inconnus de Texas, ils restent en
   rouge mais la ligne n'est pas bloquée (elle passe « à relire ») ; la case sort **vide** dans la
   trame produits (jamais un code inconnu, que Texas refuserait), à compléter dans Texas. Tous
-  les autres champs rouges (référence, libellé, familles, tailles, poids, fournisseur, couleurs)
-  bloquent toujours.
+  les autres champs rouges (référence, libellé, familles, tailles, poids, couleurs) bloquent
+  toujours, ainsi qu'une **description FR vide** (l'anglaise vide reste une simple information).
 - **Une seule structure de sheet acceptée** (décision du 07/12/2026) : celle de « Collection MCS
   HIVER 27 ». Colonnes exigées, nom exact (accents, casse et espaces en double ignorés) :
   « Références MCS », « désignation TEXAS », « COULEURS MCS », « contexture », « TAILLES »,
@@ -806,7 +807,7 @@ bloque la génération).
   sheet, couleur sans code, fournisseur absent, origine inconnue, code douane inconnu, tailles
   non comprises, référence incomplète / en double…), chacune avec « ce que ça veut dire » et
   « à faire », et les références concernées (un clic ouvre le produit). Les sortes liées aux
-  champs non bloquants (composition, origine, NCEE) ont le niveau `soft` : rouge clair, marquées
+  champs non bloquants (composition, fournisseur, origine, NCEE) ont le niveau `soft` : rouge clair, marquées
   « non bloquant », rangées après les rouges bloquantes. Puis, en orange / bleu,
   sans bloquer : référence au format inhabituel, valeurs devinées à relire, description
   anglaise vide, prix de vente manquant (prix d'achat ACH/ACD vides non listés). Le classement
