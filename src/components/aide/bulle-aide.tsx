@@ -9,13 +9,17 @@
 // sans rien ajouter, du moment qu'il a une fiche rattachée (ce que verrouille
 // `aide-ecran.test.ts`).
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { CircleQuestionMark, GraduationCap, LifeBuoy, Search } from "lucide-react";
+import { ArrowRight, CircleQuestionMark, GraduationCap, LifeBuoy, Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { fichesPourChemin } from "@/lib/aide-ecran";
+import { searchHelp } from "@/lib/aide-recherche-fiches";
+import { canAccessScreen } from "@/lib/screens";
+import { useAuth } from "@/lib/auth-context";
 import { CorpsFiche, whereLabel } from "./article-body";
 
 export function BulleAide() {
@@ -27,6 +31,10 @@ export function BulleAide() {
   // précédent.
   const [ouvertPour, setOuvertPour] = useState<string | null>(null);
   const ouvert = ouvertPour === pathname;
+  // Recherche « je me perds » : une phrase → les écrans qui y répondent, sans quitter l'écran.
+  const [question, setQuestion] = useState("");
+  const { user } = useAuth();
+  const reponses = useMemo(() => (question.trim() ? searchHelp(question, 5) : []), [question]);
 
   // Inutile sur le centre d'aide lui-même : on y est déjà.
   if (pathname === "/aide" || pathname.startsWith("/aide/")) return null;
@@ -60,6 +68,55 @@ export function BulleAide() {
             </SheetTitle>
             {where && <p className="text-xs text-muted-foreground">Menu : {where}</p>}
           </SheetHeader>
+
+          <div className="border-b px-5 py-4 space-y-2">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor="bulle-question">
+              Tu cherches autre chose ? Écris ta question
+            </label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="bulle-question"
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                placeholder="Ex. « où je renomme les photos ? »"
+                className="h-9 pl-8"
+              />
+            </div>
+            {question.trim() &&
+              (reponses.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Rien trouvé.{" "}
+                  <Link href="/aide" className="underline">
+                    Voir le plan du menu
+                  </Link>
+                </p>
+              ) : (
+                <ul className="space-y-1">
+                  {reponses.map(({ item: { article } }) => {
+                    const ecran = article.screen;
+                    const ok = !!ecran && !!user && canAccessScreen(user.role, user.screenAccess, ecran);
+                    const ou = whereLabel(ecran);
+                    return (
+                      <li key={article.id}>
+                        <Link
+                          href={ok ? ecran! : `/aide?q=${encodeURIComponent(question)}`}
+                          onClick={() => setQuestion("")}
+                          className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-sm transition-colors hover:bg-accent"
+                        >
+                          <span>
+                            <span className="mr-1">{article.icon}</span>
+                            {article.title}
+                            {ou && <span className="block text-xs text-muted-foreground">Menu : {ou}</span>}
+                          </span>
+                          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+          </div>
 
           <div className="space-y-6 px-5 py-4">
             {fiches.length === 0 ? (

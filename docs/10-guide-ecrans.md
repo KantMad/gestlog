@@ -1571,6 +1571,19 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - **Rendu partagé** : `src/components/aide/article-body.tsx` (`CorpsFiche`, `Etapes`,
   `RichLine`, `whereLabel`). Le centre d'aide, le tutoriel et la bulle « ? » s'en servent
   tous les trois — une fiche corrigée l'est partout.
+- 🔴 **Recherche par PHRASE** (07/12/2026, Quentin : « je me perds, impossible de m'y
+  retrouver sans toi »). Avant, **chaque mot tapé devait figurer tel quel** (accents compris) :
+  « où je vois les chemises fabriquées » ne trouvait rien. Moteur pur et testé
+  `src/lib/aide-recherche.ts`, index des fiches `src/lib/aide-recherche-fiches.ts` :
+  accents/majuscules ignorés → **petits mots écartés** (je, où, les, comment, voir…) →
+  **racine** de chaque mot (fabriquées → fabriqu) → **synonymes métier** (fabriqué ≈
+  production ≈ usine ≈ fournisseur ; boutique ≈ client ≈ magasin…) → **classement** (titre 6,
+  menu 5, mots-clés 3, texte 1 ; mot exact ×1,5 ; une fiche doit contenir au moins la moitié
+  des mots utiles). La 1re réponse s'ouvre d'office ; chaque fiche a un bouton **« Ouvrir
+  l'écran »** (seulement si la personne y a accès). `/aide?q=…` arrive recherche remplie.
+  - **Enrichir quand une recherche réelle échoue** : ajouter le mot à une famille de
+    `SYNONYMS` (ou aux `keywords` de la fiche), et la phrase au test « des phrases trouvent
+    le bon écran » de `aide-recherche.test.ts`.
 
 ## Tutoriel (`/aide/tutoriel`)
 - **Rôle** : le **parcours** complet, en une page qui se lit de haut en bas — de la saison
@@ -1586,6 +1599,9 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   quitter son travail. Bouton rond en bas à droite, `src/components/aide/bulle-aide.tsx`.
 - **Montée une seule fois** dans `src/app/(app)/layout.tsx` → présente sur tous les écrans,
   **y compris ceux qui n'existent pas encore**. Masquée sur `/aide` (on y est déjà).
+- **Champ « Tu cherches autre chose ? »** en haut du panneau : la même recherche par phrase,
+  5 réponses qui mènent **directement à l'écran** (ou au centre d'aide si l'écran n'est pas
+  ouvert à la personne). Pour retrouver un écran depuis n'importe où.
 - **Rattachement** : `fichesPourChemin()` (`src/lib/aide-ecran.ts`, testé). 🔴 Seul le
   rattachement **le plus spécifique** est retenu — sur `/import/receptions`, les fiches de la
   correction de réception gagnent contre celles de `/import`, sinon l'aide du parent noierait

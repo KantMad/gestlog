@@ -1,26 +1,38 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Topbar } from "@/components/layout/topbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Search, ArrowLeft, ChevronRight, LifeBuoy, Compass, GraduationCap } from "lucide-react";
+import { Search, ArrowLeft, ChevronRight, LifeBuoy, Compass, GraduationCap, ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { visibleNav, isGroup, NAV_FOOTER } from "@/lib/navigation";
+import { canAccessScreen } from "@/lib/screens";
+import { searchHelp } from "@/lib/aide-recherche-fiches";
 import { useAuth } from "@/lib/auth-context";
 import { HELP_THEMES, type HelpArticle } from "./content";
 import { CorpsFiche, whereLabel } from "@/components/aide/article-body";
 
-function ArticleCard({ article, themeTitle }: { article: HelpArticle; themeTitle?: string }) {
-  const [open, setOpen] = useState(false);
+function ArticleCard({ article, themeTitle, defaultOpen = false }: { article: HelpArticle; themeTitle?: string; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const { user } = useAuth();
   const where = whereLabel(article.screen);
+  // Lien direct vers l'écran, seulement s'il est ouvert à la personne.
+  const canGo = !!article.screen && !!user && canAccessScreen(user.role, user.screenAccess, article.screen);
   return (
     <div className="rounded-lg border bg-card">
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpen((o) => !o);
+          }
+        }}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left"
       >
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-lg">{article.icon}</span>
@@ -33,6 +45,16 @@ function ArticleCard({ article, themeTitle }: { article: HelpArticle; themeTitle
           )}
         </span>
         <div className="flex items-center gap-2">
+          {canGo && (
+            <Link
+              href={article.screen!}
+              onClick={(e) => e.stopPropagation()}
+              className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Ouvrir l&apos;écran
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          )}
           {themeTitle && (
             <span className="hidden rounded bg-secondary px-1.5 py-0.5 text-xs text-muted-foreground sm:inline">
               {themeTitle}
@@ -40,7 +62,7 @@ function ArticleCard({ article, themeTitle }: { article: HelpArticle; themeTitle
           )}
           <ChevronRight className={cn("h-4 w-4 text-muted-foreground transition-transform", open && "rotate-90")} />
         </div>
-      </button>
+      </div>
       {open && (
         <div className="border-t px-4 py-4">
           <CorpsFiche article={article} />
@@ -108,34 +130,17 @@ export default function AidePage() {
   const [query, setQuery] = useState("");
   const [activeTheme, setActiveTheme] = useState<string | null>(null);
 
-  // Index de recherche : titre + mots-clés + tout le texte de l'article.
-  const searchIndex = useMemo(
-    () =>
-      HELP_THEMES.flatMap((t) =>
-        t.articles.map((a) => ({
-          article: a,
-          themeId: t.id,
-          themeTitle: `${t.emoji} ${t.title}`,
-          hay: (
-            a.title +
-            " " +
-            a.keywords +
-            " " +
-            (whereLabel(a.screen) ?? "") +
-            " " +
-            (a.etapes || []).join(" ") +
-            " " +
-            a.sections.map((s) => (s.h || "") + " " + s.lines.join(" ") + " " + (s.tip || "")).join(" ")
-          ).toLowerCase(),
-        }))
-      ),
-    []
-  );
+  // /aide?q=… (lien depuis la bulle « ? ») : la recherche arrive déjà remplie.
+  useEffect(() => {
+    const q0 = new URLSearchParams(window.location.search).get("q");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture unique de l'URL au montage
+    if (q0) setQuery(q0);
+  }, []);
 
-  const q = query.trim().toLowerCase();
-  const results = q
-    ? searchIndex.filter((r) => q.split(/\s+/).every((w) => r.hay.includes(w)))
-    : [];
+  // Recherche par phrase : petits mots ignorés, racines, synonymes métier, classement par
+  // pertinence (cf. src/lib/aide-recherche.ts). La 1re réponse est ouverte d'office.
+  const q = query.trim();
+  const results = useMemo(() => (q ? searchHelp(q, 12) : []), [q]);
 
   const theme = HELP_THEMES.find((t) => t.id === activeTheme) || null;
 
@@ -151,7 +156,7 @@ export default function AidePage() {
           </div>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Comment peut-on t&apos;aider ? 👋</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Cherche un mot-clé, ou explore les thématiques. Chaque fiche explique{" "}
+            Écris ta question comme tu la poserais (« où je vois les chemises fabriquées ? »), ou explore les thématiques. Chaque fiche explique{" "}
             <strong>à quoi ça sert</strong>, <strong>comment faire</strong> et{" "}
             <strong>ce qu&apos;il faut savoir</strong>.
           </p>
@@ -164,7 +169,7 @@ export default function AidePage() {
                 setQuery(e.target.value);
                 setActiveTheme(null);
               }}
-              placeholder="Rechercher (ex. « réception », « Texas », « surplus », « facturé »)…"
+              placeholder="Ex. « où je renomme les photos ? », « commandes pas encore livrées », « Texas »…"
               className="h-11 pl-9 text-base"
             />
           </div>
@@ -174,19 +179,27 @@ export default function AidePage() {
         {q ? (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              {results.length} résultat{results.length > 1 ? "s" : ""} pour «&nbsp;{query}&nbsp;»
+              {results.length
+                ? `${results.length} fiche${results.length > 1 ? "s" : ""}, la plus probable en premier`
+                : "Aucune fiche"}{" "}
+              pour «&nbsp;{query}&nbsp;»
             </p>
             {results.length === 0 ? (
               <Card className="border-dashed">
                 <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                  Rien trouvé. Essaie un autre mot (ex. « répartition », « EAN », « dépôt »), ou
-                  explore les thématiques en effaçant la recherche.
+                  Rien trouvé. Essaie avec d&apos;autres mots (ex. « répartition », « code barre »,
+                  « livraison »), ou efface la recherche pour voir le plan du menu.
                 </CardContent>
               </Card>
             ) : (
               <div className="space-y-2">
-                {results.map((r) => (
-                  <ArticleCard key={r.article.id} article={r.article} themeTitle={r.themeTitle} />
+                {results.map((r, i) => (
+                  <ArticleCard
+                    key={`${q}|${r.item.article.id}`}
+                    article={r.item.article}
+                    themeTitle={r.item.themeTitle}
+                    defaultOpen={i === 0}
+                  />
                 ))}
               </div>
             )}
