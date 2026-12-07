@@ -101,8 +101,9 @@ export const DEFAULT_TARIFS: Record<string, string> = {
   "001": "pvttc detaillant",
   "002": "paht whosale eu",
   "004": "pvttc conseille eu",
-  // Achat : le prix en dollars FOB s'il est rempli, sinon le prix en € FOB/CIF/DDU (02/12/2026).
-  ACH: "paht dollars fob || paht € fob/cif/ddu",
+  // Achat : le prix en dollars FOB s'il est rempli, sinon le prix en € FOB/CIF/DDU (02/12/2026),
+  // sinon le prix rendu (07/12/2026).
+  ACH: "paht dollars fob || paht € fob/cif/ddu || paht rendu",
   ACD: "paht dollars fob",
 };
 
@@ -111,9 +112,17 @@ export const COLUMN_FALLBACK = " || ";
 export const tarifColumns = (column: string): string[] =>
   column.split("||").map((c) => c.trim()).filter(Boolean);
 
+/** Anciennes valeurs par défaut de ACH : un réglage enregistré qui les a gardées telles
+ *  quelles suit la valeur proposée actuelle (pas besoin de « Reprendre les tarifs proposés »). */
+const OLD_ACH_DEFAULTS = ["paht € fob/cif/ddu", "paht dollars fob || paht € fob/cif/ddu"];
+
 export function tarifsOf(ctx: TexasContext): Record<string, string> {
   const r = ctx.rules.find((x) => x.kind === "TARIFS" && x.key === "config");
-  return r && Object.keys(r.value).length ? r.value : DEFAULT_TARIFS;
+  if (!r || !Object.keys(r.value).length) return DEFAULT_TARIFS;
+  const ach = r.value.ACH;
+  if (ach !== undefined && OLD_ACH_DEFAULTS.includes(tarifColumns(ach).join(COLUMN_FALLBACK)))
+    return { ...r.value, ACH: DEFAULT_TARIFS.ACH };
+  return r.value;
 }
 
 /** « 36,3333 » → « 36.33 ». Vide, zéro ou illisible → "". */

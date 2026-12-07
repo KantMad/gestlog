@@ -756,9 +756,11 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
   - `000` Wholesale ← « prix whosale détaillant » (vérifié : 36,33 € pour le chino = prix Texas) ;
   - `001` PVC ← « PVTTC détaillant » ; `002` Wholesale EU ← « PA HT whosale EU » ;
     `004` PVC EU ← « PVTTC conseillé EU » ;
-  - `ACH` Achat ← « PA HT dollars FOB » **s'il est rempli, sinon** « PA HT € FOB/CIF/DDU »
-    (règle du 02/12/2026 ; colonne de secours notée `a || b` dans la règle, 2e liste
-    « sinon » dans la carte Tarifs) ; `ACD` Achat dollars ← « PA HT dollars FOB » ;
+  - `ACH` Achat ← « PA HT dollars FOB » **s'il est rempli, sinon** « PA HT € FOB/CIF/DDU »,
+    **sinon** « PAHT RENDU » (règles du 02/12 et du 07/12/2026 ; colonnes de secours notées
+    `a || b || c` dans la règle, listes « sinon » dans la carte Tarifs, 3 colonnes au plus).
+    Un réglage enregistré qui a gardé une ancienne valeur proposée de ACH suit
+    automatiquement la nouvelle (`tarifsOf`) ; `ACD` Achat dollars ← « PA HT dollars FOB » ;
   - `003` Prix de vente Monde : pas de colonne dans la sheet.
 
   Sans prix → une seule ligne, sans tarif (orange) ;
@@ -782,7 +784,7 @@ bloque la génération).
   « Références MCS », « désignation TEXAS », « COULEURS MCS », « contexture », « TAILLES »,
   « poids en GR », « Fournisseurs », « Description produits FR », « Description produits ANG »
   et les prix « prix whosale détaillant », « PVTTC détaillant », « PAHT whosale EU »,
-  « PVTTC conseillé EU », « PAHT dollars FOB », « PAHT € FOB/CIF/DDU ». L'ordre et les
+  « PVTTC conseillé EU », « PAHT dollars FOB », « PAHT € FOB/CIF/DDU », « PAHT RENDU ». L'ordre et les
   colonnes en plus sont libres. Feuille non conforme → refusée, avec la liste des colonnes
   manquantes (`checkCollectionSheet`). **Sheet TDH** (Territoire d'Homme) : même structure, avec
   « Références TDH » et « COULEURS TDH » ; la marque Texas est alors choisie toute seule

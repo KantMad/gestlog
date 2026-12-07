@@ -63,6 +63,7 @@ const PRICE_COLUMNS = [
   ["pvttc conseille eu", "PVTTC conseillé EU"],
   ["paht dollars fob", "PAHT dollars FOB"],
   ["paht € fob/cif/ddu", "PAHT € FOB/CIF/DDU"],
+  ["paht rendu", "PAHT RENDU"],
 ] as const;
 
 type ColumnKey = keyof typeof COLUMNS;

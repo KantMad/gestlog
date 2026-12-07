@@ -65,7 +65,7 @@ function context(): TexasContext {
 }
 
 const SHEET = [
-  [null, " Références MCS", "désignation TEXAS", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG", "prix whosale détaillant", "PVTTC détaillant", "PAHT whosale EU", "PVTTC  conseillé EU", "PAHT dollars FOB", "PAHT € FOB/CIF/DDU"],
+  [null, " Références MCS", "désignation TEXAS", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG", "prix whosale détaillant", "PVTTC détaillant", "PAHT whosale EU", "PVTTC  conseillé EU", "PAHT dollars FOB", "PAHT € FOB/CIF/DDU", "PAHT RENDU"],
   ["Knitwear", "TMPULL_W001", "Pull lambswool col rond", "Marine 752", "80% laine 20% polyamide", "S au 4XL", null, "ARETEX", "Pull en laine :\nCol rond.", "Lambswool jumper:\nCrew neck.", "36,3333", "109"],
   ["Knitwear", null, null, "Chocolat 213", null, null, null, null, null, null],
   ["Knitwear", null, null, "Violet figue", null, null, null, null, null, null],
@@ -225,13 +225,17 @@ describe("déduction d'une collection", () => {
     expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
   });
 
-  it("prend le prix d'achat en dollars FOB, sinon en € FOB/CIF/DDU", () => {
+  it("prend le prix d'achat en dollars FOB, sinon en € FOB/CIF/DDU, sinon rendu", () => {
     const p = parseCollection(SHEET)[0];
     const ach = (values: Record<string, string>) =>
       deduceLine({ ...p, values: { ...p.values, ...values } }, ctx).prices.find((x) => x.tarif === "ACH");
     expect(ach({ "paht dollars fob": "12,5", "paht € fob/cif/ddu": "11" })).toEqual({ tarif: "ACH", value: "12.5", status: "ok" });
     expect(ach({ "paht dollars fob": "", "paht € fob/cif/ddu": "11" })).toMatchObject({ value: "11", status: "ok" });
+    expect(ach({ "paht dollars fob": "", "paht € fob/cif/ddu": "", "paht rendu": "14" })).toMatchObject({ value: "14", status: "ok" });
     expect(ach({})).toMatchObject({ value: "", status: "guess" });
+    // Un réglage enregistré avec l'ancienne valeur proposée suit la nouvelle.
+    const saved = { ...ctx, rules: [...ctx.rules, { kind: "TARIFS", key: "config", value: { "000": "prix whosale detaillant", ACH: "paht dollars fob || paht € fob/cif/ddu" } }] };
+    expect(deduceLine({ ...p, values: { ...p.values, "paht dollars fob": "", "paht € fob/cif/ddu": "", "paht rendu": "14" } }, saved).prices.find((x) => x.tarif === "ACH")).toMatchObject({ value: "14" });
   });
 
   it("devine un type inconnu sans le valider, et bloque ce qui manque", () => {

@@ -74,27 +74,27 @@ export function TarifsCard({
               {TARIF_LABELS[r.code.trim()] ?? (r.code.trim() ? "code inconnu de la liste Texas" : "")}
             </span>
             <span className="text-sm text-muted-foreground">←</span>
-            {[0, 1].map((slot) => {
+            {[0, 1, 2].map((slot) => {
               const cols = tarifColumns(r.column);
               const value = cols[slot] ?? "";
               const set = (v: string) => {
                 const next = [...cols];
                 next[slot] = v;
-                const column = [next[0] ?? "", next[1] ?? ""].filter(Boolean).join(COLUMN_FALLBACK);
+                const column = next.map((c) => c ?? "").filter(Boolean).join(COLUMN_FALLBACK);
                 setRows((rs) => rs.map((x, j) => (j === i ? { ...x, column } : x)));
               };
               return (
                 <span key={slot} className="flex items-center gap-2">
-                  {slot === 1 && <span className="text-xs text-muted-foreground">sinon</span>}
+                  {slot > 0 && <span className="text-xs text-muted-foreground">sinon</span>}
                   <select
                     className="h-8 max-w-56 rounded-md border bg-background px-2 text-sm"
                     value={value}
                     onChange={(e) => set(e.target.value)}
-                    aria-label={slot === 0 ? "Colonne de prix" : "Colonne si la première est vide"}
+                    aria-label={slot === 0 ? "Colonne de prix" : "Colonne si les précédentes sont vides"}
                   >
                     {slot === 0 && !known.has(value) && <option value={value}>{value || "— choisir une colonne —"}</option>}
-                    {slot === 1 && <option value="">— aucune —</option>}
-                    {slot === 1 && value && !known.has(value) && <option value={value}>{value}</option>}
+                    {slot > 0 && <option value="">— aucune —</option>}
+                    {slot > 0 && value && !known.has(value) && <option value={value}>{value}</option>}
                     {headers.map((h) => (
                       <option key={h.key} value={h.key}>
                         {h.label}
