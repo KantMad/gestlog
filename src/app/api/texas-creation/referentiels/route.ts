@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, parseBody } from "@/lib/api";
-import { REF_LISTS } from "@/lib/texas-creation/referentiels";
+import { REF_LISTS, isHistoryExport } from "@/lib/texas-creation/referentiels";
 import type { Prisma } from "@/generated/prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -65,11 +65,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ok: true, count: b.items.length });
     }
 
-    // Un export d'HISTORIQUE (tous les produits rangés en saison « 000 ») n'a pas les
-    // constantes d'aujourd'hui : « Transfert Net » y vaut 1 au lieu de 0, le département 075
-    // et le type d'emballage n'y sont pas majoritaires. Il nourrit l'apprentissage mais ne
-    // remplace pas une trame déjà tirée d'un export de saison.
-    const historyOnly = b.articles.length > 0 && b.articles.every((a) => a.season === "000");
+    // Un export d'HISTORIQUE (produits rangés en saison « 000 », ou « TDH » pour Territoire
+    // d'Homme : tout code qui n'est pas une vraie saison S27/W26) n'a pas les constantes
+    // d'aujourd'hui : « Transfert Net » y vaut 1 au lieu de 0, le département 075 et le type
+    // d'emballage n'y sont pas majoritaires. Il nourrit l'apprentissage mais ne remplace pas
+    // une trame déjà tirée d'un export de saison.
+    const historyOnly = isHistoryExport(b.articles.map((a) => a.season));
     const existingTemplate = await prisma.texasTemplate.findUnique({ where: { kind: b.template } });
     const keepTemplate = historyOnly && !!existingTemplate;
     if (!keepTemplate) await prisma.texasTemplate.upsert({

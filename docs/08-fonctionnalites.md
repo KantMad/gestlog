@@ -830,8 +830,10 @@ bloque la génération).
 (`Gestion du stock = 1`, `Code département CEE = 075`…), sinon « » (l'écriture Texas d'une
 case vide). Tout est écrit **en texte** (zéros de tête des codes).
 
-**Export de saison vs export d'historique.** Un ExpPFTar / ExpPFComplements dont **toutes** les
-lignes sont en saison `000` est un export d'**historique** (3 064 produits au 30/11/2026). Il
+**Export de saison vs export d'historique.** Un ExpPFTar / ExpPFComplements dont **aucune**
+ligne n'est dans une vraie saison (lettre + 2 chiffres : S27, W26) est un export d'**historique** :
+saison `000` pour MCS (3 064 produits au 30/11/2026), saison `TDH` pour Territoire d'Homme
+(206 produits au 07/12/2026, `isHistoryExport`). Il
 nourrit l'apprentissage mais **ne remplace pas** une trame déjà tirée d'un export de saison :
 ses constantes sont celles d'anciennes fiches (`Transfert … Net = 1` au lieu de 0, département
 075 et type d'emballage non majoritaires). Déposer donc **aussi** un export de saison (S27…).

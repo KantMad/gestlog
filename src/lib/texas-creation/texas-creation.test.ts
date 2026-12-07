@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTexasFile, templateDefaults } from "./referentiels";
+import { isHistoryExport, parseTexasFile, templateDefaults } from "./referentiels";
 import { checkCollectionSheet, collectionBrand, isCollectionSheet, parseCollection, seasonFromFileName } from "./collection";
 import {
   compositionKey,
@@ -76,6 +76,14 @@ const SHEET = [
 ];
 
 describe("référentiels Texas", () => {
+  it("un export rangé en saison 000 ou TDH est un historique (trame conservée)", () => {
+    expect(isHistoryExport(["000", "000"])).toBe(true);
+    expect(isHistoryExport(["TDH"])).toBe(true);
+    expect(isHistoryExport(["S27", "S27"])).toBe(false);
+    expect(isHistoryExport(["W26", "TDH"])).toBe(false);
+    expect(isHistoryExport([])).toBe(false);
+  });
+
   it("reconnaît les fichiers à leur en-tête", () => {
     expect(parseTexasFile("FamStat", [["Code famille statistique", "Libellé"], ["000", "Sans"], ["CHE", "Chemise"]]))
       .toEqual({ kind: "LIST", list: "FAMSTAT", items: [{ code: "000", label: "Sans" }, { code: "CHE", label: "Chemise" }] });

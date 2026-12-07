@@ -115,6 +115,13 @@ export function templateDefaults(headers: string[], rows: unknown[][]): Record<s
   return out;
 }
 
+/** Vraie saison Texas : une lettre + 2 chiffres (S27, W26). « 000 » ou « TDH » = historique. */
+export const isRealSeason = (season: string) => /^[A-Z]\d{2}$/.test(season.trim().toUpperCase());
+
+/** Export d'historique : aucun produit n'est rangé dans une vraie saison. Il sert à
+ *  l'apprentissage mais ne remplace pas une trame tirée d'un export de saison. */
+export const isHistoryExport = (seasons: string[]) => seasons.length > 0 && !seasons.some(isRealSeason);
+
 /** Reconnaît et lit un fichier Texas (1re feuille, lignes brutes). null = non reconnu. */
 export function parseTexasFile(sheetName: string, rows: unknown[][]): TexasFile | null {
   if (rows.length === 0) return null;
