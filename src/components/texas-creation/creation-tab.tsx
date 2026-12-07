@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { fileStamp } from "@/lib/file-stamp";
 import {
   collectionHeaders,
+  collectionBrand,
   isCollectionSheet,
   parseCollection,
   seasonFromFileName,
@@ -27,6 +28,7 @@ import {
   type Status,
   type TexasLine,
 } from "@/lib/texas-creation/deduction";
+import { norm } from "@/lib/texas-creation/referentiels";
 import { struckCells } from "@/lib/texas-creation/strike";
 import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/trames";
 import { LineEditor } from "./line-editor";
@@ -136,6 +138,10 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
     setProducts(all.filter((p) => !p.removed));
     setRemoved(all.filter((p) => p.removed));
     setHeaders(collectionHeaders(rows));
+    // Marque Texas déduite de la sheet : « Référence TDH » → Territoire d'Homme, sinon MCS.
+    const wanted = collectionBrand(rows) === "TDH" ? ["territoire d homme", "tdh"] : ["mcs"];
+    const m = (ctx.lists.MARQUE ?? []).find((x) => wanted.includes(norm(x.label)));
+    if (m) setBrand(m.code);
     setOverrides({});
     setToggles({});
   };
@@ -147,7 +153,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       const usable = wb.SheetNames.filter((n) => isCollectionSheet(sheetRows(wb, n)));
       if (usable.length === 0) {
         toast.error("Format non reconnu", {
-          description: "Aucune feuille avec les colonnes « Références MCS », « désignation » et « COULEURS MCS ».",
+          description: "Aucune feuille avec les colonnes « Références MCS » (ou TDH), « désignation » et « COULEURS MCS » (ou TDH).",
         });
         return;
       }
@@ -272,7 +278,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             Aucun produit trouvé dans la feuille « {sheet} ». GestLog cherche une ligne d&apos;en-tête avec
-            « Références MCS », « désignation TEXAS » (ou « désignation ») et « COULEURS MCS », puis une
+            « Références MCS » (ou TDH), « désignation TEXAS » (ou « désignation ») et « COULEURS MCS » (ou TDH), puis une
             référence par produit.
           </span>
         </div>

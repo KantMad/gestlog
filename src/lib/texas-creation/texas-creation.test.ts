@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTexasFile, templateDefaults } from "./referentiels";
-import { isCollectionSheet, parseCollection, seasonFromFileName } from "./collection";
+import { collectionBrand, isCollectionSheet, parseCollection, seasonFromFileName } from "./collection";
 import {
   compositionKey,
   deduceAll,
@@ -140,6 +140,29 @@ describe("Google Sheet collection", () => {
     expect(parseCollection(sheet)[0].designation).toBe("Pantalon chino gabardine");
   });
 
+  it("lit la sheet TDH (Référence TDH, COULEURS TDH, sans tailles ni description anglaise)", () => {
+    const sheet = [
+      [" ", "Référence fournisseur ", "Référence TDH", "Désignation précise", "désignation TEXAS", "COULEURS TDH", "contexture", "POIDS GR", "Fournisseurs", "Description produit FR"],
+      ["Knitwear", null, "THTPULL_901", "Pull col rond", "Pull col rond", "Marine 752", "80% laine 20% polyamide", 400, "ARETEX", "Pull en laine."],
+      ["Knitwear", null, null, null, null, "Chocolat 213"],
+    ];
+    expect(isCollectionSheet(sheet)).toBe(true);
+    expect(collectionBrand(sheet)).toBe("TDH");
+    expect(collectionBrand(SHEET)).toBe("MCS");
+    const [p] = parseCollection(sheet);
+    expect(p).toMatchObject({ reference: "THTPULL_901", colors: ["Marine 752", "Chocolat 213"], weightGrams: 400, sizes: "", descriptionFr: "Pull en laine." });
+
+    // Pas de colonne tailles : tailles habituelles du type PULL appris dans Texas, à relire.
+    const line = deduceLine(p, context());
+    expect(line.fields.code.status).toBe("ok");
+    expect(line.fields.famStat).toMatchObject({ value: "KNI", status: "ok" });
+    expect([line.fields.gamme, line.fields.tailleDebut, line.fields.tailleFin].map((f) => [f.value, f.status])).toEqual([
+      ["HAU", "guess"],
+      ["1", "guess"],
+      ["7", "guess"],
+    ]);
+  });
+
   it("devine la saison Texas depuis le nom du fichier", () => {
     expect(seasonFromFileName("Collection MCS HIVER 27.xlsx")).toBe("W27");
     expect(seasonFromFileName("Collection MCS ETE 28.xlsx")).toBe("S28");
@@ -152,6 +175,9 @@ describe("outils de déduction", () => {
     expect(referenceType("TMPTCH_C001")).toBe("PTCH");
     expect(referenceType("SMD201_C001")).toBe("D201");
     expect(referenceType("TMMANT-W001")).toBe("MANT");
+    expect(referenceType("THTPTCH_101")).toBe("PTCH");
+    expect(referenceType("THRCHML_901")).toBe("CHML");
+    expect(referenceType("THTIMP_901")).toBe("IMP");
     expect(firstWord("Gants en maille")).toBe("gant");
   });
 

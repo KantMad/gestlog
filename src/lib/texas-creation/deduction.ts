@@ -55,6 +55,10 @@ export interface Learned {
   suppliers: string[];
   /** Nombre de produits par gamme de taille : départage les gammes candidates. */
   gammeUsage: Record<string, number>;
+  /** Tailles habituelles « gamme|début|fin » par type / par mot : proposées quand la sheet
+   *  n'a pas de colonne tailles (sheet TDH). */
+  sizesByType?: Record<string, Stat>;
+  sizesByWord?: Record<string, Stat>;
 }
 
 export interface TexasRuleValue {
@@ -143,9 +147,12 @@ export interface TexasContext {
 /**
  * Type d'une référence MCS : les 4 caractères qui suivent le préfixe de 2 lettres
  * (saison / ligne) — TMPTCH_C001 → PTCH, SMD201_C001 → D201, AMBAGS_P006 → BAGS.
+ * Références TDH (Territoire d'Homme) : préfixe de 3 lettres « TH » + ligne —
+ * THTPTCH_101 → PTCH, THRCHML_901 → CHML, THTIMP_901 → IMP.
  */
 export function referenceType(reference: string): string {
   const seg = reference.toUpperCase().trim().split(/[_\-\s]/)[0] ?? "";
+  if (/^TH[A-Z][A-Z0-9]{3}/.test(seg)) return seg.slice(3, 7);
   return seg.length >= 6 ? seg.slice(2, 6) : "";
 }
 
@@ -258,6 +265,22 @@ export function learn(articles: LearnArticle[]): Learned {
     if (g) gammeUsage[g] = (gammeUsage[g] ?? 0) + 1;
   }
 
+  // Tailles habituelles : « gamme|début|fin » le plus fréquent par type et par mot.
+  const triple = (a: LearnArticle) => {
+    const g = f(a, "gamme");
+    const d = (a.fields?.["Taille début"] ?? "").trim();
+    const e = (a.fields?.["Taille fin"] ?? "").trim();
+    return g && d && e ? `${g}|${d}|${e}` : "";
+  };
+  const sizesBy = (key: (a: LearnArticle) => string) => {
+    const out: Record<string, Stat> = {};
+    for (const [k, list] of group(withFields, key)) {
+      const st = mostCommon(list.map(triple));
+      if (st) out[k] = st;
+    }
+    return out;
+  };
+
   return {
     articleCount: withFields.length,
     byType,
@@ -267,6 +290,8 @@ export function learn(articles: LearnArticle[]): Learned {
     originBySupplier,
     suppliers: [...new Set(withFields.map((a) => f(a, "fournisseur")).filter(Boolean))].sort(),
     gammeUsage,
+    sizesByType: sizesBy((a) => referenceType(a.code)),
+    sizesByWord: sizesBy((a) => firstWord(a.label ?? "")),
   };
 }
 
@@ -521,7 +546,18 @@ class Resolver {
       const g = learnedGamme ? guess(learnedGamme.value, learnedGamme.note ?? "") : missing(note);
       return { gamme: g, debut: missing(note), fin: missing(note) };
     };
-    if (!p.sizes) return fail("tailles absentes de la sheet");
+    if (!p.sizes) {
+      // Sheet sans colonne tailles (TDH) : tailles habituelles du type, à relire.
+      const usual =
+        (type && this.ctx.learned.sizesByType?.[type]) || (word && this.ctx.learned.sizesByWord?.[word]) || undefined;
+      const [g, d, e] = usual?.value.split("|") ?? [];
+      if (usual && (gammes.length === 0 || gammes.some((x) => x.code === g))) {
+        const from = type && this.ctx.learned.sizesByType?.[type] ? `type ${type}` : `« ${word} »`;
+        const note = `pas de tailles dans la sheet : tailles habituelles du ${from} (${usual.count}/${usual.total} produits Texas)`;
+        return { gamme: guess(g, note), debut: guess(d, note), fin: guess(e, note) };
+      }
+      return fail("tailles absentes de la sheet");
+    }
     if (!spec) return fail(`tailles « ${p.sizes} » non comprises`);
     if (gammes.length === 0) return fail("liste des gammes de tailles non chargée");
 
@@ -630,7 +666,9 @@ export function deduceLine(
   // Code produit.
   let codeF: Field;
   if (!code || code.includes("?")) codeF = missing("référence incomplète dans la sheet", code);
-  else if (!/^[A-Z0-9]{6}_[A-Z0-9]+$/.test(code)) codeF = guess(code, "format inhabituel (attendu : 6 caractères, « _ », numéro)");
+  // MCS : 6 caractères (TMPTCH_C001) ; TDH : « TH » + 5 caractères (THTPTCH_101).
+  else if (!/^([A-Z0-9]{6}|TH[A-Z][A-Z0-9]{4})_[A-Z0-9]+$/.test(code))
+    codeF = guess(code, "format inhabituel (attendu : 6 caractères — 7 pour TDH —, « _ », numéro)");
   else codeF = ok(code);
 
   // Libellé.

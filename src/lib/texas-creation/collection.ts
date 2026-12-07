@@ -1,4 +1,5 @@
-// Lecture de l'export Excel de la Google Sheet « Collection MCS <saison> », la base de
+// Lecture de l'export Excel de la Google Sheet « Collection MCS <saison> » (ou
+// « Collection TDH <saison> » pour Territoire d'Homme, mêmes colonnes au nom de marque près), la base de
 // création produit. Une RÉFÉRENCE s'étale sur plusieurs lignes : la première porte la
 // référence, la désignation, la composition, les tailles, le fournisseur, les prix et les
 // descriptions ; les suivantes ne portent qu'une COULEUR (référence vide, ou répétée).
@@ -31,18 +32,24 @@ export interface CollectionProduct {
 }
 
 const COLUMNS = {
-  reference: ["references mcs", "reference mcs", "references"],
+  reference: ["references mcs", "reference mcs", "references tdh", "reference tdh", "references"],
   supplierReference: ["references fournisseur", "reference fournisseur"],
   // Par ordre de préférence : « désignation TEXAS » (libellé prévu pour Texas, ajouté à la
   // sheet en déc. 2026), puis l'ancienne « désignation », puis « Désignation précise ».
   designation: ["designation texas", "designation", "designation precise"],
-  color: ["couleurs mcs", "couleur mcs"],
+  color: ["couleurs mcs", "couleur mcs", "couleurs tdh", "couleur tdh"],
   composition: ["contexture", "composition"],
   sizes: ["tailles", "taille"],
-  weight: ["poids en gr", "poids"],
+  weight: ["poids en gr", "poids gr", "poids"],
   supplier: ["fournisseurs", "fournisseur"],
-  descriptionFr: ["description produits fr", "description fr"],
-  descriptionEn: ["description produits ang", "description produits en", "description ang"],
+  descriptionFr: ["description produits fr", "description produit fr", "description fr"],
+  descriptionEn: [
+    "description produits ang",
+    "description produit ang",
+    "description produits en",
+    "description produit en",
+    "description ang",
+  ],
 } as const;
 
 type ColumnKey = keyof typeof COLUMNS;
@@ -56,6 +63,12 @@ function findColumns(headers: string[]): Record<ColumnKey, number> {
     out[key] = names.map((n) => h.indexOf(n)).find((i) => i >= 0) ?? -1;
   }
   return out;
+}
+
+/** Marque de la sheet : TDH (Territoire d'Homme) si ses colonnes sont « Référence TDH »… */
+export function collectionBrand(rows: unknown[][]): "MCS" | "TDH" {
+  const i = findHeaderRow(rows);
+  return (rows[i] ?? []).some((x) => norm(cell(x)).endsWith(" tdh")) ? "TDH" : "MCS";
 }
 
 /** Index de la ligne d'en-tête (celle qui porte « Références MCS »), -1 si absente. */

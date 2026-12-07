@@ -777,8 +777,13 @@ serveur stocke les référentiels (`TexasRefItem`, `TexasTemplate`), l'apprentis
 **Pas de fichier de correspondance : on apprend.** Priorité : règle mémorisée → apprentissage
 → indices faibles. Statut par valeur : `ok` / `guess` (orange, à relire) / `missing` (rouge,
 bloque la génération).
+- **Sheet TDH (Territoire d'Homme)** acceptée depuis le 07/12/2026 : mêmes colonnes au nom de
+  marque près (« Référence TDH », « COULEURS TDH », « POIDS GR », « Description produit FR »).
+  La marque Texas est choisie d'après la sheet (`collectionBrand` : TDH → marque « Territoire
+  d'Homme » 018, sinon MCS). Pas de colonne tailles ni de description anglaise dans la sheet TDH.
 - **Type de la référence** = 4 caractères après le préfixe de 2 lettres (TM**PULL**_W001,
-  SM**D201**_C001). Il donne famille stat, sous-famille, famille compta, code NCEE, gamme de
+  SM**D201**_C001) ; TDH : préfixe de **3** lettres (THT**PTCH**_101, THR**CHML**_901,
+  THT**IMP**_901). Il donne famille stat, sous-famille, famille compta, code NCEE, gamme de
   tailles et poids habituel (le plus fréquent du type ; `ok` si ≥ 80 % et ≥ 2 produits).
   Type jamais vu → premier mot de la désignation, puis libellés des listes Texas trouvés
   dans la désignation / la catégorie (colonne A), puis sous-famille → famille → compta.
@@ -790,7 +795,8 @@ bloque la génération).
   préférée, coloris bloqués écartés). Sans code → recherche par nom (orange).
 - **Tailles** « S au 4XL », « 29 au 44 », « TU », « L et 3XL », « S/M-L/XL-2XL/3XL » →
   gamme + positions début/fin 1-based (XXL = 2XL). Gamme du type d'abord, sinon la gamme la
-  plus utilisée qui contient les tailles.
+  plus utilisée qui contient les tailles. **Sans tailles dans la sheet** (TDH) : gamme + début/fin
+  les plus fréquents du type dans Texas (`learned.sizesByType`, sinon par premier mot) → orange.
 - **Composition** : clé indépendante de l'écriture (`98% coton 2% élasthanne` = `2% EA, 98% CO`)
   comparée aux libellés Composit. Absente → rouge : **la créer dans Texas** puis redéposer Composit.
   Synonymes compris : AF = autres fibres, lyocell/lyocel = tencel, rayon = viscose, cot = coton,
