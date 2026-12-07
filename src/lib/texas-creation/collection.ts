@@ -1,5 +1,5 @@
 // Lecture de l'export Excel de la Google Sheet « Collection MCS <saison> » (ou
-// « Collection TDH <saison> » pour Territoire d'Homme, mêmes colonnes au nom de marque près), la base de
+// « Collection TDH <saison> » pour Territoire d'Homme, même structure), la base de
 // création produit. Une RÉFÉRENCE s'étale sur plusieurs lignes : la première porte la
 // référence, la désignation, la composition, les tailles, le fournisseur, les prix et les
 // descriptions ; les suivantes ne portent qu'une COULEUR (référence vide, ou répétée).
@@ -31,61 +31,90 @@ export interface CollectionProduct {
   values: Record<string, string>;
 }
 
+// UNE seule structure acceptée : celle de la sheet « Collection MCS HIVER 27 » (déc. 2026).
+// La sheet TDH (Territoire d'Homme) a la même structure ; seul le nom de marque change dans
+// « Références MCS / TDH » et « COULEURS MCS / TDH ». Chaque colonne lue par l'outil a UN nom
+// exact (en-tête normalisé) ; une feuille où il en manque une est refusée, avec la liste des
+// colonnes manquantes. L'ordre des colonnes et les colonnes en plus (fournisseurs…) sont libres.
+export type CollectionBrand = "MCS" | "TDH";
+export const COLLECTION_BRANDS: readonly CollectionBrand[] = ["MCS", "TDH"];
+
+/** Colonnes lues, par nom normalisé (`{marque}` = mcs ou tdh) → libellé affiché si absente. */
 const COLUMNS = {
-  reference: ["references mcs", "reference mcs", "references tdh", "reference tdh", "references"],
-  supplierReference: ["references fournisseur", "reference fournisseur"],
-  // Par ordre de préférence : « désignation TEXAS » (libellé prévu pour Texas, ajouté à la
-  // sheet en déc. 2026), puis l'ancienne « désignation », puis « Désignation précise ».
-  designation: ["designation texas", "designation", "designation precise"],
-  color: ["couleurs mcs", "couleur mcs", "couleurs tdh", "couleur tdh"],
-  composition: ["contexture", "composition"],
-  sizes: ["tailles", "taille"],
-  weight: ["poids en gr", "poids gr", "poids"],
-  supplier: ["fournisseurs", "fournisseur"],
-  descriptionFr: ["description produits fr", "description produit fr", "description fr"],
-  descriptionEn: [
-    "description produits ang",
-    "description produit ang",
-    "description produits en",
-    "description produit en",
-    "description ang",
-  ],
+  reference: ["references {marque}", "Références {MARQUE}"],
+  designation: ["designation texas", "désignation TEXAS"],
+  color: ["couleurs {marque}", "COULEURS {MARQUE}"],
+  composition: ["contexture", "contexture"],
+  sizes: ["tailles", "TAILLES"],
+  weight: ["poids en gr", "poids en GR"],
+  supplier: ["fournisseurs", "Fournisseurs"],
+  descriptionFr: ["description produits fr", "Description produits FR"],
+  descriptionEn: ["description produits ang", "Description produits ANG"],
 } as const;
+
+/** Colonne lue si elle est là, sans être exigée. */
+const SUPPLIER_REFERENCE = "references fournisseur";
+
+/** Colonnes de prix exigées (celles des tarifs proposés). */
+const PRICE_COLUMNS = [
+  ["prix whosale detaillant", "prix whosale détaillant"],
+  ["pvttc detaillant", "PVTTC détaillant"],
+  ["paht whosale eu", "PAHT whosale EU"],
+  ["pvttc conseille eu", "PVTTC conseillé EU"],
+  ["paht dollars fob", "PAHT dollars FOB"],
+  ["paht € fob/cif/ddu", "PAHT € FOB/CIF/DDU"],
+] as const;
 
 type ColumnKey = keyof typeof COLUMNS;
 
-function findColumns(headers: string[]): Record<ColumnKey, number> {
-  const h = headers.map((x) => norm(x));
-  const out = {} as Record<ColumnKey, number>;
-  for (const key of Object.keys(COLUMNS) as ColumnKey[]) {
-    // Le premier nom de la liste présent dans la feuille l'emporte.
-    const names = COLUMNS[key] as readonly string[];
-    out[key] = names.map((n) => h.indexOf(n)).find((i) => i >= 0) ?? -1;
-  }
-  return out;
-}
+const withBrand = (s: string, brand: CollectionBrand) =>
+  s.replace("{marque}", brand.toLowerCase()).replace("{MARQUE}", brand);
 
-/** Marque de la sheet : TDH (Territoire d'Homme) si ses colonnes sont « Référence TDH »… */
-export function collectionBrand(rows: unknown[][]): "MCS" | "TDH" {
-  const i = findHeaderRow(rows);
-  return (rows[i] ?? []).some((x) => norm(cell(x)).endsWith(" tdh")) ? "TDH" : "MCS";
-}
-
-/** Index de la ligne d'en-tête (celle qui porte « Références MCS »), -1 si absente. */
+/** Ligne d'en-tête : celle qui porte « Références MCS » (ou TDH) ; -1 si absente. */
 export function findHeaderRow(rows: unknown[][]): number {
+  return headerInfo(rows)?.row ?? -1;
+}
+
+function headerInfo(rows: unknown[][]): { row: number; brand: CollectionBrand; h: string[] } | null {
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
     const h = (rows[i] ?? []).map((x) => norm(cell(x)));
-    if (h.some((x) => (COLUMNS.reference as readonly string[]).includes(x))) return i;
+    // Repérage large (« Référence TDH » au singulier compris) pour pouvoir dire ce qui ne va
+    // pas ; le contrôle de structure exige ensuite le nom exact « Références MCS / TDH ».
+    const brand = COLLECTION_BRANDS.find((b) => h.some((x) => new RegExp(`^references? ${b.toLowerCase()}$`).test(x)));
+    if (brand) return { row: i, brand, h };
   }
-  return -1;
+  return null;
 }
 
-/** La feuille est-elle une feuille collection exploitable (en-tête + désignation) ? */
+/** Marque de la sheet, lue dans l'en-tête « Références MCS / TDH ». */
+export function collectionBrand(rows: unknown[][]): CollectionBrand {
+  return headerInfo(rows)?.brand ?? "MCS";
+}
+
+/**
+ * Contrôle de structure. `null` = pas de ligne d'en-tête « Références MCS / TDH » ;
+ * sinon la marque et les colonnes manquantes (libellés attendus). Vide = feuille acceptée.
+ */
+export function checkCollectionSheet(rows: unknown[][]): { brand: CollectionBrand; missing: string[] } | null {
+  const info = headerInfo(rows);
+  if (!info) return null;
+  const missing = [
+    ...Object.values(COLUMNS).filter(([n]) => !info.h.includes(withBrand(n, info.brand))).map(([, l]) => withBrand(l, info.brand)),
+    ...PRICE_COLUMNS.filter(([n]) => !info.h.includes(n)).map(([, l]) => l),
+  ];
+  return { brand: info.brand, missing };
+}
+
+/** La feuille a-t-elle exactement la structure attendue ? */
 export function isCollectionSheet(rows: unknown[][]): boolean {
-  const i = findHeaderRow(rows);
-  if (i < 0) return false;
-  const c = findColumns((rows[i] ?? []).map(cell));
-  return c.designation >= 0 && c.color >= 0;
+  const c = checkCollectionSheet(rows);
+  return !!c && c.missing.length === 0;
+}
+
+function findColumns(h: string[], brand: CollectionBrand): Record<ColumnKey | "supplierReference", number> {
+  const out = { supplierReference: h.indexOf(SUPPLIER_REFERENCE) } as Record<ColumnKey | "supplierReference", number>;
+  for (const key of Object.keys(COLUMNS) as ColumnKey[]) out[key] = h.indexOf(withBrand(COLUMNS[key][0], brand));
+  return out;
 }
 
 /** En-têtes de la feuille collection (libellé d'origine + forme normalisée), pour choisir
@@ -117,11 +146,12 @@ function grams(v: unknown): number | null {
  * couleurs d'une référence sont barrées, le produit entier est supprimé (`removed`).
  */
 export function parseCollection(rows: unknown[][], struck: Set<string> = new Set()): CollectionProduct[] {
-  const hi = findHeaderRow(rows);
-  if (hi < 0) return [];
-  const c = findColumns((rows[hi] ?? []).map(cell));
-  const headers = (rows[hi] ?? []).map((h) => norm(cell(h)));
-  const get = (r: unknown[], k: ColumnKey) => (c[k] >= 0 ? cell(r[c[k]]) : "");
+  const info = headerInfo(rows);
+  if (!info || !isCollectionSheet(rows)) return [];
+  const hi = info.row;
+  const headers = info.h;
+  const c = findColumns(headers, info.brand);
+  const get = (r: unknown[], k: ColumnKey | "supplierReference") => (c[k] >= 0 ? cell(r[c[k]]) : "");
 
   const out: CollectionProduct[] = [];
   let cur: CollectionProduct | null = null;

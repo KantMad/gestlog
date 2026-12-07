@@ -777,10 +777,16 @@ serveur stocke les référentiels (`TexasRefItem`, `TexasTemplate`), l'apprentis
 **Pas de fichier de correspondance : on apprend.** Priorité : règle mémorisée → apprentissage
 → indices faibles. Statut par valeur : `ok` / `guess` (orange, à relire) / `missing` (rouge,
 bloque la génération).
-- **Sheet TDH (Territoire d'Homme)** acceptée depuis le 07/12/2026 : mêmes colonnes au nom de
-  marque près (« Référence TDH », « COULEURS TDH », « POIDS GR », « Description produit FR »).
-  La marque Texas est choisie d'après la sheet (`collectionBrand` : TDH → marque « Territoire
-  d'Homme » 018, sinon MCS). Pas de colonne tailles ni de description anglaise dans la sheet TDH.
+- **Une seule structure de sheet acceptée** (décision du 07/12/2026) : celle de « Collection MCS
+  HIVER 27 ». Colonnes exigées, nom exact (accents, casse et espaces en double ignorés) :
+  « Références MCS », « désignation TEXAS », « COULEURS MCS », « contexture », « TAILLES »,
+  « poids en GR », « Fournisseurs », « Description produits FR », « Description produits ANG »
+  et les prix « prix whosale détaillant », « PVTTC détaillant », « PAHT whosale EU »,
+  « PVTTC conseillé EU », « PAHT dollars FOB », « PAHT € FOB/CIF/DDU ». L'ordre et les
+  colonnes en plus sont libres. Feuille non conforme → refusée, avec la liste des colonnes
+  manquantes (`checkCollectionSheet`). **Sheet TDH** (Territoire d'Homme) : même structure, avec
+  « Références TDH » et « COULEURS TDH » ; la marque Texas est alors choisie toute seule
+  (`collectionBrand` → « Territoire d'Homme », 018).
 - **Type de la référence** = 4 caractères après le préfixe de 2 lettres (TM**PULL**_W001,
   SM**D201**_C001) ; TDH : préfixe de **3** lettres (THT**PTCH**_101, THR**CHML**_901,
   THT**IMP**_901). Il donne famille stat, sous-famille, famille compta, code NCEE, gamme de
@@ -795,8 +801,7 @@ bloque la génération).
   préférée, coloris bloqués écartés). Sans code → recherche par nom (orange).
 - **Tailles** « S au 4XL », « 29 au 44 », « TU », « L et 3XL », « S/M-L/XL-2XL/3XL » →
   gamme + positions début/fin 1-based (XXL = 2XL). Gamme du type d'abord, sinon la gamme la
-  plus utilisée qui contient les tailles. **Sans tailles dans la sheet** (TDH) : gamme + début/fin
-  les plus fréquents du type dans Texas (`learned.sizesByType`, sinon par premier mot) → orange.
+  plus utilisée qui contient les tailles.
 - **Composition** : clé indépendante de l'écriture (`98% coton 2% élasthanne` = `2% EA, 98% CO`)
   comparée aux libellés Composit. Absente → rouge : **la créer dans Texas** puis redéposer Composit.
   Synonymes compris : AF = autres fibres, lyocell/lyocel = tencel, rayon = viscose, cot = coton,
@@ -807,8 +812,7 @@ bloque la génération).
   dans Texas, puis redéposer Composit.
 - **Fournisseur** : code de la sheet (le 1er si « A/B » ; à une lettre près d'un code Texas
   connu → proposé) ; **origine** = origine habituelle du fournisseur dans Texas.
-- **Libellé** : colonne **« désignation TEXAS »** de la sheet (ajoutée en déc. 2026), à défaut
-  « désignation » puis « Désignation précise » ; capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé
+- **Libellé** : colonne **« désignation TEXAS »** de la sheet (seule colonne lue) ; capitalisée, **raccourcie à 40 caractères, espaces compris** (le maximum observé
   dans Texas) → orange. Un libellé saisi à la main de plus de 40 caractères (espaces compris) → rouge.
 - Code **déjà présent dans Texas** (produits permanents `AM…`, `RM…` de la saison `000`,
   connus par ExpPFComplements) → **décoché** par défaut. Case en tête du tableau : **tout cocher / tout décocher**

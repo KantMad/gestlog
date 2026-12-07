@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { fileStamp } from "@/lib/file-stamp";
 import {
   collectionHeaders,
+  checkCollectionSheet,
   collectionBrand,
   isCollectionSheet,
   parseCollection,
@@ -152,8 +153,15 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       const wb = XLSX.read(await f.arrayBuffer(), { cellStyles: true, bookFiles: true });
       const usable = wb.SheetNames.filter((n) => isCollectionSheet(sheetRows(wb, n)));
       if (usable.length === 0) {
-        toast.error("Format non reconnu", {
-          description: "Aucune feuille avec les colonnes « Références MCS » (ou TDH), « désignation » et « COULEURS MCS » (ou TDH).",
+        // Une seule structure acceptée : on dit ce qui manque à la feuille la plus proche.
+        const closest = wb.SheetNames.map((n) => ({ n, c: checkCollectionSheet(sheetRows(wb, n)) }))
+          .filter((x) => x.c)
+          .sort((a, b) => a.c!.missing.length - b.c!.missing.length)[0];
+        toast.error("Structure de tableau non conforme", {
+          duration: 15000,
+          description: closest
+            ? `Feuille « ${closest.n} » : colonne(s) manquante(s) ou mal nommée(s) — ${closest.c!.missing.map((m) => `« ${m} »`).join(", ")}.`
+            : "Aucune feuille avec la colonne « Références MCS » (ou « Références TDH »).",
         });
         return;
       }
@@ -277,9 +285,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
         <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            Aucun produit trouvé dans la feuille « {sheet} ». GestLog cherche une ligne d&apos;en-tête avec
-            « Références MCS » (ou TDH), « désignation TEXAS » (ou « désignation ») et « COULEURS MCS » (ou TDH), puis une
-            référence par produit.
+            Aucun produit trouvé dans la feuille « {sheet} ». La feuille a bien la structure attendue,
+            mais aucune ligne ne porte de référence dans la colonne « Références MCS » (ou TDH).
           </span>
         </div>
       )}

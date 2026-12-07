@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTexasFile, templateDefaults } from "./referentiels";
-import { collectionBrand, isCollectionSheet, parseCollection, seasonFromFileName } from "./collection";
+import { checkCollectionSheet, collectionBrand, isCollectionSheet, parseCollection, seasonFromFileName } from "./collection";
 import {
   compositionKey,
   deduceAll,
@@ -63,7 +63,7 @@ function context(): TexasContext {
 }
 
 const SHEET = [
-  [null, " Références MCS", "désignation", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG", "prix whosale détaillant", "PVTTC détaillant"],
+  [null, " Références MCS", "désignation TEXAS", "COULEURS MCS", "contexture", "TAILLES", "poids en GR", "Fournisseurs", "Description produits FR", "Description produits ANG", "prix whosale détaillant", "PVTTC détaillant", "PAHT whosale EU", "PVTTC  conseillé EU", "PAHT dollars FOB", "PAHT € FOB/CIF/DDU"],
   ["Knitwear", "TMPULL_W001", "Pull lambswool col rond", "Marine 752", "80% laine 20% polyamide", "S au 4XL", null, "ARETEX", "Pull en laine :\nCol rond.", "Lambswool jumper:\nCrew neck.", "36,3333", "109"],
   ["Knitwear", null, null, "Chocolat 213", null, null, null, null, null, null],
   ["Knitwear", null, null, "Violet figue", null, null, null, null, null, null],
@@ -131,36 +131,26 @@ describe("Google Sheet collection", () => {
     expect(p[2].removed).toBe(false);
   });
 
-  it("préfère la colonne « désignation TEXAS » à la désignation précise", () => {
-    const sheet = [
-      [null, " Références MCS", "Désignation précise", "désignation TEXAS", "COULEURS MCS"],
-      ["Pantalon", "TMPTCH_C001", "Pantalon chino tapered gabardine unie très long", "Pantalon chino gabardine", "Marine 752"],
-    ];
-    expect(isCollectionSheet(sheet)).toBe(true);
-    expect(parseCollection(sheet)[0].designation).toBe("Pantalon chino gabardine");
-  });
-
-  it("lit la sheet TDH (Référence TDH, COULEURS TDH, sans tailles ni description anglaise)", () => {
-    const sheet = [
-      [" ", "Référence fournisseur ", "Référence TDH", "Désignation précise", "désignation TEXAS", "COULEURS TDH", "contexture", "POIDS GR", "Fournisseurs", "Description produit FR"],
-      ["Knitwear", null, "THTPULL_901", "Pull col rond", "Pull col rond", "Marine 752", "80% laine 20% polyamide", 400, "ARETEX", "Pull en laine."],
-      ["Knitwear", null, null, null, null, "Chocolat 213"],
-    ];
-    expect(isCollectionSheet(sheet)).toBe(true);
-    expect(collectionBrand(sheet)).toBe("TDH");
+  it("n'accepte que la structure de la sheet collection, MCS ou TDH", () => {
+    expect(isCollectionSheet(SHEET)).toBe(true);
     expect(collectionBrand(SHEET)).toBe("MCS");
-    const [p] = parseCollection(sheet);
-    expect(p).toMatchObject({ reference: "THTPULL_901", colors: ["Marine 752", "Chocolat 213"], weightGrams: 400, sizes: "", descriptionFr: "Pull en laine." });
 
-    // Pas de colonne tailles : tailles habituelles du type PULL appris dans Texas, à relire.
-    const line = deduceLine(p, context());
-    expect(line.fields.code.status).toBe("ok");
-    expect(line.fields.famStat).toMatchObject({ value: "KNI", status: "ok" });
-    expect([line.fields.gamme, line.fields.tailleDebut, line.fields.tailleFin].map((f) => [f.value, f.status])).toEqual([
-      ["HAU", "guess"],
-      ["1", "guess"],
-      ["7", "guess"],
-    ]);
+    // Même structure, marque TDH : acceptée, références TDH lues.
+    const tdh = SHEET.map((r, i) =>
+      i === 0 ? r.map((h) => (typeof h === "string" ? h.replace("MCS", "TDH") : h)) : i === 1 ? [r[0], "THTPULL_901", ...r.slice(2)] : r
+    );
+    expect(isCollectionSheet(tdh)).toBe(true);
+    expect(collectionBrand(tdh)).toBe("TDH");
+    expect(parseCollection(tdh)[0]).toMatchObject({ reference: "THTPULL_901", colors: ["Marine 752", "Chocolat 213", "Violet figue"] });
+
+    // Autre structure (colonne renommée ou absente) : refusée, avec la liste de ce qui manque.
+    const other = SHEET.map((r, i) =>
+      i === 0 ? r.map((h) => (h === "désignation TEXAS" ? "désignation" : h === "TAILLES" ? "Tailles dispo" : h)) : r
+    );
+    expect(isCollectionSheet(other)).toBe(false);
+    expect(parseCollection(other)).toEqual([]);
+    expect(checkCollectionSheet(other)).toEqual({ brand: "MCS", missing: ["désignation TEXAS", "TAILLES"] });
+    expect(checkCollectionSheet([["Marketing", "Ranking"]])).toBeNull();
   });
 
   it("devine la saison Texas depuis le nom du fichier", () => {
