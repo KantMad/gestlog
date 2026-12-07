@@ -12,6 +12,7 @@ import {
   sizePositions,
   type TexasContext,
 } from "./deduction";
+import { explainProblems } from "./problems";
 import { buildDescriptionRows, buildProductRows, colorisSpecifique, firstLine } from "./trames";
 
 // En-tête réduit de la trame produits Texas (ExpPFTar), dans l'ordre réel des colonnes utiles.
@@ -230,6 +231,20 @@ describe("déduction d'une collection", () => {
     expect(parka.fields.composition.status).toBe("missing");
     expect(parka.fields.poids.value).toBe("1.2");
     expect(parka.status).toBe("missing");
+  });
+
+  it("récapitulatif « À corriger » : chaque case rouge rangée et expliquée", () => {
+    const groups = explainProblems(lines);
+    const byId = Object.fromEntries(groups.map((g) => [g.id, g.refs.map((r) => r.reference)]));
+    // Parka : composition « ? » ; sac : composition vide et couleur « 999 » inconnue de Texas.
+    expect(byId.compoSheet).toEqual(["TMPARK_C001", "AMBAGS_P006"]);
+    expect(byId.couleurInconnue).toEqual(["AMBAGS_P006"]);
+    expect(byId.autre).toBeUndefined();
+    // Chaque groupe a son explication et sa marche à suivre.
+    for (const g of groups) expect(g.why && g.todo).toBeTruthy();
+    // Les rouges passent avant les cases orange et les simples informations.
+    const levels = groups.map((g) => g.level);
+    expect(levels.lastIndexOf("missing")).toBeLessThan(Math.max(levels.indexOf("guess"), levels.indexOf("info"), levels.length));
   });
 
   it("signale un produit déjà dans Texas et une couleur inconnue", () => {

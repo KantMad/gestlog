@@ -793,6 +793,14 @@ bloque la génération).
   tailles et poids habituel (le plus fréquent du type ; `ok` si ≥ 80 % et ≥ 2 produits).
   Type jamais vu → premier mot de la désignation, puis libellés des listes Texas trouvés
   dans la désignation / la catégorie (colonne A), puis sous-famille → famille → compta.
+- **Encadré « À corriger »** (au-dessus du tableau, `problems.ts` + `problems-card.tsx`) : les
+  cases rouges regroupées par sorte (composition à créer dans Texas, composition absente de la
+  sheet, couleur sans code, fournisseur absent, origine inconnue, code douane inconnu, tailles
+  non comprises, référence incomplète / en double…), chacune avec « ce que ça veut dire » et
+  « à faire », et les références concernées (un clic ouvre le produit). Puis, en orange / bleu,
+  sans bloquer : référence au format inhabituel, valeurs devinées à relire, description
+  anglaise vide, prix de vente manquant (prix d'achat ACH/ACD vides non listés). Le classement
+  se fait d'après les notes de la déduction : changer une note → vérifier `kindOf`.
 - **Couleurs barrées** dans la sheet (police barrée sur la case couleur) = variantes
   abandonnées : **non importées**. Si toutes les couleurs d'une référence sont barrées, le
   **produit entier est supprimé** (liste affichée au-dessus du tableau). Lecture du style via

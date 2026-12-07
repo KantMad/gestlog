@@ -1,0 +1,274 @@
+// Récapitulatif « À corriger » de l'écran de création : les cases rouges (et ce qu'il faut
+// savoir) regroupées par SORTE de problème, chacune expliquée en clair — ce que ça veut dire
+// et quoi faire — avec les références concernées. Calculé à partir des notes de la déduction
+// (`deduction.ts`) : si une note y change, le test « récapitulatif » le signale.
+
+import type { Field, LineField, TexasLine } from "./deduction";
+
+export type ProblemLevel = "missing" | "guess" | "info";
+
+export interface ProblemRef {
+  /** Clé de la ligne (ouvre la fenêtre du produit). */
+  key: string;
+  reference: string;
+  /** Précision propre à cette référence (la composition, la couleur…). */
+  detail?: string;
+}
+
+export interface ProblemGroup {
+  id: string;
+  level: ProblemLevel;
+  title: string;
+  /** Ce que ça veut dire. */
+  why: string;
+  /** Ce qu'il faut faire. */
+  todo: string;
+  refs: ProblemRef[];
+}
+
+interface Kind {
+  level: ProblemLevel;
+  title: string;
+  why: string;
+  todo: string;
+}
+
+const LIST_FILES = "dans l'onglet Référentiels Texas";
+
+const KINDS = {
+  refIncomplete: {
+    level: "missing",
+    title: "Référence incomplète",
+    why: "La référence est vide ou contient un « ? » dans la sheet : Texas a besoin d'un code produit complet.",
+    todo: "Compléter la colonne « Références » dans la sheet et redéposer le fichier, ou saisir le code dans la fenêtre du produit.",
+  },
+  refDouble: {
+    level: "missing",
+    title: "Référence en double",
+    why: "La même référence apparaît deux fois dans la sheet : Texas ne peut pas créer deux produits avec le même code.",
+    todo: "Corriger l'une des deux références dans la sheet (la ligne est indiquée), puis redéposer le fichier.",
+  },
+  libelle: {
+    level: "missing",
+    title: "Libellé manquant ou trop long",
+    why: "Le libellé Texas vient de « désignation TEXAS ». Il est vide, ou dépasse 40 caractères (espaces compris), ce que Texas refuse.",
+    todo: "Remplir ou raccourcir « désignation TEXAS » dans la sheet, ou corriger le libellé dans la fenêtre du produit.",
+  },
+  classement: {
+    level: "missing",
+    title: "Type de produit jamais créé dans Texas",
+    why: "GestLog trouve la famille, la sous-famille et la famille compta en regardant les produits du même type déjà créés dans Texas. Ici, aucun produit comparable : il ne sait pas où le classer.",
+    todo: "Ouvrir un des produits et choisir les familles. C'est retenu pour tous les produits du même type (même 4 lettres dans la référence).",
+  },
+  ncee: {
+    level: "missing",
+    title: "Code douane (NCEE) inconnu",
+    why: "Le code douane vient des produits du même type déjà créés dans Texas. Ce type de produit n'y a jamais été créé (ex. cravates), donc GestLog n'a pas de code à proposer.",
+    todo: "Ouvrir un des produits et saisir le code NCEE une fois : il est retenu pour tous les produits du même type.",
+  },
+  tailles: {
+    level: "missing",
+    title: "Tailles non comprises",
+    why: "La colonne « TAILLES » est vide, ou écrite d'une façon que GestLog ne sait pas lire, ou aucune gamme de tailles Texas ne contient ces tailles.",
+    todo: "Écrire les tailles comme « S au 4XL », « 38 au 48 », « TU » ou « L et 3XL » dans la sheet, ou choisir la gamme, la taille début et la taille fin dans la fenêtre du produit.",
+  },
+  compoSheet: {
+    level: "missing",
+    title: "Composition absente de la sheet",
+    why: "La colonne « contexture » est vide ou contient « ? ».",
+    todo: "Remplir la composition dans la sheet et redéposer le fichier, ou la choisir dans la fenêtre du produit.",
+  },
+  compoTexas: {
+    level: "missing",
+    title: "Composition à créer dans Texas",
+    why: "La composition est bien écrite dans la sheet, mais elle n'existe pas dans la liste des compositions de Texas avec ces pourcentages. Texas refuse un produit dont la composition n'existe pas.",
+    todo: "La créer dans Texas (le bouton « Compositions à créer » donne la liste), puis réexporter Composit et le redéposer " + LIST_FILES + ". Ou choisir une composition existante dans la fenêtre du produit.",
+  },
+  fournisseur: {
+    level: "missing",
+    title: "Fournisseur absent de la sheet",
+    why: "La colonne « Fournisseurs » est vide. Sans fournisseur, GestLog ne peut pas trouver non plus le pays d'origine.",
+    todo: "Remplir le fournisseur dans la sheet et redéposer le fichier, ou le saisir dans la fenêtre du produit.",
+  },
+  origine: {
+    level: "missing",
+    title: "Pays d'origine inconnu pour ce fournisseur",
+    why: "Le pays d'origine vient des produits de ce fournisseur déjà créés dans Texas. Ce fournisseur n'a encore aucun produit dans Texas (ou son code est écrit autrement).",
+    todo: "Ouvrir un des produits et saisir le code origine (ex. CN, TR, IT) : il est retenu pour ce fournisseur. Vérifier aussi que le fournisseur existe dans Texas.",
+  },
+  poids: {
+    level: "missing",
+    title: "Poids manquant",
+    why: "La colonne « poids en GR » est vide et ce type de produit n'a pas de poids habituel dans Texas.",
+    todo: "Remplir le poids (en grammes) dans la sheet, ou le saisir dans la fenêtre du produit.",
+  },
+  couleurSansCode: {
+    level: "missing",
+    title: "Couleur sans code Texas",
+    why: "Dans la sheet, la couleur est écrite sans son code (ex. « Bleu » au lieu de « Bleu 752 »). Texas a besoin du code coloris.",
+    todo: "Ajouter le code dans la colonne « COULEURS » de la sheet, ou saisir le code dans la fenêtre du produit (retenu pour cette écriture).",
+  },
+  couleurInconnue: {
+    level: "missing",
+    title: "Code couleur inconnu de Texas",
+    why: "Le code coloris écrit dans la sheet n'existe pas dans la liste des couleurs de Texas.",
+    todo: "Corriger le code dans la sheet, ou créer le coloris dans Texas puis réexporter CFamCol et le redéposer " + LIST_FILES + ".",
+  },
+  sansCouleur: {
+    level: "missing",
+    title: "Aucune couleur",
+    why: "La référence n'a aucune couleur dans la sheet : il n'y a rien à créer dans Texas.",
+    todo: "Ajouter au moins une couleur dans la colonne « COULEURS » de la sheet.",
+  },
+  codeInconnu: {
+    level: "missing",
+    title: "Code saisi inconnu de Texas",
+    why: "Une valeur saisie à la main n'existe pas dans la liste Texas correspondante : Texas la refuserait.",
+    todo: "Ouvrir le produit et choisir un code dans la liste proposée.",
+  },
+  listeManquante: {
+    level: "missing",
+    title: "Liste Texas non déposée",
+    why: "GestLog a besoin des listes de Texas pour vérifier les codes. Une liste n'a pas encore été déposée.",
+    todo: "Déposer les exports Texas manquants " + LIST_FILES + ".",
+  },
+  autre: {
+    level: "missing",
+    title: "Autre valeur manquante",
+    why: "Une valeur obligatoire pour Texas n'a pas pu être trouvée.",
+    todo: "Ouvrir le produit : la case rouge indique ce qui manque.",
+  },
+  refFormat: {
+    level: "guess",
+    title: "Référence au format inhabituel",
+    why: "La référence ne ressemble pas aux autres (attendu : 6 lettres ou chiffres — 7 pour TDH —, « _ », numéro, ex. TMPTCH_C001, THTPTCH_101). C'est souvent une faute de frappe dans la sheet.",
+    todo: "Vérifier la référence dans la sheet et la corriger si besoin, puis redéposer le fichier.",
+  },
+  aRelire: {
+    level: "guess",
+    title: "Valeurs devinées, à relire",
+    why: "En orange : GestLog a proposé une valeur sans en être sûr (type de produit peu connu, libellé raccourci, couleur retrouvée par son nom…). Ça n'empêche pas de générer le fichier.",
+    todo: "Ouvrir le produit et vérifier les cases orange ; corriger si besoin. Passer la souris sur une case orange du tableau donne la raison.",
+  },
+  sansAnglais: {
+    level: "info",
+    title: "Description anglaise vide",
+    why: "La colonne « Description produits ANG » est vide : la ligne anglaise du fichier descriptions sortira sans texte. Ça n'empêche pas de générer.",
+    todo: "Remplir la description anglaise dans la sheet, ou la saisir dans la fenêtre du produit.",
+  },
+  sansPrix: {
+    level: "info",
+    title: "Prix de vente manquant",
+    why: "Une colonne de prix de vente est vide pour ce produit : ce tarif ne sera pas créé dans Texas. Ça n'empêche pas de générer. (Les prix d'achat ACH / ACD vides ne sont pas listés ici.)",
+    todo: "Remplir le prix dans la sheet si ce tarif est voulu, ou le saisir dans la fenêtre du produit.",
+  },
+} satisfies Record<string, Kind>;
+
+type KindId = keyof typeof KINDS;
+
+/** Sorte de problème d'une case rouge, d'après son champ et sa note. */
+function kindOf(field: LineField, f: Field): KindId {
+  const note = f.note ?? "";
+  if (note.includes("non chargée")) return "listeManquante";
+  if (note.includes("inconnu de Texas")) return "codeInconnu";
+  switch (field) {
+    case "code":
+      return note.includes("déjà présente") ? "refDouble" : "refIncomplete";
+    case "libelle":
+      return "libelle";
+    case "famStat":
+    case "sFamStat":
+    case "famCpta":
+      return "classement";
+    case "ncee":
+      return "ncee";
+    case "gamme":
+    case "tailleDebut":
+    case "tailleFin":
+      return "tailles";
+    case "composition":
+      return note.includes("absente de la sheet") ? "compoSheet" : note.includes("introuvable") ? "compoTexas" : "autre";
+    case "fournisseur":
+      return "fournisseur";
+    case "origine":
+      // Sans fournisseur, c'est le fournisseur qu'il faut remplir (déjà signalé).
+      return note.includes("pas de fournisseur") ? "fournisseur" : "origine";
+    case "poids":
+      return "poids";
+  }
+  return "autre";
+}
+
+const ORDER: KindId[] = [
+  "listeManquante",
+  "refIncomplete",
+  "refDouble",
+  "sansCouleur",
+  "couleurSansCode",
+  "couleurInconnue",
+  "compoSheet",
+  "compoTexas",
+  "fournisseur",
+  "origine",
+  "classement",
+  "ncee",
+  "tailles",
+  "poids",
+  "libelle",
+  "codeInconnu",
+  "autre",
+  "refFormat",
+  "aRelire",
+  "sansAnglais",
+  "sansPrix",
+];
+
+export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
+  const groups = new Map<KindId, ProblemRef[]>();
+  const add = (id: KindId, l: TexasLine, detail?: string) => {
+    const refs = groups.get(id) ?? [];
+    const reference = l.fields.code.value || l.source.reference || `ligne ${l.source.row}`;
+    const same = refs.find((r) => r.key === l.key);
+    if (same) {
+      if (detail && same.detail !== detail && !same.detail?.split(" · ").includes(detail))
+        same.detail = same.detail ? `${same.detail} · ${detail}` : detail;
+    } else refs.push({ key: l.key, reference, detail });
+    groups.set(id, refs);
+  };
+
+  for (const l of lines) {
+    let red = false;
+    for (const [k, f] of Object.entries(l.fields) as [LineField, Field][]) {
+      if (f.status !== "missing") continue;
+      red = true;
+      const id = kindOf(k, f);
+      const detail =
+        id === "compoTexas" ? l.source.composition
+        : id === "origine" ? f.note?.match(/fournisseur (.+)$/)?.[1]
+        : id === "tailles" ? l.source.sizes || undefined
+        : id === "refDouble" ? f.note?.match(/ligne \d+/)?.[0]
+        : undefined;
+      add(id, l, detail);
+    }
+    if (l.colors.length === 0) {
+      red = true;
+      add("sansCouleur", l);
+    }
+    for (const c of l.colors) {
+      if (c.status !== "missing") continue;
+      red = true;
+      const note = c.note ?? "";
+      add(note.includes("non chargée") ? "listeManquante" : note.includes("pas de code") ? "couleurSansCode" : "couleurInconnue", l, c.raw);
+    }
+    const orange =
+      Object.values(l.fields).some((f) => f.status === "guess") || l.colors.some((c) => c.status === "guess");
+    if (l.fields.code.status === "guess" && l.fields.code.note?.includes("format inhabituel")) add("refFormat", l);
+    if (!red && orange) add("aRelire", l);
+    if (!l.descriptionEn.trim()) add("sansAnglais", l);
+    // Tarifs de vente (codes numériques 000 à 004) seulement : les prix d'achat sont souvent vides.
+    const noPrice = l.prices.filter((p) => !p.value && /^\d+$/.test(p.tarif)).map((p) => p.tarif);
+    if (noPrice.length) add("sansPrix", l, noPrice.join(", "));
+  }
+
+  return ORDER.filter((id) => groups.has(id)).map((id) => ({ id, ...KINDS[id], refs: groups.get(id)! }));
+}

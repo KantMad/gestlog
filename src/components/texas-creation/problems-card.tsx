@@ -1,0 +1,97 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronRight, ClipboardList } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import type { ProblemGroup, ProblemLevel } from "@/lib/texas-creation/problems";
+
+const DOT: Record<ProblemLevel, string> = {
+  missing: "bg-red-500",
+  guess: "bg-amber-400",
+  info: "bg-sky-400",
+};
+
+const SHOWN = 12;
+
+/** Encadré « À corriger » : chaque sorte de problème expliquée, avec ses références (un clic
+ *  ouvre la fenêtre du produit). */
+export function ProblemsCard({ groups, onOpen }: { groups: ProblemGroup[]; onOpen: (key: string) => void }) {
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [all, setAll] = useState<Record<string, boolean>>({});
+  if (groups.length === 0) return null;
+  const red = groups.filter((g) => g.level === "missing");
+  const redRefs = new Set(red.flatMap((g) => g.refs.map((r) => r.key))).size;
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ClipboardList className="h-4 w-4" /> À corriger
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          {redRefs > 0
+            ? `${redRefs} produit(s) bloqué(s) par au moins une case rouge, à corriger avant de générer. `
+            : "Aucune case rouge : tout peut être généré. "}
+          Cliquer sur une ligne pour l&apos;explication, puis sur une référence pour ouvrir le produit.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-1">
+        {groups.map((g) => {
+          const isOpen = open[g.id] ?? false;
+          const refs = all[g.id] ? g.refs : g.refs.slice(0, SHOWN);
+          return (
+            <div key={g.id} className="rounded-md border">
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/40"
+                onClick={() => setOpen((o) => ({ ...o, [g.id]: !isOpen }))}
+                aria-expanded={isOpen}
+              >
+                {isOpen ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
+                <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", DOT[g.level])} />
+                <span className="font-medium">{g.title}</span>
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{g.refs.length} produit(s)</span>
+              </button>
+              {isOpen && (
+                <div className="space-y-2 border-t px-3 py-3 text-sm">
+                  <p>
+                    <span className="font-medium">Ce que ça veut dire : </span>
+                    {g.why}
+                  </p>
+                  <p>
+                    <span className="font-medium">À faire : </span>
+                    {g.todo}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {refs.map((r) => (
+                      <button
+                        key={r.key}
+                        type="button"
+                        onClick={() => onOpen(r.key)}
+                        className="rounded border bg-muted/40 px-2 py-0.5 text-xs hover:bg-muted"
+                        title="Ouvrir le produit"
+                      >
+                        <span className="font-mono">{r.reference}</span>
+                        {r.detail && <span className="text-muted-foreground"> — {r.detail}</span>}
+                      </button>
+                    ))}
+                    {g.refs.length > SHOWN && !all[g.id] && (
+                      <button
+                        type="button"
+                        onClick={() => setAll((a) => ({ ...a, [g.id]: true }))}
+                        className="px-2 py-0.5 text-xs text-muted-foreground underline"
+                      >
+                        + {g.refs.length - SHOWN} autre(s)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}

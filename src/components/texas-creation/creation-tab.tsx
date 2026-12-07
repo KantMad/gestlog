@@ -34,6 +34,8 @@ import { struckCells } from "@/lib/texas-creation/strike";
 import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/trames";
 import { LineEditor } from "./line-editor";
 import { TarifsCard } from "./tarifs-card";
+import { ProblemsCard } from "./problems-card";
+import { explainProblems } from "@/lib/texas-creation/problems";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
 
 type Filter = "all" | Status | "selected";
@@ -95,6 +97,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       "Compositions",
       `compositions_a_creer_${season.trim().toUpperCase() || "saison"}_${fileStamp()}.xlsx`
     );
+  const problems = useMemo(() => explainProblems(lines), [lines]);
   const counts = { ok: 0, guess: 0, missing: 0 };
   for (const l of lines) counts[l.status]++;
   const visible = lines.filter((l) =>
@@ -309,6 +312,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
               </p>
             </div>
           )}
+
+          <ProblemsCard groups={problems} onOpen={setEditing} />
 
           <TarifsCard key={JSON.stringify(tarifsOf(ctx))} tarifs={tarifsOf(ctx)} headers={headers} onSaved={reload} />
 
