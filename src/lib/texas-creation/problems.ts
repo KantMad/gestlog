@@ -13,7 +13,12 @@ export interface ProblemRef {
   reference: string;
   /** Précision propre à cette référence (la composition, la couleur…). */
   detail?: string;
+  /** Ce qu'il faut faire correspondre pour corriger (fournisseur, type, couleur…). */
+  fixKeys?: string[];
 }
+
+/** Correspondance Texas qui corrige le problème (règle mémorisée, cf. regles/route.ts). */
+export type FixKind = "FOURNISSEUR" | "TYPE" | "COULEUR" | "COMPOSITION";
 
 export interface ProblemGroup {
   id: string;
@@ -23,10 +28,13 @@ export interface ProblemGroup {
   why: string;
   /** Ce qu'il faut faire. */
   todo: string;
+  /** Correspondance à ajouter pour corriger d'un coup tous les produits concernés. */
+  fix?: FixKind;
   refs: ProblemRef[];
 }
 
 interface Kind {
+  fix?: FixKind;
   level: ProblemLevel;
   title: string;
   why: string;
@@ -55,16 +63,18 @@ const KINDS = {
     todo: "Remplir ou raccourcir « désignation TEXAS » dans la sheet, ou corriger le libellé dans la fenêtre du produit.",
   },
   classement: {
+    fix: "TYPE",
     level: "missing",
     title: "Type de produit jamais créé dans Texas",
     why: "GestLog trouve la famille, la sous-famille et la famille compta en regardant les produits du même type déjà créés dans Texas. Ici, aucun produit comparable : il ne sait pas où le classer.",
-    todo: "Ouvrir un des produits et choisir les familles. C'est retenu pour tous les produits du même type (même 4 lettres dans la référence).",
+    todo: "Cliquer sur « Ajouter la correspondance » ci-dessous (ou ouvrir un des produits) et choisir les familles. C'est retenu pour tous les produits du même type (mêmes 4 lettres dans la référence).",
   },
   ncee: {
+    fix: "TYPE",
     level: "missing",
     title: "Code douane (NCEE) inconnu",
     why: "Le code douane vient des produits du même type déjà créés dans Texas. Ce type de produit n'y a jamais été créé (ex. cravates), donc GestLog n'a pas de code à proposer.",
-    todo: "Ouvrir un des produits et saisir le code NCEE une fois : il est retenu pour tous les produits du même type.",
+    todo: "Cliquer sur « Ajouter la correspondance » ci-dessous et saisir le code NCEE une fois : il est retenu pour tous les produits du même type.",
   },
   tailles: {
     level: "missing",
@@ -79,6 +89,7 @@ const KINDS = {
     todo: "Remplir la composition dans la sheet et redéposer le fichier, ou la choisir dans la fenêtre du produit.",
   },
   compoTexas: {
+    fix: "COMPOSITION",
     level: "missing",
     title: "Composition à créer dans Texas",
     why: "La composition est bien écrite dans la sheet, mais elle n'existe pas dans la liste des compositions de Texas avec ces pourcentages. Texas refuse un produit dont la composition n'existe pas.",
@@ -91,10 +102,11 @@ const KINDS = {
     todo: "Remplir le fournisseur dans la sheet et redéposer le fichier, ou le saisir dans la fenêtre du produit.",
   },
   origine: {
+    fix: "FOURNISSEUR",
     level: "missing",
     title: "Pays d'origine inconnu pour ce fournisseur",
     why: "Le pays d'origine vient des produits de ce fournisseur déjà créés dans Texas. Ce fournisseur n'a encore aucun produit dans Texas (ou son code est écrit autrement).",
-    todo: "Ouvrir un des produits et saisir le code origine (ex. CN, TR, IT) : il est retenu pour ce fournisseur. Vérifier aussi que le fournisseur existe dans Texas.",
+    todo: "Cliquer sur « Ajouter la correspondance » ci-dessous et saisir le pays d'origine (ex. CN, TR, IT) : il est retenu pour ce fournisseur. Vérifier aussi que le fournisseur existe dans Texas.",
   },
   poids: {
     level: "missing",
@@ -103,10 +115,11 @@ const KINDS = {
     todo: "Remplir le poids (en grammes) dans la sheet, ou le saisir dans la fenêtre du produit.",
   },
   couleurSansCode: {
+    fix: "COULEUR",
     level: "missing",
     title: "Couleur sans code Texas",
     why: "Dans la sheet, la couleur est écrite sans son code (ex. « Bleu » au lieu de « Bleu 752 »). Texas a besoin du code coloris.",
-    todo: "Ajouter le code dans la colonne « COULEURS » de la sheet, ou saisir le code dans la fenêtre du produit (retenu pour cette écriture).",
+    todo: "Ajouter le code dans la colonne « COULEURS » de la sheet, ou cliquer sur « Ajouter la correspondance » ci-dessous (retenu partout où la sheet écrit la même couleur).",
   },
   couleurInconnue: {
     level: "missing",
@@ -225,14 +238,15 @@ const ORDER: KindId[] = [
 
 export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
   const groups = new Map<KindId, ProblemRef[]>();
-  const add = (id: KindId, l: TexasLine, detail?: string) => {
+  const add = (id: KindId, l: TexasLine, detail?: string, fixKey?: string) => {
     const refs = groups.get(id) ?? [];
     const reference = l.fields.code.value || l.source.reference || `ligne ${l.source.row}`;
     const same = refs.find((r) => r.key === l.key);
     if (same) {
+      if (fixKey && !same.fixKeys?.includes(fixKey)) same.fixKeys = [...(same.fixKeys ?? []), fixKey];
       if (detail && same.detail !== detail && !same.detail?.split(" · ").includes(detail))
         same.detail = same.detail ? `${same.detail} · ${detail}` : detail;
-    } else refs.push({ key: l.key, reference, detail });
+    } else refs.push({ key: l.key, reference, detail, fixKeys: fixKey ? [fixKey] : undefined });
     groups.set(id, refs);
   };
 
@@ -248,7 +262,12 @@ export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
         : id === "tailles" ? l.source.sizes || undefined
         : id === "refDouble" ? f.note?.match(/ligne \d+/)?.[0]
         : undefined;
-      add(id, l, detail);
+      const fixKey =
+        id === "classement" || id === "ncee" ? l.type || undefined
+        : id === "origine" ? detail
+        : id === "compoTexas" ? l.source.composition
+        : undefined;
+      add(id, l, detail, fixKey);
     }
     if (l.colors.length === 0) {
       red = true;
@@ -258,7 +277,8 @@ export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
       if (c.status !== "missing") continue;
       red = true;
       const note = c.note ?? "";
-      add(note.includes("non chargée") ? "listeManquante" : note.includes("pas de code") ? "couleurSansCode" : "couleurInconnue", l, c.raw);
+      const id: KindId = note.includes("non chargée") ? "listeManquante" : note.includes("pas de code") ? "couleurSansCode" : "couleurInconnue";
+      add(id, l, c.raw, id === "couleurSansCode" ? c.raw : undefined);
     }
     const orange =
       Object.values(l.fields).some((f) => f.status === "guess") || l.colors.some((c) => c.status === "guess");

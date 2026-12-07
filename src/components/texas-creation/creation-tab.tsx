@@ -35,6 +35,7 @@ import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/tra
 import { LineEditor } from "./line-editor";
 import { TarifsCard } from "./tarifs-card";
 import { ProblemsCard } from "./problems-card";
+import { CorrespondanceDialog, type CorrespondanceKind } from "./correspondance-dialog";
 import { explainProblems } from "@/lib/texas-creation/problems";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
 
@@ -74,6 +75,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const [toggles, setToggles] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<{ kind: CorrespondanceKind; key: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const lines = useMemo(() => deduceAll(products, ctx, overrides), [products, ctx, overrides]);
@@ -313,7 +315,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             </div>
           )}
 
-          <ProblemsCard groups={problems} onOpen={setEditing} />
+          <ProblemsCard groups={problems} onOpen={setEditing} onFix={(kind, key) => setFixing({ kind, key })} />
 
           <TarifsCard key={JSON.stringify(tarifsOf(ctx))} tarifs={tarifsOf(ctx)} headers={headers} onSaved={reload} />
 
@@ -472,6 +474,10 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             </CardContent>
           </Card>
         </>
+      )}
+
+      {fixing && (
+        <CorrespondanceDialog ctx={ctx} initial={fixing} onClose={() => setFixing(null)} onSaved={reload} />
       )}
 
       {editLine && (

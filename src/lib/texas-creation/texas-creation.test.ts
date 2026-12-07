@@ -10,6 +10,7 @@ import {
   parseSizeSpec,
   referenceType,
   sizePositions,
+  supplierKey,
   type TexasContext,
 } from "./deduction";
 import { explainProblems } from "./problems";
@@ -245,6 +246,28 @@ describe("déduction d'une collection", () => {
     // Les rouges passent avant les cases orange et les simples informations.
     const levels = groups.map((g) => g.level);
     expect(levels.lastIndexOf("missing")).toBeLessThan(Math.max(levels.indexOf("guess"), levels.indexOf("info"), levels.length));
+  });
+
+  it("propose la correspondance à ajouter, puis l'applique (saisie à la main)", () => {
+    const base = parseCollection(SHEET)[0];
+    const tie = { ...base, reference: "THTCRAV_901", designation: "Cravate soie", supplier: "BARON1983" };
+    const before = deduceLine(tie, ctx);
+    expect(before.fields.ncee.status).toBe("missing");
+    expect(before.fields.origine.status).toBe("missing");
+    const g = Object.fromEntries(explainProblems([before]).map((x) => [x.id, x]));
+    expect(g.ncee).toMatchObject({ fix: "TYPE", refs: [{ fixKeys: ["CRAV"] }] });
+    expect(g.origine).toMatchObject({ fix: "FOURNISSEUR", refs: [{ fixKeys: ["BARON1983"] }] });
+
+    // Ce qu'enregistre la fenêtre « Ajouter une correspondance ».
+    const after = deduceLine(tie, {
+      ...ctx,
+      rules: [
+        { kind: "TYPE", key: "CRAV", value: { famStat: "KNI", sFamStat: "PUL", famCpta: "028", ncee: "065" } },
+        { kind: "FOURNISSEUR", key: supplierKey("Baron 1983"), value: { origine: "IT" } },
+      ],
+    });
+    expect(after.fields.ncee).toMatchObject({ value: "065", status: "ok" });
+    expect(after.fields.origine).toMatchObject({ value: "IT", status: "ok" });
   });
 
   it("signale un produit déjà dans Texas et une couleur inconnue", () => {

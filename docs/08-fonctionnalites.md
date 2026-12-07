@@ -846,6 +846,16 @@ locales non mémorisées. La fenêtre liste aussi, pour info, **toutes** les col
 sheet (PA HT, gros, PVC, EU…) : seuls les tarifs réglés dans la carte « Tarifs » vont dans la trame. Les règles se
 consultent / s'oublient dans l'onglet Référentiels.
 
+**Correspondances saisies à la main** (`correspondance-dialog.tsx`, depuis le 07/12/2026) :
+bouton « Ajouter une correspondance » de l'onglet Référentiels (carte Corrections mémorisées),
+et boutons « Ajouter la correspondance : <clé> » de l'encadré « À corriger » (pré-remplis avec
+le type, le fournisseur, la couleur ou la composition concernés). Mêmes règles que la fenêtre
+d'une ligne : pays d'origine d'un fournisseur (`FOURNISSEUR`, clé `supplierKey`), classement
+d'un type — familles, NCEE, gamme, poids (`TYPE`, fusionnée), code d'une couleur (`COULEUR`, clé
+`norm`), d'une composition (`COMPOSITION`, clé `compositionKey`) ou d'un fournisseur
+(`FOURNISSEUR_CODE`). Un code absent de la liste Texas (origines, coloris, compositions,
+familles, gammes) est refusé.
+
 ⚠️ **À vérifier au premier import réel** :
 - Texas exporte ses descriptions **entre guillemets** (`"Pantalon chino…"`, 5 304 / 5 304) ;
   on les réécrit de même. Si Texas les garde littéralement à l'import, retirer les guillemets

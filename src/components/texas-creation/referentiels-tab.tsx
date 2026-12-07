@@ -3,7 +3,7 @@
 import { useState } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import { CheckCircle2, Database, Trash2, Upload, XCircle } from "lucide-react";
+import { CheckCircle2, Database, Plus, Trash2, Upload, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils";
 import { parseTexasFile, REF_LISTS, REF_LIST_LABELS } from "@/lib/texas-creation/referentiels";
 import { saveRule, sheetRows, type TexasContextResponse } from "./shared";
+import { CorrespondanceDialog } from "./correspondance-dialog";
 
 const RULE_LABELS: Record<string, string> = {
   TYPE: "Type de référence",
@@ -36,6 +37,7 @@ export function ReferentielsTab({
 }) {
   const [busy, setBusy] = useState(false);
   const [reports, setReports] = useState<Report[]>([]);
+  const [adding, setAdding] = useState(false);
 
   const handleFiles = async (files: FileList) => {
     setBusy(true);
@@ -229,10 +231,17 @@ export function ReferentielsTab({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Corrections mémorisées ({ctx.rules.length})</CardTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="text-base">Corrections mémorisées ({ctx.rules.length})</CardTitle>
+            <Button size="sm" onClick={() => setAdding(true)} className="gap-1">
+              <Plus className="h-4 w-4" /> Ajouter une correspondance
+            </Button>
+          </div>
           <p className="text-sm text-muted-foreground">
             Chaque correction faite à l&apos;écran de création est réappliquée aux saisons suivantes.
-            « Oublier » revient à la déduction automatique.
+            « Ajouter une correspondance » permet d&apos;en saisir une à la main (pays d&apos;origine
+            d&apos;un fournisseur, code douane d&apos;un type de produit…). « Oublier » revient à la
+            déduction automatique.
           </p>
         </CardHeader>
         <CardContent>
@@ -274,6 +283,7 @@ export function ReferentielsTab({
           )}
         </CardContent>
       </Card>
+      {adding && <CorrespondanceDialog ctx={ctx} onClose={() => setAdding(false)} onSaved={onChanged} />}
     </div>
   );
 }

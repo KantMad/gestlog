@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ClipboardList } from "lucide-react";
+import { ChevronDown, ChevronRight, ClipboardList, Plus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import type { ProblemGroup, ProblemLevel } from "@/lib/texas-creation/problems";
+import type { FixKind, ProblemGroup, ProblemLevel } from "@/lib/texas-creation/problems";
 
 const DOT: Record<ProblemLevel, string> = {
   missing: "bg-red-500",
@@ -16,7 +16,16 @@ const SHOWN = 12;
 
 /** Encadré « À corriger » : chaque sorte de problème expliquée, avec ses références (un clic
  *  ouvre la fenêtre du produit). */
-export function ProblemsCard({ groups, onOpen }: { groups: ProblemGroup[]; onOpen: (key: string) => void }) {
+export function ProblemsCard({
+  groups,
+  onOpen,
+  onFix,
+}: {
+  groups: ProblemGroup[];
+  onOpen: (key: string) => void;
+  /** Ouvre la fenêtre « Ajouter une correspondance », pré-remplie. */
+  onFix: (kind: FixKind, key: string) => void;
+}) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [all, setAll] = useState<Record<string, boolean>>({});
   if (groups.length === 0) return null;
@@ -86,6 +95,21 @@ export function ProblemsCard({ groups, onOpen }: { groups: ProblemGroup[]; onOpe
                       </button>
                     )}
                   </div>
+                  {g.fix && (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t pt-2">
+                      <span className="text-xs font-medium">Ajouter la correspondance :</span>
+                      {[...new Set(g.refs.flatMap((r) => r.fixKeys ?? []))].map((k) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => onFix(g.fix!, k)}
+                          className="inline-flex items-center gap-1 rounded border border-primary/40 px-2 py-0.5 text-xs text-primary hover:bg-primary/10"
+                        >
+                          <Plus className="h-3 w-3" /> {k}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
