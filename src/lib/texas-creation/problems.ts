@@ -331,7 +331,8 @@ export function anomalySheets(lines: TexasLine[], groups: ProblemGroup[]): { nam
   const RANK: Record<ProblemLevel, number> = { missing: 0, soft: 1, guess: 2, info: 3 };
   const detail: string[][] = [["Référence", "Libellé", "Fournisseur", "Gravité", "Anomalie", "Précision", "Ce que ça veut dire", "À faire"]];
   const perLine = new Map<string, { level: ProblemLevel; titles: string[] }>();
-  for (const g of groups)
+  // Les « valeurs devinées, à relire » ne sont pas exportées (demande du 07/12/2026).
+  for (const g of groups.filter((x) => x.id !== "aRelire"))
     for (const r of g.refs) {
       const l = byKey.get(r.key);
       detail.push([r.reference, l?.fields.libelle.value ?? "", l?.source.supplier ?? "", LEVEL_LABEL[g.level], g.title, r.detail ?? "", g.why, g.todo]);

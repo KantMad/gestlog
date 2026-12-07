@@ -281,6 +281,7 @@ describe("déduction d'une collection", () => {
     expect(bagRow[5]).toContain("Code couleur inconnu de Texas (");
     expect(detail.rows.filter((r) => r[0] === "AMBAGS_P006").map((r) => r[3])).toContain("Bloquant");
     expect(detail.rows.every((r) => r.length === 8)).toBe(true);
+    expect(detail.rows.some((r) => r[4] === "Valeurs devinées, à relire")).toBe(false);
   });
 
   it("propose la correspondance à ajouter, puis l'applique (saisie à la main)", () => {

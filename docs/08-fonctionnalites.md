@@ -816,7 +816,7 @@ bloque la génération).
   collègues : feuille « Par produit » (référence, libellé, fournisseur, ligne de la sheet,
   génération bloquée / possible, anomalies à la suite) et feuille « Détail » (une ligne par
   anomalie : gravité Bloquant / Non bloquant / À relire / Information, précision, ce que ça
-  veut dire, à faire), avec filtres.
+  veut dire, à faire), avec filtres. Les « valeurs devinées, à relire » n'y figurent pas.
 - **Couleurs barrées** dans la sheet (police barrée sur la case couleur) = variantes
   abandonnées : **non importées**. Si toutes les couleurs d'une référence sont barrées, le
   **produit entier est supprimé** (liste affichée au-dessus du tableau). Lecture du style via
