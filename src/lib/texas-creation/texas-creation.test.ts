@@ -238,12 +238,19 @@ describe("déduction d'une collection", () => {
     expect(deduceLine({ ...p, values: { ...p.values, "paht dollars fob": "", "paht € fob/cif/ddu": "", "paht rendu": "14" } }, saved).prices.find((x) => x.tarif === "ACH")).toMatchObject({ value: "14" });
   });
 
-  it("devine un type inconnu sans le valider, et bloque ce qui manque", () => {
+  it("devine un type inconnu sans le valider ; composition manquante non bloquante", () => {
     expect(parka.fields.sFamStat).toMatchObject({ value: "PAR", status: "guess" });
     expect(parka.fields.famStat).toMatchObject({ value: "OUT", status: "guess" });
     expect(parka.fields.composition.status).toBe("missing");
     expect(parka.fields.poids.value).toBe("1.2");
+    // Bloquée par la famille compta ; une fois saisie, il ne reste que composition, NCEE et
+    // origine en rouge : ils ne bloquent pas la ligne.
     expect(parka.status).toBe("missing");
+    const fixed = deduceAll(parseCollection(SHEET), ctx, { [parka.key]: { famCpta: "033" } })[1];
+    expect(["ncee", "composition", "origine"].map((k) => fixed.fields[k as "ncee"].status)).toEqual(["missing", "missing", "missing"]);
+    expect(fixed.status).toBe("guess");
+    // Un champ bloquant (référence incomplète) bloque toujours.
+    expect(deduceLine({ ...parseCollection(SHEET)[0], reference: "TMP?" }, ctx).status).toBe("missing");
   });
 
   it("récapitulatif « À corriger » : chaque case rouge rangée et expliquée", () => {
@@ -269,6 +276,15 @@ describe("déduction d'une collection", () => {
     const g = Object.fromEntries(explainProblems([before]).map((x) => [x.id, x]));
     expect(g.ncee).toMatchObject({ fix: "TYPE", refs: [{ fixKeys: ["CRAV"] }] });
     expect(g.origine).toMatchObject({ fix: "FOURNISSEUR", refs: [{ fixKeys: ["BARON1983"] }] });
+    expect([g.ncee.level, g.origine.level]).toEqual(["soft", "soft"]);
+    // Non bloquant : familles et poids connus, la ligne se génère, NCEE et origine sortent vides.
+    const soft = deduceLine({ ...tie, weightGrams: 80 }, { ...ctx, rules: [{ kind: "TYPE", key: "CRAV", value: { famStat: "KNI", sFamStat: "PUL", famCpta: "028" } }] });
+    expect(soft.status).not.toBe("missing");
+    const tpl2 = parseTexasFile("PFTarif", TAR_ROWS);
+    if (!tpl2 || tpl2.kind !== "TEMPLATE") throw new Error();
+    const out = buildProductRows([soft], tpl2, "W27", "000");
+    const row = Object.fromEntries(out[0].map((h, i) => [h, out[1][i]]));
+    expect([row["Code interne NCEE"], row["Code origine"]].map((v) => v.trim())).toEqual(["", ""]);
 
     // Ce qu'enregistre la fenêtre « Ajouter une correspondance ».
     const after = deduceLine(tie, {

@@ -3,9 +3,11 @@
 // et quoi faire — avec les références concernées. Calculé à partir des notes de la déduction
 // (`deduction.ts`) : si une note y change, le test « récapitulatif » le signale.
 
-import type { Field, LineField, TexasLine } from "./deduction";
+import { isSoft, type Field, type LineField, type TexasLine } from "./deduction";
 
-export type ProblemLevel = "missing" | "guess" | "info";
+/** missing = bloque la génération ; soft = rouge mais NON BLOQUANT (NCEE, composition,
+ *  origine : la case sort vide dans la trame) ; guess = à relire ; info = pour information. */
+export type ProblemLevel = "missing" | "soft" | "guess" | "info";
 
 export interface ProblemRef {
   /** Clé de la ligne (ouvre la fenêtre du produit). */
@@ -71,9 +73,9 @@ const KINDS = {
   },
   ncee: {
     fix: "TYPE",
-    level: "missing",
+    level: "soft",
     title: "Code douane (NCEE) inconnu",
-    why: "Le code douane vient des produits du même type déjà créés dans Texas. Ce type de produit n'y a jamais été créé (ex. cravates), donc GestLog n'a pas de code à proposer.",
+    why: "Le code douane vient des produits du même type déjà créés dans Texas. Ce type de produit n'y a jamais été créé (ex. cravates), donc GestLog n'a pas de code à proposer. Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
     todo: "Cliquer sur « Ajouter la correspondance » ci-dessous et saisir le code NCEE une fois : il est retenu pour tous les produits du même type.",
   },
   tailles: {
@@ -83,16 +85,16 @@ const KINDS = {
     todo: "Écrire les tailles comme « S au 4XL », « 38 au 48 », « TU » ou « L et 3XL » dans la sheet, ou choisir la gamme, la taille début et la taille fin dans la fenêtre du produit.",
   },
   compoSheet: {
-    level: "missing",
+    level: "soft",
     title: "Composition absente de la sheet",
-    why: "La colonne « contexture » est vide ou contient « ? ».",
+    why: "La colonne « contexture » est vide ou contient « ? ». Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
     todo: "Remplir la composition dans la sheet et redéposer le fichier, ou la choisir dans la fenêtre du produit.",
   },
   compoTexas: {
     fix: "COMPOSITION",
-    level: "missing",
+    level: "soft",
     title: "Composition à créer dans Texas",
-    why: "La composition est bien écrite dans la sheet, mais elle n'existe pas dans la liste des compositions de Texas avec ces pourcentages. Texas refuse un produit dont la composition n'existe pas.",
+    why: "La composition est bien écrite dans la sheet, mais elle n'existe pas dans la liste des compositions de Texas avec ces pourcentages. Texas n'accepte pas une composition qui n'existe pas dans sa liste. Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
     todo: "La créer dans Texas (le bouton « Compositions à créer » donne la liste), puis réexporter Composit et le redéposer " + LIST_FILES + ". Ou choisir une composition existante dans la fenêtre du produit.",
   },
   fournisseur: {
@@ -103,9 +105,9 @@ const KINDS = {
   },
   origine: {
     fix: "FOURNISSEUR",
-    level: "missing",
+    level: "soft",
     title: "Pays d'origine inconnu pour ce fournisseur",
-    why: "Le pays d'origine vient des produits de ce fournisseur déjà créés dans Texas. Ce fournisseur n'a encore aucun produit dans Texas (ou son code est écrit autrement).",
+    why: "Le pays d'origine vient des produits de ce fournisseur déjà créés dans Texas. Ce fournisseur n'a encore aucun produit dans Texas (ou son code est écrit autrement). Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
     todo: "Cliquer sur « Ajouter la correspondance » ci-dessous et saisir le pays d'origine (ex. CN, TR, IT) : il est retenu pour ce fournisseur. Vérifier aussi que le fournisseur existe dans Texas.",
   },
   poids: {
@@ -132,6 +134,12 @@ const KINDS = {
     title: "Aucune couleur",
     why: "La référence n'a aucune couleur dans la sheet : il n'y a rien à créer dans Texas.",
     todo: "Ajouter au moins une couleur dans la colonne « COULEURS » de la sheet.",
+  },
+  softInconnu: {
+    level: "soft",
+    title: "Composition, code douane ou origine inconnu de Texas",
+    why: "La valeur n'existe pas dans la liste Texas correspondante (ou la liste n'est pas déposée)." + " Ça n'empêche pas de générer : la case sortira vide dans la trame, à compléter ensuite dans Texas.",
+    todo: "Ouvrir le produit et choisir un code dans la liste proposée, ou compléter dans Texas après l'import.",
   },
   codeInconnu: {
     level: "missing",
@@ -182,6 +190,7 @@ type KindId = keyof typeof KINDS;
 /** Sorte de problème d'une case rouge, d'après son champ et sa note. */
 function kindOf(field: LineField, f: Field): KindId {
   const note = f.note ?? "";
+  if (isSoft(field) && (note.includes("non chargée") || note.includes("inconnu de Texas"))) return "softInconnu";
   if (note.includes("non chargée")) return "listeManquante";
   if (note.includes("inconnu de Texas")) return "codeInconnu";
   switch (field) {
@@ -219,17 +228,18 @@ const ORDER: KindId[] = [
   "sansCouleur",
   "couleurSansCode",
   "couleurInconnue",
-  "compoSheet",
-  "compoTexas",
   "fournisseur",
-  "origine",
   "classement",
-  "ncee",
   "tailles",
   "poids",
   "libelle",
   "codeInconnu",
   "autre",
+  "compoSheet",
+  "compoTexas",
+  "origine",
+  "ncee",
+  "softInconnu",
   "refFormat",
   "aRelire",
   "sansAnglais",
@@ -254,8 +264,8 @@ export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
     let red = false;
     for (const [k, f] of Object.entries(l.fields) as [LineField, Field][]) {
       if (f.status !== "missing") continue;
-      red = true;
       const id = kindOf(k, f);
+      if (KINDS[id].level === "missing") red = true;
       const detail =
         id === "compoTexas" ? l.source.composition
         : id === "origine" ? f.note?.match(/fournisseur (.+)$/)?.[1]

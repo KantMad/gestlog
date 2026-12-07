@@ -82,9 +82,12 @@ function productRow(
   set("Code famille compta", f.famCpta.value);
   set("Code famille stat", f.famStat.value);
   set("Code sous famille stat", f.sFamStat.value);
-  set("Code composition", f.composition.value);
-  set("Code interne NCEE", f.ncee.value);
-  set("Code origine", f.origine.value);
+  // Champs non bloquants : un code introuvable ou inconnu de Texas est laissé vide (Texas
+  // refuserait un code qui n'existe pas) ; à compléter ensuite dans Texas.
+  const soft = (x: { value: string; status: string }) => (x.status === "missing" ? "" : x.value);
+  set("Code composition", soft(f.composition));
+  set("Code interne NCEE", soft(f.ncee));
+  set("Code origine", soft(f.origine));
   set("Poids", f.poids.value);
   set("Code fournisseur", f.fournisseur.value);
   set("Coloris spécifique", colorisSpecifique(l), true);

@@ -9,7 +9,7 @@
 //   3. d'indices plus faibles (premier mot de la désignation, libellés des listes Texas).
 //
 // Chaque valeur porte un STATUT : `ok` (sûr), `guess` (deviné : à relire), `missing`
-// (introuvable : bloque la génération). Le moteur est PUR (aucun accès base) : il tourne
+// (introuvable : bloque la génération, sauf pour les champs NON BLOQUANTS ci-dessous). Le moteur est PUR (aucun accès base) : il tourne
 // dans le navigateur pour que chaque correction se répercute instantanément.
 
 import type { CollectionProduct } from "./collection";
@@ -417,6 +417,11 @@ export type LineOverrides = Partial<Record<LineField, string>> & {
 
 export const LIBELLE_MAX = 40;
 
+/** Champs NON BLOQUANTS : introuvables, ils restent en rouge mais la ligne peut être
+ *  générée (la case sort vide dans la trame, à compléter dans Texas). */
+export const SOFT_FIELDS: readonly LineField[] = ["ncee", "composition", "origine"];
+export const isSoft = (k: LineField) => SOFT_FIELDS.includes(k);
+
 const RANK: Record<Status, number> = { ok: 0, guess: 1, missing: 2 };
 export function worst(...s: Status[]): Status {
   return s.reduce<Status>((a, b) => (RANK[b] > RANK[a] ? b : a), "ok");
@@ -737,7 +742,9 @@ export function deduceLine(
   });
 
   const status = worst(
-    ...Object.values(fields).map((f) => f.status),
+    ...(Object.entries(fields) as [LineField, Field][]).map(([k, f]) =>
+      isSoft(k) && f.status === "missing" ? "guess" : f.status
+    ),
     ...colors.map((c) => c.status),
     ...prices.map((x) => x.status),
     colors.length === 0 ? "missing" : "ok"

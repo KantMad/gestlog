@@ -8,6 +8,7 @@ import type { FixKind, ProblemGroup, ProblemLevel } from "@/lib/texas-creation/p
 
 const DOT: Record<ProblemLevel, string> = {
   missing: "bg-red-500",
+  soft: "bg-red-300",
   guess: "bg-amber-400",
   info: "bg-sky-400",
 };
@@ -40,8 +41,10 @@ export function ProblemsCard({
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           {redRefs > 0
-            ? `${redRefs} produit(s) bloqué(s) par au moins une case rouge, à corriger avant de générer. `
-            : "Aucune case rouge : tout peut être généré. "}
+            ? `${redRefs} produit(s) bloqué(s) par au moins une case rouge bloquante, à corriger avant de générer. `
+            : "Aucune case rouge bloquante : tout peut être généré. "}
+          {groups.some((g) => g.level === "soft") &&
+            "Code douane, composition et origine ne bloquent pas : s'ils manquent, la case sort vide, à compléter dans Texas. "}
           Cliquer sur une ligne pour l&apos;explication, puis sur une référence pour ouvrir le produit.
         </p>
       </CardHeader>
@@ -60,6 +63,9 @@ export function ProblemsCard({
                 {isOpen ? <ChevronDown className="h-4 w-4 shrink-0" /> : <ChevronRight className="h-4 w-4 shrink-0" />}
                 <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", DOT[g.level])} />
                 <span className="font-medium">{g.title}</span>
+                {g.level === "soft" && (
+                  <span className="shrink-0 rounded bg-muted px-1.5 text-[11px] text-muted-foreground">non bloquant</span>
+                )}
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">{g.refs.length} produit(s)</span>
               </button>
               {isOpen && (
