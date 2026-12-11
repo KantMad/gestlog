@@ -16,7 +16,7 @@ par étape du flux métier**, pas à plat : 26 entrées alignées devenaient ill
 | *(premier niveau)* | Tableau de bord |
 | **Marchandise** | Import, Correction réception, Comparaison, Échantillons, Infos produits, Recherche EAN, Renommage photos |
 | **Commandes** | Commandes client, Lancement de commande, Contrôle commandes, Vente en conditionnelle |
-| **Répartition & expédition** | Répartition, Répartition magasin, Préparation, Livraisons, Vue dépôt, Récap clients, À vendre |
+| **Répartition & expédition** | Répartition, Répartition magasin, Préparation, Livraisons, Vue dépôt, Récap clients, À vendre, Emplacement stock |
 | **Analyse** | Analyse de l'offre, Statistiques, Comparaison saisons / catalogues, Comparaison clients, Historique des ventes, Ruptures de stock, Tendances, Suivi des collections |
 | **Fichiers & exports** | Fichier d'intégration CC, Création produits Texas, Exports |
 | *(premier niveau)* | **BtoC** |
@@ -869,6 +869,19 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - **Source** : fichier `.xlsx` uploadé + `Product.sizeScale`. Logique pure
   `src/lib/repartition.ts` (testée). ⚠️ distinct de la **Répartition (allocation)**.
 - **Pièges** : réfs hors catalogue → `missingRefs` ; pièces hors grille → `totalDropped`.
+
+## Emplacement stock (`/emplacement-stock`, menu Répartition & expédition)
+- **Rôle** : transformer les feuilles imprimées d'emplacements (colonnes RÉFÉRENCE, COL,
+  EMPLACT…), complétées à la main au dépôt puis photographiées, en fichier **`EmpStk.csv`**
+  à importer dans Texas (écran « Emplacements de stock » → « Import emplacement via EmpStk.csv »).
+- **Lecture** : chaque photo de feuille est réduite dans le navigateur (2400 px max) et lue par
+  Claude (`/api/emplacement-stock`, clé `ANTHROPIC_API_KEY`, ~3 feuilles en parallèle). Les
+  emplacements restent modifiables à l'écran avant le téléchargement.
+- **Format** (logique pure `src/lib/emplacement-stock.ts`, testée) : sans en-tête, séparateur
+  `;`, fins de ligne Windows. `Code dépôt;Saison+Code produit;Coloris;Emplacement`, ex.
+  `000;W26OMPOMC_C888;006;AA16`. La saison est collée au code produit (comme les trames
+  Texas). Une ligne par emplacement renseigné ; lignes sans emplacement et doublons ignorés.
+  Dépôt (`000` par défaut) et saison (`W26` par défaut) se règlent à l'écran.
 
 ## Création produits Texas (`/texas-creation`)
 

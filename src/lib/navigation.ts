@@ -4,6 +4,7 @@ import {
   ArrowLeftRight, Building2, UserCog, Download, LifeBuoy, ScanSearch, PackageCheck,
   FlaskConical, FileSpreadsheet, Rocket, Tags, Handshake, Boxes, ClipboardCheck, Barcode,
   Send, SlidersHorizontal, FileCheck2, History, PackageX, TrendingDown, Layers, Camera, PackagePlus, PieChart, type LucideIcon,
+  MapPin,
 } from "lucide-react";
 import { canAccessScreen } from "./screens";
 
@@ -83,6 +84,7 @@ export const NAV_TREE: NavEntry[] = [
       { href: "/depot", label: "Vue dépôt", icon: Warehouse },
       { href: "/recap", label: "Récap clients", icon: Receipt },
       { href: "/a-vendre", label: "À vendre", icon: Tags },
+      { href: "/emplacement-stock", label: "Emplacement stock", icon: MapPin },
     ],
   },
   {
