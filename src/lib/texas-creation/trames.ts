@@ -48,13 +48,16 @@ export function buildProductRows(
   lines: TexasLine[],
   t: TemplateDef,
   season: string,
-  brand: string
+  brand: string,
+  /** Collection (W27) écrite en « Libellé 2 » : = saison pour MCS ; TDH est rangé en saison
+   *  « TDH » avec la collection en libellé 2 (comme dans l'export Texas TDH). */
+  collection = season
 ): string[][] {
   const rows: string[][] = [t.headers];
   for (const l of lines) {
     const priced = (l.prices ?? []).filter((p) => p.value);
     for (const price of priced.length ? priced : [null]) {
-      rows.push(productRow(l, t, season, brand, price));
+      rows.push(productRow(l, t, season, brand, price, collection));
     }
   }
   return rows;
@@ -65,7 +68,8 @@ function productRow(
   t: TemplateDef,
   season: string,
   brand: string,
-  price: { tarif: string; value: string } | null
+  price: { tarif: string; value: string } | null,
+  collection = season
 ): string[] {
   const row = baseRow(t);
   const set = setter(t.headers, row);
@@ -73,8 +77,8 @@ function productRow(
   set("Code saison", season);
   set("Code produit", f.code.value);
   set("Libellé 1", f.libelle.value);
-  // « Libellé 2 » = code saison (W27), à la demande de MCS (02/12/2026).
-  set("Libellé 2", season);
+  // « Libellé 2 » = collection (W27), à la demande de MCS (02/12/2026) ; = saison pour MCS.
+  set("Libellé 2", collection);
   set("Code marque", brand);
   set("Gamme de taille", f.gamme.value);
   set("Taille début", f.tailleDebut.value);
@@ -130,7 +134,7 @@ export function quoteDescription(text: string): string {
  * Côté anglais, « Libelle langue » = 1re ligne de la description, « Libelle langue2 » =
  * la saison — comme Texas les remplit.
  */
-export function buildDescriptionRows(lines: TexasLine[], t: TemplateDef, season: string): string[][] {
+export function buildDescriptionRows(lines: TexasLine[], t: TemplateDef, season: string, collection = season): string[][] {
   const rows: string[][] = [t.headers];
   for (const l of lines) {
     if (!l.descriptionFr && !l.descriptionEn) continue;
@@ -143,7 +147,7 @@ export function buildDescriptionRows(lines: TexasLine[], t: TemplateDef, season:
       set("Code Langue", lang);
       set("Description", quoteDescription(text));
       set("Libelle langue", lang === "ANG" ? firstLine(text).slice(0, 80) : "");
-      set("Libelle langue2", lang === "ANG" ? season : "");
+      set("Libelle langue2", lang === "ANG" ? collection : "");
       rows.push(row);
     }
   }

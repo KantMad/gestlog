@@ -397,6 +397,13 @@ describe("génération des trames", () => {
 
   it("écrit deux lignes de description par produit, anglais puis français", () => {
     const t = { sheetName: "ComplémentsPF", headers: ["Code Produit", "Code Langue", "Description", "Libelle langue", "Libelle langue2"], defaults: {} };
+    // TDH : saison « TDH », collection W27 en libellé 2 et tarif « 000-TDH ».
+    const tdh = buildProductRows([pull], tpl, "TDH", "W27", "W27");
+    const h = tdh[0];
+    expect([tdh[1][h.indexOf("Code saison")], tdh[1][h.indexOf("Libellé 2")], tdh[1][h.indexOf("Code marque")], tdh[1][h.indexOf("Tarif-Saison tarif")]]).toEqual(["TDH", "W27", "W27", "000-TDH"]);
+    const tdhDesc = buildDescriptionRows([pull], t, "TDH", "W27");
+    expect(tdhDesc[1][tdhDesc[0].indexOf("Code Produit")]).toBe("TDHTMPULL_W001");
+    expect(tdhDesc[1][tdhDesc[0].indexOf("Libelle langue2")]).toBe("W27");
     const rows = buildDescriptionRows([pull], t, "W27");
     expect(rows.slice(1)).toEqual([
       ["W27TMPULL_W001", "ANG", '"Lambswool jumper:\nCrew neck."', "Lambswool jumper", "W27"],

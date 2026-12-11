@@ -795,7 +795,11 @@ bloque la génération).
   colonnes en plus sont libres. Feuille non conforme → refusée, avec la liste des colonnes
   manquantes (`checkCollectionSheet`). **Sheet TDH** (Territoire d'Homme) : même structure, avec
   « Références TDH » et « COULEURS TDH » ; la marque Texas est alors choisie toute seule
-  (`collectionBrand` → « Territoire d'Homme », 018).
+  (`collectionBrand`). **Saison TDH** (demande du 11/12/2026, calquée sur l'export Texas TDH) :
+  code saison `TDH`, « Libellé 2 » = collection (W27), code marque = code de la collection
+  (W27 « Hiver 27 » de la liste Marque, sinon 018), tarif `000-TDH`, code produit des
+  descriptions `TDH<code>`. La collection vient du nom du fichier (« HIVER 27 » → W27), champ
+  « Collection » modifiable à l'écran. MCS : saison = collection (W27), marque 000.
 - **Type de la référence** = 4 caractères après le préfixe de 2 lettres (TM**PULL**_W001,
   SM**D201**_C001) ; TDH : préfixe de **3** lettres (THT**PTCH**_101, THR**CHML**_901,
   THT**IMP**_901). Il donne famille stat, sous-famille, famille compta, code NCEE, gamme de

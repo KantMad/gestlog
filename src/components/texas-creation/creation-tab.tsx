@@ -29,7 +29,7 @@ import {
   type Status,
   type TexasLine,
 } from "@/lib/texas-creation/deduction";
-import { norm } from "@/lib/texas-creation/referentiels";
+import { isRealSeason, norm } from "@/lib/texas-creation/referentiels";
 import { struckCells } from "@/lib/texas-creation/strike";
 import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/trames";
 import { LineEditor } from "./line-editor";
@@ -70,6 +70,9 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const [removed, setRemoved] = useState<CollectionProduct[]>([]);
   const [headers, setHeaders] = useState<{ label: string; key: string }[]>([]);
   const [season, setSeason] = useState("");
+  // Collection (W27) : = saison pour MCS ; TDH est rangé en saison « TDH » dans Texas, avec la
+  // collection en « Libellé 2 » et en code marque (relevé sur l'export Texas TDH).
+  const [collection, setCollection] = useState("");
   const [brand, setBrand] = useState("000");
   const [overrides, setOverrides] = useState<Record<string, LineOverrides>>({});
   const [toggles, setToggles] = useState<Record<string, boolean>>({});
@@ -148,17 +151,26 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
     if (inputRef.current) inputRef.current.value = "";
   };
 
-  const loadSheet = (wb: XLSX.WorkBook, name: string) => {
+  const loadSheet = (wb: XLSX.WorkBook, name: string, coll = collection) => {
     setSheet(name);
     const rows = sheetRows(wb, name);
     const all = parseCollection(rows, struckCells(wb, name));
     setProducts(all.filter((p) => !p.removed));
     setRemoved(all.filter((p) => p.removed));
     setHeaders(collectionHeaders(rows));
-    // Marque Texas déduite de la sheet : « Référence TDH » → Territoire d'Homme, sinon MCS.
-    const wanted = collectionBrand(rows) === "TDH" ? ["territoire d homme", "tdh"] : ["mcs"];
-    const m = (ctx.lists.MARQUE ?? []).find((x) => wanted.includes(norm(x.label)));
-    if (m) setBrand(m.code);
+    // Saison et marque Texas déduites de la sheet (comme dans les exports Texas) :
+    //  - MCS : saison = collection (W27), marque MCS ;
+    //  - TDH : saison « TDH », marque = code de la collection (W27 « Hiver 27 »).
+    const marques = ctx.lists.MARQUE ?? [];
+    if (collectionBrand(rows) === "TDH") {
+      setSeason("TDH");
+      const m = marques.find((x) => x.code === coll) ?? marques.find((x) => ["territoire d homme", "tdh"].includes(norm(x.label)));
+      if (m) setBrand(m.code);
+    } else {
+      if (coll) setSeason(coll);
+      const m = marques.find((x) => norm(x.label) === "mcs");
+      if (m) setBrand(m.code);
+    }
     setOverrides({});
     setToggles({});
   };
@@ -184,7 +196,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       setFileName(f.name);
       setWorkbook(wb);
       setSheets(usable);
-      setSeason(seasonFromFileName(f.name) || season);
+      const coll = seasonFromFileName(f.name) || collection;
+      setCollection(coll);
       // La feuille principale est celle qui porte les descriptions (la feuille « Marketing »
       // reprend la même collection sans elles) : on prend celle qui a le plus de références.
       const best = usable
@@ -193,7 +206,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
           return { n, d: ps.filter((p) => p.descriptionFr || p.descriptionEn).length, c: ps.length };
         })
         .sort((a, b) => b.d - a.d || b.c - a.c)[0].n;
-      loadSheet(wb, best);
+      loadSheet(wb, best, coll);
     } catch {
       toast.error("Impossible de lire le fichier");
     }
@@ -206,9 +219,11 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
       toast.error("Saison Texas invalide", { description: "3 caractères, ex. W27 ou S28." });
       return;
     }
+    // Saison réelle (W27) → libellé 2 = saison ; saison de marque (TDH) → la collection.
+    const c = isRealSeason(s) ? s : collection.trim().toUpperCase() || s;
     const stamp = fileStamp();
-    download(buildProductRows(chosen, tplP, s, brand), tplP.sheetName, `texas_produits_${s}_${stamp}.xlsx`);
-    const desc = buildDescriptionRows(chosen, tplD, s);
+    download(buildProductRows(chosen, tplP, s, brand, c), tplP.sheetName, `texas_produits_${s}_${stamp}.xlsx`);
+    const desc = buildDescriptionRows(chosen, tplD, s, c);
     if (desc.length > 1) download(desc, tplD.sheetName, `texas_descriptions_${s}_${stamp}.xlsx`);
     toast.success(`${chosen.length} produit(s) générés`, {
       description: desc.length > 1 ? `${desc.length - 1} lignes de description` : "aucune description dans la sheet",
@@ -277,6 +292,10 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             <div className="space-y-1">
               <label className="text-xs font-medium">Saison Texas</label>
               <Input value={season} onChange={(e) => setSeason(e.target.value.toUpperCase())} placeholder="W27" className="h-8 w-24" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium" title="Écrite en « Libellé 2 » (et en marque pour TDH)">Collection</label>
+              <Input value={collection} onChange={(e) => setCollection(e.target.value.toUpperCase())} placeholder="W27" className="h-8 w-24" />
             </div>
             <div className="space-y-1">
               <label className="text-xs font-medium">Marque</label>
