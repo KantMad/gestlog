@@ -74,5 +74,5 @@ export function toEmpStkCsv(lines: EmpStkLine[]): string {
   return lines.map((l) => [l.depot, l.product, l.colorCode, l.location].join(";")).join("\r\n") + (lines.length ? "\r\n" : "");
 }
 
-/** Saison Texas valide : une lettre + 2 chiffres (W26, S27). */
-export const isTexasSeason = (s: string) => /^[A-Z]\d{2}$/.test(cleanCode(s));
+/** Code saison Texas : 3 caractères — W26, S27, mais aussi 000 (permanents) ou TDH. */
+export const isTexasSeason = (s: string) => /^[A-Z0-9]{3}$/.test(cleanCode(s));

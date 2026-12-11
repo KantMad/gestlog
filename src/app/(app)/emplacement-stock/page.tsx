@@ -216,7 +216,7 @@ export default function EmplacementStockPage() {
                 </Button>
               )}
             </div>
-            {!seasonOk && <p className="text-xs text-red-600">Saison Texas attendue : une lettre et deux chiffres (ex. W26).</p>}
+            {!seasonOk && <p className="text-xs text-red-600">Code saison Texas attendu : 3 caractères (ex. W26, ou 000 pour les permanents).</p>}
             {reading && (
               <p className="text-xs text-muted-foreground">
                 {sheets.filter((s) => s.status === "done").length} / {sheets.length} feuilles lues…

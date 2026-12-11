@@ -881,7 +881,7 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   `;`, fins de ligne Windows. `Code dépôt;Saison+Code produit;Coloris;Emplacement`, ex.
   `000;W26OMPOMC_C888;006;AA16`. La saison est collée au code produit (comme les trames
   Texas). Une ligne par emplacement renseigné ; lignes sans emplacement et doublons ignorés.
-  Dépôt (`000` par défaut) et saison (`W26` par défaut) se règlent à l'écran.
+  Dépôt (`000` par défaut) et saison (`W26` par défaut, `000` pour les permanents) se règlent à l'écran.
 
 ## Création produits Texas (`/texas-creation`)
 

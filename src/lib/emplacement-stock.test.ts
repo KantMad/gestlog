@@ -41,6 +41,9 @@ describe("emplacement-stock", () => {
 
   it("reconnaît une saison Texas", () => {
     expect(isTexasSeason("w26")).toBe(true);
+    expect(isTexasSeason("000")).toBe(true);
+    expect(isTexasSeason("TDH")).toBe(true);
     expect(isTexasSeason("2026")).toBe(false);
+    expect(buildEmpStkLines([{ reference: "OMSHCH_C001", colorCode: "006", locations: ["B29"] }], { depot: "000", season: "000" })[0].product).toBe("000OMSHCH_C001");
   });
 });
