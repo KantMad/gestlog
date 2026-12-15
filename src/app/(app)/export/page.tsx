@@ -399,9 +399,9 @@ export default function ExportPage() {
               <QuantitesCard seasonId={seasonId} seasonName={season?.name || ""} />
             </div>
 
-            {/* Export Texas (StatGen) → 1 onglet mis en page par fournisseur. */}
+            {/* Export Texas (StatGen) → zip, 1 fichier mis en page par fournisseur. */}
             <div className="sm:col-span-2">
-              <RecapFournisseursCard />
+              <RecapFournisseursCard season={season} />
             </div>
 
             {/* Ne dépend d'aucune saison : tout est calculé depuis le fichier déposé. */}

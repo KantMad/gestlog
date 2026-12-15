@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import ExcelJS from "exceljs";
-import { fillRepartitionWorkbook } from "@/lib/repartition-xlsx";
+import JSZip from "jszip";
+import { fillRepartitionWorkbook, repartFileName } from "@/lib/repartition-xlsx";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import {
@@ -92,11 +93,34 @@ export async function POST(request: NextRequest) {
     const result = buildRepartition(dataRows, gridByRef);
 
     // écriture du classeur (un onglet par fournisseur)
-    const outWb = new ExcelJS.Workbook();
-    fillRepartitionWorkbook(outWb, result.sheets);
-    const outBuf = Buffer.from(await outWb.xlsx.writeBuffer());
-
     const baseName = (file.name || "commande").replace(/\.[^.]+$/, "");
+
+    // format=zip (carte Exports) : UN FICHIER PAR FOURNISSEUR dans un zip, nommé
+    // « Aretex repart mag W26.xlsx ». Sinon : un classeur, un onglet par fournisseur.
+    const asZip = form.get("format") === "zip";
+    const season = String(form.get("season") ?? "").trim();
+    let outBuf: Buffer;
+    let fileName: string;
+    if (asZip) {
+      const zip = new JSZip();
+      const used = new Set<string>();
+      for (const s of result.sheets) {
+        const one = new ExcelJS.Workbook();
+        fillRepartitionWorkbook(one, [s]);
+        let name = repartFileName(s.supplier, season);
+        for (let k = 2; used.has(name.toLowerCase()); k++) name = repartFileName(`${s.supplier} ${k}`, season);
+        used.add(name.toLowerCase());
+        zip.file(name, Buffer.from(await one.xlsx.writeBuffer()));
+      }
+      outBuf = await zip.generateAsync({ type: "nodebuffer" });
+      fileName = `repart mag${season ? " " + season : ""}.zip`;
+    } else {
+      const outWb = new ExcelJS.Workbook();
+      fillRepartitionWorkbook(outWb, result.sheets);
+      outBuf = Buffer.from(await outWb.xlsx.writeBuffer());
+      fileName = `${baseName} - repartition.xlsx`;
+    }
+
     return NextResponse.json({
       report: result.report,
       totalLines: result.totalLines,
@@ -104,7 +128,7 @@ export async function POST(request: NextRequest) {
       suppliers: result.sheets.length,
       legend: Object.fromEntries(Object.entries(legend).map(([k, v]) => [k, v.join("/")])),
       missingRefs,
-      fileName: `${baseName} - repartition.xlsx`,
+      fileName,
       fileBase64: outBuf.toString("base64"),
     });
   } catch (e) {

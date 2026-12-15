@@ -50,3 +50,23 @@ export function fillRepartitionWorkbook(wb: ExcelJS.Workbook, sheets: SupplierSh
     }
   }
 }
+
+/** Code saison Texas d'une saison GestLog : AH 2026 → « W26 », PE 2027 → « S27 ». */
+export function texasSeasonCode(season: { year: number; type: string } | null | undefined): string {
+  if (!season) return "";
+  const yy = String(season.year % 100).padStart(2, "0");
+  return (season.type === "AH" ? "W" : "S") + yy;
+}
+
+/**
+ * Nom du fichier d'un fournisseur dans le zip, sur le modèle fait à la main :
+ * « Aretex repart mag W26.xlsx » (code fournisseur en casse titre, saison facultative).
+ */
+export function repartFileName(supplier: string, season: string): string {
+  const nom = supplier
+    .trim()
+    .toLowerCase()
+    .replace(/(^|[\s\-_'])(\p{L})/gu, (_m, sep: string, c: string) => sep + c.toUpperCase());
+  const base = [nom || "Fournisseur", "repart mag", season.trim()].filter(Boolean).join(" ");
+  return base.replace(/[\\/:*?"<>|]/g, "-") + ".xlsx";
+}

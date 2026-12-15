@@ -1,14 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { texasSeasonCode } from "@/lib/repartition-xlsx";
 import { Download, Factory, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
-// Récap fournisseurs : l'export commandes clients de Texas (« StatGen ») entre, un
-// classeur mis en page ressort, avec UN ONGLET PAR FOURNISSEUR = ce qu'il doit produire,
-// client par client. Même moteur que l'écran Répartition magasin (/api/repartition).
+// Récap fournisseurs : l'export commandes clients de Texas (« StatGen ») entre, un ZIP
+// ressort avec UN FICHIER PAR FOURNISSEUR (« Aretex repart mag W26.xlsx ») = ce qu'il doit
+// produire, client par client, mis en page. Même moteur que l'écran Répartition magasin
+// (/api/repartition, format=zip). L'export Texas ne dit pas la saison : elle est saisie ici,
+// préremplie d'après la saison choisie en haut de la page Exports.
 
 interface Result {
   suppliers: number;
@@ -21,9 +25,7 @@ interface Result {
 
 function downloadBase64(base64: string, fileName: string) {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  const blob = new Blob([bytes], {
-    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  });
+  const blob = new Blob([bytes], { type: "application/zip" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
@@ -32,8 +34,14 @@ function downloadBase64(base64: string, fileName: string) {
   URL.revokeObjectURL(url);
 }
 
-export function RecapFournisseursCard() {
+export function RecapFournisseursCard({
+  season,
+}: {
+  season: { year: number; type: string } | null;
+}) {
   const [file, setFile] = useState<File | null>(null);
+  const [seasonCode, setSeasonCode] = useState("");
+  useEffect(() => setSeasonCode(texasSeasonCode(season)), [season]);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,13 +53,14 @@ export function RecapFournisseursCard() {
     try {
       const fd = new FormData();
       fd.append("file", file);
+      fd.append("format", "zip");
+      fd.append("season", seasonCode);
       const res = await fetch("/api/repartition", { method: "POST", body: fd });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "Échec de la génération");
-      const name = String(d.fileName || "recap.xlsx").replace(/ - repartition\.xlsx$/, " - recap fournisseurs.xlsx");
-      downloadBase64(d.fileBase64, name);
-      setResult({ ...d, fileName: name });
-      toast.success(`${d.suppliers} onglet(s) fournisseur téléchargés`);
+      downloadBase64(d.fileBase64, d.fileName);
+      setResult(d);
+      toast.success(`${d.suppliers} fichier(s) fournisseur téléchargés (zip)`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Erreur");
     } finally {
@@ -69,13 +78,25 @@ export function RecapFournisseursCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          Déposez l&apos;export commandes clients de Texas (<strong>StatGen</strong>). Le fichier
-          téléchargé contient <strong>un onglet par fournisseur</strong> : ce qu&apos;il doit produire,
-          client par client (Client, Ville, Référence, Coloris, tailles, TOTAL), avec la ville
-          colorée par magasin.
+          Déposez l&apos;export commandes clients de Texas (<strong>StatGen</strong>). Vous
+          téléchargez un <strong>.zip</strong> avec <strong>un fichier par fournisseur</strong>, nommé
+          « Aretex repart mag W26 » : ce qu&apos;il doit produire, client par client (Client, Ville,
+          Référence, Coloris, tailles, TOTAL), avec la ville colorée par magasin.
         </p>
 
         <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Saison</span>
+            <Input
+              value={seasonCode}
+              onChange={(e) => {
+                setSeasonCode(e.target.value.toUpperCase());
+                setResult(null);
+              }}
+              placeholder="W26"
+              className="h-9 w-20"
+            />
+          </label>
           <input
             ref={inputRef}
             type="file"
@@ -110,7 +131,7 @@ export function RecapFournisseursCard() {
         {result && (
           <div className="text-xs text-muted-foreground space-y-1">
             <p>
-              {result.suppliers} fournisseur(s) · {result.totalLines} ligne(s)
+              {result.fileName} · {result.suppliers} fichier(s) fournisseur · {result.totalLines} ligne(s)
             </p>
             {result.totalDropped > 0 && (
               <p className="text-amber-700">

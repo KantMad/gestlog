@@ -1188,8 +1188,12 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   contextuels (répartition, comparaison saisons, livraisons).
 - **Récap fournisseurs — commandes clients Texas** (`components/export/recap-fournisseurs-card.tsx`,
   API `/api/repartition`, autorisée aussi pour l'écran `/export` dans `src/lib/screens.ts`) :
-  on dépose l'export Texas **StatGen** → téléchargement direct d'un classeur **1 onglet par
-  fournisseur** mis en page (ville colorée par magasin), nommé `<fichier> - recap fournisseurs.xlsx`.
+  on dépose l'export Texas **StatGen** → téléchargement d'un **.zip** avec **1 fichier par
+  fournisseur** mis en page (ville colorée par magasin), nommé comme le modèle fait à la main :
+  **`Aretex repart mag W26.xlsx`** (code fournisseur en casse titre + `repart mag` + saison ;
+  `repartFileName`, testé). L'export Texas ne porte pas la saison → champ **Saison** sur la
+  carte, prérempli depuis la saison choisie en haut de la page (`texasSeasonCode` : AH 2026 →
+  `W26`, PE 2027 → `S27`), modifiable. API : `POST /api/repartition` avec `format=zip` + `season`.
   Même moteur que l'écran **Répartition magasin** (voir plus bas), qui reste disponible.
 - **Quantités commandées — un onglet par fournisseur** (case à cocher ; `bySupplier=1`) :
   même tableau, éclaté en un onglet par fournisseur, du plus gros volume au plus petit.
