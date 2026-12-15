@@ -1194,6 +1194,15 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   `repartFileName`, testé). L'export Texas ne porte pas la saison → champ **Saison** sur la
   carte, prérempli depuis la saison choisie en haut de la page (`texasSeasonCode` : AH 2026 →
   `W26`, PE 2027 → `S27`), modifiable. API : `POST /api/repartition` avec `format=zip` + `season`.
+  - **Tri des boutiques** : au dépôt du fichier, la carte appelle `POST /api/repartition`
+    `mode=clients` (+ `seasonId`) → liste des boutiques du fichier (code, ville, pièces) à
+    cocher. **Country Classic** = boutique ayant une commande sur un catalogue dont le nom
+    contient « country » **pour la saison choisie** (toutes saisons si aucune) ; elles sont
+    cochées d'office (toutes les boutiques s'il n'y en a aucune). Boutons Country Classic /
+    Toutes / Aucune. L'export envoie `clients` (JSON des codes) → `filterByClients`.
+  - 🔴 On trie par **boutique**, jamais par préfixe de référence : une boutique Country
+    Classic commande aussi des produits partagés avec MCS (ex. `PMECHA_W002` dans le récap
+    Aretex W26), qu'un filtre « réf CC* » ferait disparaître.
   Même moteur que l'écran **Répartition magasin** (voir plus bas), qui reste disponible.
 - **Quantités commandées — un onglet par fournisseur** (case à cocher ; `bySupplier=1`) :
   même tableau, éclaté en un onglet par fournisseur, du plus gros volume au plus petit.

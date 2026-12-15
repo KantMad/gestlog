@@ -10,6 +10,8 @@ import {
   extractDataRows,
   pickGrid,
   buildRepartition,
+  summarizeClients,
+  filterByClients,
   normalizeSize,
   type Legend,
 } from "@/lib/repartition";
@@ -17,6 +19,14 @@ import {
 // POST — Génère le fichier « répartition magasin » : importe un export commande
 // client (Texas « StatGen » ou TIO, même disposition, mono-onglet) et renvoie un classeur avec UN ONGLET PAR FOURNISSEUR.
 // Réponse JSON { report, fileBase64 } pour afficher un récap avant téléchargement.
+//
+// Champs facultatifs (carte Exports « Récap fournisseurs ») :
+//  - mode=clients : ne génère rien, renvoie les BOUTIQUES du fichier (code, ville, volume)
+//    et lesquelles sont « Country Classic » = ont une commande sur un catalogue dont le nom
+//    contient « country » pour la saison `seasonId` (toutes saisons si absente ou vide) ;
+//  - clients : JSON des codes boutique à garder (toutes leurs lignes, produits partagés
+//    compris) ;
+//  - format=zip + season : un fichier par fournisseur dans un zip.
 export async function POST(request: NextRequest) {
   try {
     const form = await request.formData();
@@ -30,7 +40,7 @@ export async function POST(request: NextRequest) {
     const aoa = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" });
 
     const legend = parseLegend(aoa);
-    const dataRows = extractDataRows(aoa);
+    let dataRows = extractDataRows(aoa);
     if (dataRows.length === 0) {
       return NextResponse.json(
         { error: "Aucune ligne de commande détectée (référence + fournisseur)." },
@@ -48,6 +58,40 @@ export async function POST(request: NextRequest) {
       });
       const cityByCode = new Map(clients.map((c) => [c.code, (c.deliveryCity || "").trim().toUpperCase()]));
       for (const d of dataRows) if (!d.ville) d.ville = cityByCode.get(d.client) || "";
+    }
+
+    if (form.get("mode") === "clients") {
+      const list = summarizeClients(dataRows);
+      const seasonId = String(form.get("seasonId") ?? "").trim();
+      const countryOrders = await prisma.clientOrder.findMany({
+        where: {
+          client: { code: { in: list.map((c) => c.code) } },
+          catalog: { name: { contains: "country", mode: "insensitive" } },
+          ...(seasonId ? { seasonId } : {}),
+        },
+        select: { client: { select: { code: true } } },
+      });
+      const country = new Set(countryOrders.map((o) => o.client.code));
+      return NextResponse.json({
+        clients: list.map((c) => ({ ...c, country: country.has(c.code) })),
+      });
+    }
+
+    const rawClients = form.get("clients");
+    if (typeof rawClients === "string" && rawClients) {
+      let codes: unknown;
+      try {
+        codes = JSON.parse(rawClients);
+      } catch {
+        codes = null;
+      }
+      if (!Array.isArray(codes)) {
+        return NextResponse.json({ error: "Liste de boutiques invalide." }, { status: 400 });
+      }
+      dataRows = filterByClients(dataRows, codes.map(String));
+      if (dataRows.length === 0) {
+        return NextResponse.json({ error: "Aucune boutique sélectionnée." }, { status: 400 });
+      }
     }
 
     // sizeScale par référence (la plus longue = grille la plus complète) depuis le catalogue

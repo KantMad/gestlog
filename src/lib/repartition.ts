@@ -231,3 +231,35 @@ export function buildRepartition(
 
   return { sheets, report, totalLines: dataRows.length, totalDropped };
 }
+
+// ─── Tri des boutiques (carte Exports « Récap fournisseurs ») ─────────────────────────
+// On choisit les BOUTIQUES et non les références : une boutique Country Classic commande
+// aussi des produits partagés avec MCS (ex. PMECHA_W002), qu'un filtre par préfixe « CC »
+// ferait disparaître de son récap.
+
+export interface RepartitionClient {
+  code: string;
+  ville: string;
+  lines: number;
+  pieces: number;
+}
+
+/** Boutiques présentes dans le fichier, triées par code, avec leur volume. */
+export function summarizeClients(rows: RepartitionRow[]): RepartitionClient[] {
+  const by = new Map<string, RepartitionClient>();
+  for (const r of rows) {
+    const c = by.get(r.client) ?? { code: r.client, ville: r.ville, lines: 0, pieces: 0 };
+    c.lines += 1;
+    c.pieces += r.totalQ;
+    if (!c.ville && r.ville) c.ville = r.ville;
+    by.set(r.client, c);
+  }
+  return [...by.values()].sort((a, b) => a.code.localeCompare(b.code));
+}
+
+/** Garde les lignes des boutiques choisies. `null` = pas de tri (toutes les boutiques). */
+export function filterByClients(rows: RepartitionRow[], codes: string[] | null): RepartitionRow[] {
+  if (!codes) return rows;
+  const keep = new Set(codes);
+  return rows.filter((r) => keep.has(r.client));
+}

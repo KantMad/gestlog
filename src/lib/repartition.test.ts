@@ -6,6 +6,8 @@ import {
   pickGrid,
   sanitizeSheetName,
   buildRepartition,
+  summarizeClients,
+  filterByClients,
   COL,
 } from "./repartition";
 
@@ -128,5 +130,28 @@ describe("buildRepartition", () => {
     expect(res.totalDropped).toBe(0);
     const hau = ap.rows.find((r) => r[2] === "P_HAU")!;
     expect(hau.slice(-3)).toEqual([1, 3, 4]); // 5XL=1, 6XL=3, TOTAL=4
+  });
+});
+
+describe("tri des boutiques", () => {
+  const row = (client: string, reference: string, totalQ: number) => ({
+    client, ville: client === "B" ? "LYON" : "", reference, coloris: "001", supplier: "ARETEX", totalQ, q: [totalQ],
+  });
+  const rows = [row("B", "CCAH26_PU09", 3), row("A", "PMECHA_W002", 2), row("B", "PMECHA_W002", 1)];
+
+  it("résume les boutiques du fichier, triées par code", () => {
+    expect(summarizeClients(rows)).toEqual([
+      { code: "A", ville: "", lines: 1, pieces: 2 },
+      { code: "B", ville: "LYON", lines: 2, pieces: 4 },
+    ]);
+  });
+
+  it("garde TOUTES les références des boutiques choisies, produits partagés compris", () => {
+    const out = filterByClients(rows, ["B"]);
+    expect(out.map((r) => r.reference)).toEqual(["CCAH26_PU09", "PMECHA_W002"]);
+  });
+
+  it("null = pas de tri", () => {
+    expect(filterByClients(rows, null)).toHaveLength(3);
   });
 });
