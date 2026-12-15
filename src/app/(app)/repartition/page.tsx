@@ -80,7 +80,7 @@ export default function RepartitionPage() {
       <div className="p-4 sm:p-6 lg:p-8 space-y-6">
         <PageHeader
           title="Répartition magasin"
-          description="Importez un export commande client (TIO) — l'outil le réorganise en un classeur avec un onglet par fournisseur. La grille de chaque onglet est élargie pour couvrir toutes les tailles des produits du fournisseur (aucune pièce laissée de côté)."
+          description="Importez un export commande client Texas (StatGen) ou TIO — l'outil le réorganise en un classeur avec un onglet par fournisseur. La grille de chaque onglet est élargie pour couvrir toutes les tailles des produits du fournisseur (aucune pièce laissée de côté)."
         />
 
         <Card>
@@ -92,7 +92,7 @@ export default function RepartitionPage() {
               <FileSpreadsheet className="h-10 w-10 text-muted-foreground/60" />
               <div className="text-center">
                 <p className="text-sm font-medium">{file ? file.name : "Choisir un fichier .xlsx"}</p>
-                <p className="text-xs text-muted-foreground">Export commande client TIO (mono-onglet)</p>
+                <p className="text-xs text-muted-foreground">Export commande client Texas (StatGen) ou TIO</p>
               </div>
               <input
                 ref={inputRef}

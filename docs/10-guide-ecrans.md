@@ -864,11 +864,17 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   Les 27 fournisseurs, eux, existent — créés par les imports de commandes fournisseurs.
 
 ## Répartition magasin (`/repartition`)
-- **Rôle** : transformer un export commande client TIO (mono-onglet) en Excel **1 onglet par
-  fournisseur**, quantités replacées sous les bons libellés de taille.
-- **Source** : fichier `.xlsx` uploadé + `Product.sizeScale`. Logique pure
-  `src/lib/repartition.ts` (testée). ⚠️ distinct de la **Répartition (allocation)**.
-- **Pièges** : réfs hors catalogue → `missingRefs` ; pièces hors grille → `totalDropped`.
+- **Rôle** : transformer un export commande client **Texas (« StatGen »)** ou TIO (mono-onglet,
+  même disposition) en Excel **1 onglet par fournisseur** = récap de ce que chaque fournisseur
+  doit produire par client, quantités replacées sous les bons libellés de taille.
+- **Source** : fichier `.xlsx` uploadé + `Product.sizeScale`. L'export Texas n'a **pas de
+  colonne Ville** → la ville vient de la fiche client (`Client.deliveryCity`, en majuscules).
+  Logique pure `src/lib/repartition.ts` (testée). ⚠️ distinct de la **Répartition (allocation)**.
+- **Mise en page** (`src/lib/repartition-xlsx.ts`, via `exceljs`) : reprend le modèle fait à la
+  main (« Aretex repart mag ») — colonnes Client/Ville/Référence/Coloris élargies, cellule
+  **Ville colorée, une couleur par magasin** (palette dans l'ordre des clients de l'onglet).
+- **Pièges** : réfs hors catalogue → `missingRefs` ; pièces hors grille → `totalDropped` ;
+  client absent de la base → Ville vide.
 
 ## Emplacement stock (`/emplacement-stock`, menu Répartition & expédition)
 - **Rôle** : transformer les feuilles imprimées d'emplacements (colonnes RÉFÉRENCE, COL,

@@ -21,7 +21,7 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
 | **`/statistics`** | Statistiques détaillées (graphes, par saison). | `/api/statistics/{charts,season}` |
 | **`/season-comparison`** | Comparaison **saisons / catalogues**. | `/api/statistics/season-comparison` |
 | **`/client-comparison`** | Comparaison **clients**. | `/api/statistics/client-comparison` |
-| **`/repartition`** | **Répartition magasin** : export du split d'une commande TIO en **1 onglet xlsx par fournisseur** (grille via `Product.sizeScale`). | `/api/repartition` |
+| **`/repartition`** | **Répartition magasin** : export du split d'une commande client **Texas (StatGen) ou TIO** en **1 onglet xlsx par fournisseur**, mis en forme (ville colorée par magasin) (grille via `Product.sizeScale`, ville via `Client.deliveryCity`). | `/api/repartition` |
 | **`/texas-creation`** | **Création produits Texas** : génère les trames d'import Texas Win (produits PFTarif + descriptions ComplémentsPF) depuis l'export de la Google Sheet collection ; codes Texas déduits des produits déjà créés. | `/api/texas-creation/{contexte,referentiels,regles}` |
 | **`/btoc`** | Module **BtoC** (WooCommerce + VIP). Voir [`07`](07-btoc-brevo.md). | `/api/btoc/*` |
 | **`/users`** | **(ADMIN)** Gestion des utilisateurs et de leurs accès écran. | `/api/users`, `/api/users/[userId]` |
@@ -29,7 +29,8 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
 
 ## Notions transverses
 
-- **Répartition magasin — 2 dispositions d'export TIO** : l'export commande client existe en
+- **Répartition magasin — dispositions d'export** : l'export Texas « StatGen » a la même
+  disposition que le format « court » TIO, sans colonne Ville. L'export TIO existe en
   format **« court »** (réf en col 1 « Fiche produit fini », ~38 col) et **« long »** (mêmes
   en-têtes + bloc répété en fin de ligne, réf aussi en col 41, ~45 col). `src/lib/repartition.ts`
   résout les colonnes **par NOM d'en-tête** (`resolveColumns`, repli sur positions par défaut)

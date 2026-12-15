@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
+import { fillRepartitionWorkbook } from "@/lib/repartition-xlsx";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import {
@@ -12,7 +14,7 @@ import {
 } from "@/lib/repartition";
 
 // POST — Génère le fichier « répartition magasin » : importe un export commande
-// client TIO (mono-onglet) et renvoie un classeur avec UN ONGLET PAR FOURNISSEUR.
+// client (Texas « StatGen » ou TIO, même disposition, mono-onglet) et renvoie un classeur avec UN ONGLET PAR FOURNISSEUR.
 // Réponse JSON { report, fileBase64 } pour afficher un récap avant téléchargement.
 export async function POST(request: NextRequest) {
   try {
@@ -33,6 +35,18 @@ export async function POST(request: NextRequest) {
         { error: "Aucune ligne de commande détectée (référence + fournisseur)." },
         { status: 400 }
       );
+    }
+
+    // Ville : l'export Texas (StatGen) n'a pas de colonne Ville → on la prend dans la
+    // fiche client GestLog (adresse de livraison).
+    const noCity = [...new Set(dataRows.filter((d) => !d.ville && d.client).map((d) => d.client))];
+    if (noCity.length) {
+      const clients = await prisma.client.findMany({
+        where: { code: { in: noCity } },
+        select: { code: true, deliveryCity: true },
+      });
+      const cityByCode = new Map(clients.map((c) => [c.code, (c.deliveryCity || "").trim().toUpperCase()]));
+      for (const d of dataRows) if (!d.ville) d.ville = cityByCode.get(d.client) || "";
     }
 
     // sizeScale par référence (la plus longue = grille la plus complète) depuis le catalogue
@@ -78,12 +92,9 @@ export async function POST(request: NextRequest) {
     const result = buildRepartition(dataRows, gridByRef);
 
     // écriture du classeur (un onglet par fournisseur)
-    const outWb = XLSX.utils.book_new();
-    for (const s of result.sheets) {
-      const ws = XLSX.utils.aoa_to_sheet([s.header, ...s.rows]);
-      XLSX.utils.book_append_sheet(outWb, ws, s.sheetName);
-    }
-    const outBuf: Buffer = XLSX.write(outWb, { type: "buffer", bookType: "xlsx" });
+    const outWb = new ExcelJS.Workbook();
+    fillRepartitionWorkbook(outWb, result.sheets);
+    const outBuf = Buffer.from(await outWb.xlsx.writeBuffer());
 
     const baseName = (file.name || "commande").replace(/\.[^.]+$/, "");
     return NextResponse.json({
