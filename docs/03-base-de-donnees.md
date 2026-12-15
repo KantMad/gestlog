@@ -32,7 +32,7 @@ Quand tu ajoutes un champ : édite `prisma/schema.prisma`, fais `npx prisma gene
 local (pour que TypeScript voie le champ), code, et le `db push` du déploiement créera la
 colonne.
 
-## Catalogue des modèles (49)
+## Catalogue des modèles (50)
 
 ### Référentiel produit
 - **`Product`** — produit = couple **(reference, color)** unique. Champs clés : `reference`,
@@ -139,6 +139,11 @@ colonne.
   `fields` (colonne → valeur) seulement s'ils viennent d'ExpPFTar ; null = code connu par
   ExpPFComplements.
 - **`TexasRule`** — corrections mémorisées `(kind, key)` → `value` JSON, `updatedBy`.
+
+### Emplacements de stock
+- **`StockLocationBatch`** — lot de feuilles d'emplacements lues (écran Emplacement stock) :
+  `depot`, `season`, `sheets` JSON (`[{fileName, rows:[{reference, colorCode, locations[]}]}]`),
+  compteurs `sheetCount` / `lineCount`, `createdBy`. Permet de reprendre un lot sur un autre appareil.
 
 ### Analyses
 - **`EphemeralGroup`** — regroupements d'analyse **personnalisés** d'une catégorie

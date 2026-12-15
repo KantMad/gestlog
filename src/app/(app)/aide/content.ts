@@ -1421,6 +1421,14 @@ export const HELP_THEMES: HelpTheme[] = [
               "Corrige un emplacement mal lu directement dans sa case. Plusieurs emplacements : sépare-les par une virgule.",
             ],
           },
+          {
+            h: "Reprendre sur un autre appareil",
+            lines: [
+              "Chaque lecture est **enregistrée automatiquement** (avec tes corrections). Tu peux donc photographier et lire les feuilles sur ton téléphone, puis retrouver le lot sur l'ordinateur.",
+              "Carte **Lots enregistrés** en bas de l'écran : **Ouvrir** pour vérifier ou corriger, ou télécharge directement **EmpStk.csv**.",
+              "**Nouveau lot** repart d'un écran vide ; les lots déjà enregistrés restent dans la liste.",
+            ],
+          },
         ],
       },
       {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Topbar } from "@/components/layout/topbar";
 import { PageHeader } from "@/components/layout/page-header";
@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { AlertTriangle, Download, FileImage, Loader2, MapPin, ScanText, Trash2 } from "lucide-react";
+import { AlertTriangle, Cloud, Download, FileImage, FolderOpen, Loader2, MapPin, ScanText, Trash2 } from "lucide-react";
 import {
   EMPSTK_FILE_NAME,
   buildEmpStkLines,
@@ -23,10 +23,41 @@ type Status = "pending" | "reading" | "done" | "error";
 interface Sheet {
   id: string;
   fileName: string;
-  file: File;
+  /** Absent pour une feuille reprise d'un lot enregistré (déjà lue). */
+  file?: File;
   status: Status;
   error?: string;
   rows: SheetRow[];
+}
+
+interface LotSummary {
+  id: string;
+  depot: string;
+  season: string;
+  sheetCount: number;
+  lineCount: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface LotPayload {
+  depot: string;
+  season: string;
+  sheets: { fileName: string; rows: SheetRow[] }[];
+}
+
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+function downloadCsv(lines: ReturnType<typeof buildEmpStkLines>) {
+  const blob = new Blob([toEmpStkCsv(lines)], { type: "text/csv;charset=windows-1252" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = EMPSTK_FILE_NAME;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 const MAX_SIDE = 2400; // une feuille A4 entière : il faut de la définition pour l'écriture
@@ -56,6 +87,117 @@ export default function EmplacementStockPage() {
     sheetsRef.current = sheets;
   }, [sheets]);
 
+  // ── Enregistrement sur le serveur : le lot est repris depuis n'importe quel appareil ──
+  const [lots, setLots] = useState<LotSummary[]>([]);
+  const [lotId, setLotId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const lotIdRef = useRef<string | null>(null);
+  const lastSavedRef = useRef<string>("");
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+
+  const loadLots = useCallback(
+    () =>
+      fetch("/api/emplacement-stock/lots", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d) => d && setLots(d.lots))
+        .catch(() => {
+          /* historique indisponible : l'écran reste utilisable */
+        }),
+    []
+  );
+  useEffect(() => {
+    loadLots();
+  }, [loadLots]);
+
+  const payload = useMemo<LotPayload | null>(() => {
+    const read = sheets.filter((s) => s.status === "done");
+    if (!read.length) return null;
+    return { depot, season, sheets: read.map((s) => ({ fileName: s.fileName, rows: s.rows })) };
+  }, [sheets, depot, season]);
+
+  useEffect(() => {
+    if (!payload) return;
+    const body = JSON.stringify(payload);
+    if (body === lastSavedRef.current) return;
+    const t = setTimeout(() => {
+      saveChainRef.current = saveChainRef.current.then(async () => {
+        if (body === lastSavedRef.current) return;
+        setSaveState("saving");
+        try {
+          const id = lotIdRef.current;
+          const res = await fetch(id ? `/api/emplacement-stock/lots/${id}` : "/api/emplacement-stock/lots", {
+            method: id ? "PUT" : "POST",
+            headers: { "Content-Type": "application/json" },
+            body,
+          });
+          if (!res.ok) throw new Error();
+          if (!id) {
+            const d = await res.json();
+            lotIdRef.current = d.id;
+            setLotId(d.id);
+          }
+          lastSavedRef.current = body;
+          setSaveState("saved");
+          void loadLots();
+        } catch {
+          setSaveState("error");
+        }
+      });
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [payload, loadLots]);
+
+  const resetLot = () => {
+    lotIdRef.current = null;
+    lastSavedRef.current = "";
+    setLotId(null);
+    setSaveState("idle");
+    setSheets([]);
+  };
+
+  const fetchLot = async (id: string): Promise<LotPayload | null> => {
+    try {
+      const res = await fetch(`/api/emplacement-stock/lots/${id}`, { cache: "no-store" });
+      if (!res.ok) throw new Error();
+      return (await res.json()).lot as LotPayload;
+    } catch {
+      toast.error("Lot introuvable");
+      return null;
+    }
+  };
+
+  const openLot = async (id: string) => {
+    const lot = await fetchLot(id);
+    if (!lot) return;
+    const opened: Sheet[] = lot.sheets.map((s, i) => ({
+      id: `${id}-${i}`,
+      fileName: s.fileName,
+      status: "done",
+      rows: s.rows,
+    }));
+    lotIdRef.current = id;
+    lastSavedRef.current = JSON.stringify({ depot: lot.depot, season: lot.season, sheets: lot.sheets });
+    setLotId(id);
+    setSaveState("saved");
+    setDepot(lot.depot);
+    setSeason(lot.season);
+    setSheets(opened);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const downloadLot = async (id: string) => {
+    const lot = await fetchLot(id);
+    if (!lot) return;
+    downloadCsv(buildEmpStkLines(lot.sheets.flatMap((s) => s.rows), { depot: lot.depot, season: lot.season }));
+  };
+
+  const deleteLot = async (id: string) => {
+    if (!window.confirm("Supprimer ce lot enregistré ?")) return;
+    await fetch(`/api/emplacement-stock/lots/${id}`, { method: "DELETE" });
+    if (lotIdRef.current === id) resetLot();
+    void loadLots();
+  };
+
   const addFiles = (files: FileList | null) => {
     if (!files?.length) return;
     const added: Sheet[] = Array.from(files)
@@ -75,6 +217,7 @@ export default function EmplacementStockPage() {
     update(s.id, { status: "reading", error: undefined });
     let image: string;
     try {
+      if (!s.file) throw new Error();
       image = await shrinkToBase64(s.file);
     } catch {
       update(s.id, { status: "error", error: "Format illisible par le navigateur (HEIC ? exportez en JPEG)" });
@@ -134,15 +277,7 @@ export default function EmplacementStockPage() {
   const seasonOk = isTexasSeason(season);
   const depotOk = depot.trim().length > 0;
 
-  const download = () => {
-    const blob = new Blob([toEmpStkCsv(lines)], { type: "text/csv;charset=windows-1252" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = EMPSTK_FILE_NAME;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const download = () => downloadCsv(lines);
 
   return (
     <div>
@@ -211,12 +346,22 @@ export default function EmplacementStockPage() {
                 Télécharger {EMPSTK_FILE_NAME}
               </Button>
               {sheets.length > 0 && (
-                <Button variant="ghost" onClick={() => setSheets([])} disabled={reading} className="gap-2 ml-auto">
-                  <Trash2 className="h-4 w-4" /> Vider
+                <Button variant="ghost" onClick={resetLot} disabled={reading} className="gap-2 ml-auto">
+                  <Trash2 className="h-4 w-4" /> Nouveau lot
                 </Button>
               )}
             </div>
             {!seasonOk && <p className="text-xs text-red-600">Code saison Texas attendu : 3 caractères (ex. W26, ou 000 pour les permanents).</p>}
+            {lotId && (
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <Cloud className="h-3.5 w-3.5" />
+                {saveState === "saving"
+                  ? "Enregistrement…"
+                  : saveState === "error"
+                    ? "Échec de l'enregistrement — vos lectures restent à l'écran, réessai à la prochaine modification."
+                    : "Lot enregistré : retrouvez-le depuis n'importe quel appareil dans « Lots enregistrés »."}
+              </p>
+            )}
             {reading && (
               <p className="text-xs text-muted-foreground">
                 {sheets.filter((s) => s.status === "done").length} / {sheets.length} feuilles lues…
@@ -298,6 +443,52 @@ export default function EmplacementStockPage() {
           <p className="text-sm text-muted-foreground flex items-center gap-2">
             <AlertTriangle className="h-4 w-4" /> Cliquez sur « Lire les feuilles » pour lancer la lecture.
           </p>
+        )}
+
+        {lots.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Lots enregistrés</CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted-foreground">
+                    <th className="py-1 pr-3 font-medium">Date</th>
+                    <th className="py-1 pr-3 font-medium">Par</th>
+                    <th className="py-1 pr-3 font-medium">Saison</th>
+                    <th className="py-1 pr-3 font-medium">Feuilles</th>
+                    <th className="py-1 pr-3 font-medium">Lignes</th>
+                    <th className="py-1 font-medium" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lots.map((l) => (
+                    <tr key={l.id} className={`border-t ${l.id === lotId ? "bg-muted/50" : ""}`}>
+                      <td className="py-1.5 pr-3 whitespace-nowrap">{fmtDate(l.createdAt)}</td>
+                      <td className="py-1.5 pr-3">{l.createdBy ?? "—"}</td>
+                      <td className="py-1.5 pr-3 font-mono">{l.season}</td>
+                      <td className="py-1.5 pr-3">{l.sheetCount}</td>
+                      <td className="py-1.5 pr-3">{l.lineCount}</td>
+                      <td className="py-1.5">
+                        <div className="flex justify-end gap-1">
+                          <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => openLot(l.id)} disabled={reading}>
+                            <FolderOpen className="h-4 w-4" /> Ouvrir
+                          </Button>
+                          <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => downloadLot(l.id)} disabled={!l.lineCount}>
+                            <Download className="h-4 w-4" /> {EMPSTK_FILE_NAME}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => deleteLot(l.id)} disabled={reading} aria-label="Supprimer">
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
         )}
       </div>
     </div>

@@ -1134,3 +1134,20 @@ model EphemeralTag {
   @@unique([analysis, itemKey])
   @@index([analysis])
 }
+
+// Écran Emplacement stock : chaque lot de feuilles lues est enregistré pour être repris
+// (correction, téléchargement d'EmpStk.csv) depuis n'importe quel appareil.
+// `sheets` = [{ fileName, rows: [{ reference, colorCode, locations[] }] }].
+model StockLocationBatch {
+  id         String   @id @default(cuid())
+  depot      String
+  season     String
+  sheets     Json
+  sheetCount Int      @default(0)
+  lineCount  Int      @default(0)
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([createdAt])
+}
