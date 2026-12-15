@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { signSession, verifySession } from "@/lib/session";
+import { isLongSessionAccount, LONG_SESSION_TTL_MS } from "@/lib/screens";
 
 export const SESSION_COOKIE = "gestlog_session";
 
@@ -25,7 +26,9 @@ export async function setSessionCookie(
   role: string,
   screenAccess: string[] | null
 ) {
-  const value = await signSession(userId, role, screenAccess);
+  // 24 h en général ; 30 jours pour les comptes entrepôt (cf. isLongSessionAccount).
+  const ttlMs = isLongSessionAccount(role, screenAccess) ? LONG_SESSION_TTL_MS : 60 * 60 * 24 * 1000;
+  const value = await signSession(userId, role, screenAccess, ttlMs);
   return {
     name: SESSION_COOKIE,
     value,
@@ -33,7 +36,7 @@ export async function setSessionCookie(
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
-    maxAge: 60 * 60 * 24, // 24h (= durée de vie du jeton, cf. session.ts)
+    maxAge: ttlMs / 1000, // = durée de vie du jeton
   };
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
-import { APP_SCREENS, canAccessScreen } from "@/lib/screens";
+import { APP_SCREENS, canAccessScreen, isLongSessionAccount } from "@/lib/screens";
 
 // Premier écran accessible à l'utilisateur (le dashboard n'est pas garanti :
 // certains comptes n'y ont pas accès). Repli sur /account (toujours accessible).
@@ -109,7 +109,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Déconnexion sur inactivité — actif uniquement quand un utilisateur est connecté.
   const lastActivityRef = useRef(Date.now());
   useEffect(() => {
-    if (!user) return;
+    // Comptes entrepôt (connexion longue) : pas de déconnexion sur inactivité.
+    if (!user || isLongSessionAccount(user.role, user.screenAccess)) return;
     lastActivityRef.current = Date.now();
 
     const markActivity = () => {

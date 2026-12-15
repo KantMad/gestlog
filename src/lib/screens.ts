@@ -143,3 +143,18 @@ export function canAccessScreen(
     (key) => pathname === key || pathname.startsWith(key + "/")
   );
 }
+
+// Comptes « entrepôt » : connexion longue (30 jours, sans déconnexion sur inactivité),
+// pour ne pas retaper le code chaque jour sur le téléphone. Réservé aux comptes NON admin
+// dont TOUS les écrans autorisés sont dans cette liste (écrans sans données sensibles).
+const LONG_SESSION_SCREENS = new Set(["/emplacement-stock"]);
+export const LONG_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 jours
+
+export function isLongSessionAccount(role: string, screenAccess: string[] | null): boolean {
+  return (
+    role !== "ADMIN" &&
+    !!screenAccess &&
+    screenAccess.length > 0 &&
+    screenAccess.every((s) => LONG_SESSION_SCREENS.has(s))
+  );
+}

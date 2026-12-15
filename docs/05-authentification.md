@@ -46,6 +46,12 @@
   tactile/scroll) et est revérifié au retour d'onglet (capte la veille). À l'expiration →
   `logout({reason:"inactivity"})` → `/login?expired=1` (bannière « déconnecté pour
   inactivité »).
+- **Comptes entrepôt : 30 jours, sans déconnexion sur inactivité.** Un compte non admin
+  dont **tous** les écrans autorisés sont dans `LONG_SESSION_SCREENS` (aujourd'hui seulement
+  `/emplacement-stock`) — `isLongSessionAccount()` dans `src/lib/screens.ts` — reçoit un jeton
+  et un cookie de 30 jours (`setSessionCookie`, `src/lib/auth.ts`), et l'`AuthProvider` ne
+  le déconnecte pas pour inactivité. But : l'appli installée sur le téléphone reste connectée.
+  Donner un écran de plus à ce compte le fait repasser en 24 h / 4 h à la reconnexion.
 - Pour changer les durées : `INACTIVITY_MS` (auth-context) et `DEFAULT_TTL_MS` (session) +
   `maxAge` (auth). Une session active n'est **pas** renouvelée : à 24 h, reconnexion.
 

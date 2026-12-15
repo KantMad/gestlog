@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseScreenAccess, screenForPath, screensForPath, canAccessScreen } from "./screens";
+import { parseScreenAccess, screenForPath, screensForPath, canAccessScreen, isLongSessionAccount } from "./screens";
 
 describe("parseScreenAccess", () => {
   it("null/vide → null (accès à tout)", () => {
@@ -122,5 +122,15 @@ describe("écran « À vendre » — accès", () => {
     expect(canAccessScreen("USER", ["/dashboard", "/statistics"], "/a-vendre")).toBe(false);
     // Un admin passe toujours
     expect(canAccessScreen("ADMIN", null, "/a-vendre")).toBe(true);
+  });
+});
+
+describe("isLongSessionAccount", () => {
+  it("connexion longue seulement pour un compte limité à Emplacement stock", () => {
+    expect(isLongSessionAccount("USER", ["/emplacement-stock"])).toBe(true);
+    expect(isLongSessionAccount("USER", ["/emplacement-stock", "/export"])).toBe(false);
+    expect(isLongSessionAccount("USER", null)).toBe(false);
+    expect(isLongSessionAccount("USER", [])).toBe(false);
+    expect(isLongSessionAccount("ADMIN", ["/emplacement-stock"])).toBe(false);
   });
 });
