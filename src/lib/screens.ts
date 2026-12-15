@@ -91,7 +91,7 @@ const API_SCREEN_MAP: [string, string[]][] = [
   ["/api/emplacement-stock", ["/emplacement-stock"]],
   ["/api/reassort", ["/reassort"]],
   ["/api/recap", ["/recap"]],
-  ["/api/repartition", ["/repartition"]],
+  ["/api/repartition", ["/repartition", "/export"]], // aussi la carte « Récap fournisseurs » des Exports
   ["/api/shipments", ["/shipments"]],
   // plus spécifiques AVANT /api/statistics (premier préfixe gagnant)
   ["/api/statistics/season-comparison", ["/season-comparison"]],

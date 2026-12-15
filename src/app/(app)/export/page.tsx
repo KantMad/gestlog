@@ -15,7 +15,6 @@ import {
   GitCompareArrows,
   Calculator,
   ArrowLeftRight,
-  Store,
   Truck,
   ExternalLink,
   Loader2,
@@ -28,6 +27,7 @@ import { RecoupementCard } from "@/components/export/recoupement-card";
 import { EanSuppliersCard } from "@/components/export/ean-suppliers-card";
 import { DescriptionsCard } from "@/components/export/descriptions-card";
 import { CommandesProduitsCard } from "@/components/export/commandes-produits-card";
+import { RecapFournisseursCard } from "@/components/export/recap-fournisseurs-card";
 
 interface ReceptionRow {
   id: string;
@@ -210,12 +210,6 @@ export default function ExportPage() {
       title: "Comparaison saisons / catalogues",
       desc: "Export xlsx du détail par catégorie, selon les deux saisons/catalogues choisis.",
       href: "/season-comparison",
-    },
-    {
-      icon: Store,
-      title: "Répartition magasin",
-      desc: "Split d'une commande TIO en 1 onglet xlsx par fournisseur (dépôt du fichier requis).",
-      href: "/repartition",
     },
     {
       icon: Truck,
@@ -403,6 +397,11 @@ export default function ExportPage() {
                 pas dans une demi-colonne. */}
             <div className="sm:col-span-2">
               <QuantitesCard seasonId={seasonId} seasonName={season?.name || ""} />
+            </div>
+
+            {/* Export Texas (StatGen) → 1 onglet mis en page par fournisseur. */}
+            <div className="sm:col-span-2">
+              <RecapFournisseursCard />
             </div>
 
             {/* Ne dépend d'aucune saison : tout est calculé depuis le fichier déposé. */}

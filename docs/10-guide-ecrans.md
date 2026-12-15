@@ -1185,7 +1185,12 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   (`[saison 3c][n° commande 11c][EAN 13c][quantité]`, agrégé par commande/EAN, quantités 0
   exclues ; **saison lue dans le fichier commande fournisseur** = `SupplierOrder.tioSeason`) +
   **Comparaison** xlsx. Sélecteur de réceptions (recherche fournisseur). Liens vers les exports
-  contextuels (répartition, comparaison saisons, magasin, livraisons).
+  contextuels (répartition, comparaison saisons, livraisons).
+- **Récap fournisseurs — commandes clients Texas** (`components/export/recap-fournisseurs-card.tsx`,
+  API `/api/repartition`, autorisée aussi pour l'écran `/export` dans `src/lib/screens.ts`) :
+  on dépose l'export Texas **StatGen** → téléchargement direct d'un classeur **1 onglet par
+  fournisseur** mis en page (ville colorée par magasin), nommé `<fichier> - recap fournisseurs.xlsx`.
+  Même moteur que l'écran **Répartition magasin** (voir plus bas), qui reste disponible.
 - **Quantités commandées — un onglet par fournisseur** (case à cocher ; `bySupplier=1`) :
   même tableau, éclaté en un onglet par fournisseur, du plus gros volume au plus petit.
   - **Chaque onglet recalcule SES colonnes de tailles.** Une grille commune rendrait chaque
