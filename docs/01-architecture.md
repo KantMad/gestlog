@@ -109,3 +109,10 @@ L'app est installable (manifest + `viewport` dans `app/layout.tsx`,
 `globals.css` empêche tout défilement horizontal de page sur mobile (les tableaux larges
 défilent dans leur propre conteneur). La topbar est responsive (sélecteur de saison réduit
 sur mobile, bouton « Nouvelle saison » en icône seule).
+
+**Installation sur téléphone** : `src/components/install-app-banner.tsx` (monté dans le
+layout racine, donc aussi sur `/login`) affiche sur téléphone, hors appli déjà installée,
+un bandeau « Installer GestLog sur ce téléphone » : bouton **Installer** sur Android/Chrome
+(`beforeinstallprompt`), explication Partager → « Sur l'écran d'accueil » sur iPhone. Fermé
+une fois, il ne revient plus (`localStorage`). L'appli installée s'ouvre sur `/dashboard`,
+qui renvoie vers le premier écran autorisé (ex. Emplacement stock pour l'entrepôt).

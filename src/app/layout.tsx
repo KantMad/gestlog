@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/lib/auth-context";
 import { PwaRegister } from "@/components/pwa-register";
+import { InstallAppBanner } from "@/components/install-app-banner";
 import "./globals.css";
 
 const inter = Inter({
@@ -57,6 +58,7 @@ export default function RootLayout({
         </AuthProvider>
         <Toaster richColors position="bottom-right" />
         <PwaRegister />
+        <InstallAppBanner />
       </body>
     </html>
   );

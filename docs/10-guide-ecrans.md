@@ -881,7 +881,7 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   `;`, fins de ligne Windows. `Code dépôt;Saison+Code produit;Coloris;Emplacement`, ex.
   `000;W26OMPOMC_C888;006;AA16`. La saison est collée au code produit (comme les trames
   Texas). Une ligne par emplacement renseigné ; lignes sans emplacement et doublons ignorés.
-  Dépôt (`000` par défaut) et saison (`W26` par défaut, `000` pour les permanents) se règlent à l'écran.
+  Dépôt (`000` par défaut) et saison (`000` par défaut = permanents ; `W26`, `S27`… possibles) se règlent à l'écran.
 - **Lots enregistrés** : dès qu'une feuille est lue, le lot (feuilles lues, corrections, dépôt,
   saison) est enregistré en base (`StockLocationBatch`, API `/api/emplacement-stock/lots`),
   puis remis à jour à chaque correction. On peut donc photographier et lire sur le téléphone,

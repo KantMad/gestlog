@@ -79,7 +79,7 @@ export default function EmplacementStockPage() {
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [reading, setReading] = useState(false);
   const [depot, setDepot] = useState("000");
-  const [season, setSeason] = useState("W26");
+  const [season, setSeason] = useState("000");
   const [showEmpty, setShowEmpty] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const sheetsRef = useRef<Sheet[]>([]);

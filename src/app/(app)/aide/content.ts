@@ -1412,7 +1412,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "Photographie chaque feuille bien à plat, dépose les photos, clique **Lire les feuilles**, vérifie les emplacements, puis **Télécharger EmpStk.csv**.",
               "Dans Texas : écran **Emplacements de stock** → **Import emplacement via EmpStk.csv**.",
             ],
-            tip: "Vérifie le **code dépôt** (000 par défaut) et la **saison** (W26 par défaut) avant de télécharger. \ud83d\udccd",
+            tip: "Vérifie le **code dépôt** (000 par défaut) et la **saison** (000 par défaut) avant de télécharger. \ud83d\udccd",
           },
           {
             h: "Vérifier avant de télécharger",
