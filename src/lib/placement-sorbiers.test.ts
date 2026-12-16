@@ -413,3 +413,57 @@ describe("occupation du dépôt", () => {
     expect(releasedAfterEdit(r.placements, r.placements.slice(1), [1, 2])).toEqual([2]);
   });
 });
+
+describe("tailles des bas : chiffres au lieu des lettres (trame Rasen)", () => {
+  // Trame MCS : lettres TU… 4XL au-dessus de 27… 36, puis 38… 46 sans lettre.
+  const letters = ["TU", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "", "", "", "", ""];
+  const numbers = [27, 28, 29, 30, 31, 32, 33, 34, 36, 38, 40, 42, 44, 46];
+  const line = (box: number | string, ref: string, qty: Record<number, number>) => {
+    const sizes = numbers.map((n) => qty[n] ?? "");
+    const total = Object.values(qty).reduce((a, b) => a + b, 0);
+    return [box, "", ref, "000", "BLEU", ...sizes, total, "60*40*20"];
+  };
+  const sheet = [
+    ["Cartons", "", 3],
+    ["", "", "", "", "", ...letters],
+    ["Box number", "Client", "FULL MCS PRODUCT REF", "COLOR CODE", "DESCR COLOR", ...numbers, "Qty", "Dimensions"],
+    line(1, "SMD201_D220", { 31: 17 }),
+    line(2, "SMD201_D220", { 30: 5, 38: 9 }),
+    line(3, "SMCHML_C006", { 29: 10, 30: 10 }),
+    ["", "", "TOTAL", "", "", ...numbers.map(() => ""), 51],
+    [],
+    ["", "", "", "", "", ...letters],
+    ["", "", "FULL MCS PRODUCT REF", "COLOR CODE", "DESCR COLOR", ...numbers, "Qty"],
+    line("", "SMD201_D220", { 30: 5, 31: 17, 38: 9 }),
+    line("", "SMCHML_C006", { 29: 10, 30: 10 }),
+  ];
+
+  it("un bas (quantités en 38, 40…) se lit en chiffres, une chemise en lettres", () => {
+    const pl = parsePackingListCartons(sheet);
+    expect(pl.doubleSizeRow).toBe(true);
+    expect(pl.numericReferences).toEqual(["SMD201_D220"]);
+    expect(pl.cartons.find((c) => c.box === 1)!.sizes).toEqual(["31"]); // et non « L »
+    expect(pl.cartons.find((c) => c.box === 2)!.quantities).toEqual({ "30": 5, "38": 9 }); // et non « M / 38 »
+    expect(pl.cartons.find((c) => c.box === 3)!.sizes).toEqual(["S", "M"]);
+  });
+
+  it("le récapitulatif est lu avec la même grille : le contrôle taille par taille passe", () => {
+    const pl = parsePackingListCartons(sheet);
+    const r = computePlacement(pl.cartons, { start: "H01", rows: H });
+    const c = checkPlacement({ ...pl, placements: r.placements, heightCm: r.heightCm, start: "H01", rows: H });
+    expect(c.issues.filter((i) => i.topic === "pieces")).toEqual([]);
+  });
+
+  it("le choix manuel s'applique à tout le fichier", () => {
+    expect(parsePackingListCartons(sheet, { sizeMode: "letters" }).cartons[0].sizes).toEqual(["L"]);
+    const num = parsePackingListCartons(sheet, { sizeMode: "numbers" });
+    expect(num.cartons.find((c) => c.box === 3)!.sizes).toEqual(["29", "30"]);
+    expect(num.numericReferences).toEqual(["SMCHML_C006", "SMD201_D220"]);
+  });
+
+  it("Lizay (chemises) reste en lettres", () => {
+    const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
+    expect(pl.numericReferences).toEqual([]);
+    expect(pl.sizeColumns).toEqual(["S", "M", "L", "XL", "2XL", "3XL", "4XL"]);
+  });
+});

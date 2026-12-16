@@ -75,6 +75,13 @@ onglet « Packing list WK » identique sans les lignes de sous-total).
   ligne du dessous porte `Box number | Client | FULL MCS PRODUCT REF | COLOR CODE | DESCR COLOR`
   puis les **tailles chiffrées du col** (`29 30 31 32 33 34 36`), `Qty`, poids, **`Dimensions`**.
   → Il faut lire les **tailles lettres** de la ligne du dessus (c'est ce que l'équipe utilise).
+- **Bas (jeans, pantalons, shorts)** — cas *27SS RASEN LOT 1 PL* : même trame, lettres
+  `TU XS S … 4XL` au-dessus de `27 28 29 … 36`, puis `38 40 42 44 46` **sans lettre**. Pour un
+  bas, ce sont les **chiffres** qui sont les vraies tailles. Choix **par référence**
+  (`SizeMode` « auto ») : une référence dont une quantité tombe dans une colonne sans lettre
+  (38, 40…) se lit en chiffres, les autres en lettres. Le récapitulatif est lu avec la même
+  grille. À l'écran, un sélecteur « Grille » force tout en lettres ou tout en chiffres (bas
+  dont les tailles s'arrêtent au 36). Rasen : les 16 références en chiffres.
 - **Une ligne par carton** (`Box number`), une référence-couleur par ligne ; des **lignes de
   sous-total** sans n° de carton entre chaque référence-couleur (à ignorer).
 - **Cartons préparés pour un client** : colonne `Client` remplie (MAVIV, VICVEN…). Un même n° de

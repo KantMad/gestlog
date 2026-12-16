@@ -923,6 +923,9 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   16/12/2026 (`DEFAULT_WAREHOUSE_PLAN`, A…QQ, 01 à 35 ou 30).
 - **Accès** : écran `/placement-depot` ; compatible avec la session longue des comptes entrepôt
   (`LONG_SESSION_SCREENS`).
+- **Tailles** : trame à deux grilles (lettres au-dessus des chiffres) → lettres pour les hauts,
+  chiffres pour les bas (référence avec des quantités en 38, 40…), choix affiché sous le nom du
+  fichier, sélecteur **Grille** pour forcer.
 - **Pièges** : **Recalculer** efface les corrections manuelles. Cartons boutique / mélangés et
   cartons d'un autre format que la majorité : listés à part, à ranger à la main.
 

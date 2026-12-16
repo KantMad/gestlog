@@ -60,7 +60,23 @@ export interface PackingListCartons {
   /** Tailles des colonnes, dans l'ordre de la feuille. */
   sizeColumns: string[];
   control: PackingListControl;
+  /**
+   * La feuille porte deux grilles l'une au-dessus de l'autre (lettres S, M, L… sur la ligne
+   * du dessus, chiffres 27, 28, 29… sur la ligne de titres) : il faut choisir par référence.
+   */
+  doubleSizeRow: boolean;
+  /** Références lues avec les tailles en chiffres (les bas : 28, 29, 30…). */
+  numericReferences: string[];
 }
+
+/**
+ * Grille de tailles à garder quand la packing list en porte deux (trame MCS : lettres
+ * TU, XS, S… 4XL au-dessus de 27, 28, 29… 46).
+ *  - `auto` : chiffres pour une référence dont une quantité tombe dans une colonne sans
+ *    lettre (38, 40, 42… : forcément un bas), lettres sinon (chemises, hauts) ;
+ *  - `letters` / `numbers` : tout le fichier dans une seule grille.
+ */
+export type SizeMode = "auto" | "letters" | "numbers";
 
 type Cell = string | number | null | undefined;
 
@@ -92,12 +108,13 @@ const findCol = (row: Cell[], re: RegExp, not?: RegExp) =>
  * Lit une packing list fournisseur (tableau de lignes, tel que SheetJS le rend avec
  * `header: 1`) et renvoie un carton par « Box number ».
  *
- * Format reconnu (Lizay) : ligne de titres `Box number | Client | FULL MCS PRODUCT REF |
- * COLOR CODE | … | Qty | … | Dimensions`, tailles en colonnes. Quand la ligne du dessus
- * porte les tailles lettres (S, M, L…) au-dessus des tailles de col (29, 30…), ce sont
- * les lettres qui sont gardées. Les lignes de sous-total (sans n° de carton) sont ignorées.
+ * Format reconnu (Lizay, Rasen) : ligne de titres `Box number | Client | FULL MCS PRODUCT
+ * REF | COLOR CODE | … | Qty | … | Dimensions`, tailles en colonnes. Quand la ligne du
+ * dessus porte des lettres (S, M, L…) au-dessus des chiffres (29, 30…), la grille est
+ * choisie par référence (`SizeMode`) : lettres pour les hauts, chiffres pour les bas.
+ * Les lignes de sous-total (sans n° de carton) sont ignorées.
  */
-export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
+export function parsePackingListCartons(sheet: Cell[][], opts: { sizeMode?: SizeMode } = {}): PackingListCartons {
   const h = sheet.findIndex(
     (r) => findCol(r ?? [], /^(BOX|CARTON|COLIS|CTN)\b|^N. ?COLIS/) >= 0 && findCol(r ?? [], /REF/) >= 0
   );
@@ -132,27 +149,20 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
   const qtyMismatches: PackingListControl["qtyMismatches"] = [];
   let lastBoxRow = h;
 
-  type Line = { client: string; reference: string; colorCode: string; quantities: Record<string, number>; pieces: number; heightCm: number | null };
+  type Line = { client: string; reference: string; colorCode: string; raw: Map<number, number>; pieces: number; heightCm: number | null };
   const byBox = new Map<number, Line[]>();
   for (const [i, r] of sheet.slice(h + 1).entries()) {
     if (!r) continue;
     const box = Number(norm(r[boxCol]));
     if (!Number.isInteger(box) || box <= 0) continue; // sous-totaux, TOTAL, récapitulatif, lignes vides
     lastBoxRow = h + 1 + i;
-    const quantities: Record<string, number> = {};
-    let pieces = 0;
-    for (const { col, size } of sizeCols) {
-      const q = Number(r[col]);
-      if (q > 0) {
-        quantities[size] = (quantities[size] ?? 0) + q;
-        pieces += q;
-      }
-    }
+    const raw = rawQuantities(r, sizeCols);
+    const pieces = [...raw.values()].reduce((a, b) => a + b, 0);
     const line: Line = {
       client: clientCol >= 0 ? norm(r[clientCol]) : "",
       reference: cleanRef(r[refCol]),
       colorCode: cleanColor(String(r[colorCol] ?? "")),
-      quantities,
+      raw,
       pieces,
       heightCm: (dimsCol >= 0 ? cartonHeight(r[dimsCol]) : null) ?? defaultHeight,
     };
@@ -162,9 +172,40 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
     byBox.set(box, [...(byBox.get(box) ?? []), line]);
   }
 
+  // Ligne TOTAL juste après le dernier carton ; le récapitulatif éventuel est en dessous.
+  const totalRow = sheet.findIndex((r, i) => i > lastBoxRow && (r ?? []).slice(0, colorCol + 1).some((c) => norm(c) === "TOTAL"));
+  const recapRaw = totalRow >= 0 ? readRecap(sheet.slice(totalRow + 1)) : null;
+
+  // Grille de chaque référence : un bas a des quantités dans une colonne sans lettre (38, 40…).
+  const mode = opts.sizeMode ?? "auto";
+  const numericOnly = (cols: SizeCol[]) => new Set(cols.filter((c) => !c.letter && c.number).map((c) => c.col));
+  const numericRefs = new Set<string>();
+  const scan = (reference: string, raw: Map<number, number>, only: Set<number>) => {
+    for (const col of raw.keys()) if (only.has(col)) numericRefs.add(reference);
+  };
+  const boxOnly = numericOnly(sizeCols);
+  for (const l of [...byBox.values()].flat()) scan(l.reference, l.raw, boxOnly);
+  if (recapRaw) {
+    const only = numericOnly(recapRaw.cols);
+    for (const r of recapRaw.rows) scan(r.reference, r.raw, only);
+  }
+  const sizeOf = (reference: string, c: SizeCol): string => {
+    const numbers = mode === "numbers" || (mode === "auto" && numericRefs.has(reference));
+    return (numbers ? (c.number ?? c.letter) : (c.letter ?? c.number))!;
+  };
+  const toQuantities = (reference: string, raw: Map<number, number>, cols: SizeCol[]) => {
+    const quantities: Record<string, number> = {};
+    for (const c of cols) {
+      const q = raw.get(c.col);
+      if (q) quantities[sizeOf(reference, c)] = (quantities[sizeOf(reference, c)] ?? 0) + q;
+    }
+    return quantities;
+  };
+
   const cartons: Carton[] = [];
   const excluded: ExcludedCarton[] = [];
-  for (const [box, lines] of [...byBox].sort((a, b) => a[0] - b[0])) {
+  for (const [box, rawLines] of [...byBox].sort((a, b) => a[0] - b[0])) {
+    const lines = rawLines.map((l) => ({ ...l, quantities: toQuantities(l.reference, l.raw, sizeCols) }));
     const summary = lines.map((l) => ({ reference: l.reference, colorCode: l.colorCode, pieces: l.pieces, quantities: l.quantities }));
     const client = lines.find((l) => l.client)?.client;
     const refs = new Set(lines.map((l) => `${l.reference}|${l.colorCode}`));
@@ -185,9 +226,7 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
       });
     }
   }
-  // Ligne TOTAL juste après le dernier carton ; le récapitulatif éventuel est en dessous.
   let declaredPieces: number | null = null;
-  const totalRow = sheet.findIndex((r, i) => i > lastBoxRow && (r ?? []).slice(0, colorCol + 1).some((c) => norm(c) === "TOTAL"));
   if (totalRow >= 0 && qtyCol >= 0) {
     const q = Number(sheet[totalRow][qtyCol]);
     if (q > 0) declaredPieces = q;
@@ -196,56 +235,71 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
   return {
     cartons,
     excluded,
-    sizeColumns: sizeCols.map((s) => s.size),
+    sizeColumns: sizeCols.map((c) => (c.letter ?? c.number)!),
     control: {
       declaredCartons,
       declaredPieces,
       countedPieces,
       qtyMismatches,
-      recap: totalRow >= 0 ? readRecap(sheet.slice(totalRow + 1)) : null,
+      recap: recapRaw
+        ? recapRaw.rows.map((r) => ({ reference: r.reference, colorCode: r.colorCode, quantities: toQuantities(r.reference, r.raw, recapRaw.cols) }))
+        : null,
     },
+    doubleSizeRow: sizeCols.some((c) => c.letter && c.number),
+    numericReferences: mode === "letters" ? [] : [...new Set([...byBox.values()].flat().map((l) => l.reference))].filter((r) => mode === "numbers" || numericRefs.has(r)).sort(),
   };
 }
 
-/** Colonnes de tailles : après la couleur, avant la quantité totale (tailles lettres du dessus en priorité). */
-function sizeColumnsOf(header: Cell[], above: Cell[]): { col: number; size: string }[] {
+/** Une colonne de tailles : la lettre de la ligne du dessus et le chiffre de la ligne de titres. */
+type SizeCol = { col: number; letter: string | null; number: string | null };
+
+/** Pièces par colonne de taille d'une ligne. */
+function rawQuantities(r: Cell[], cols: SizeCol[]): Map<number, number> {
+  const raw = new Map<number, number>();
+  for (const { col } of cols) {
+    const q = Number(r[col]);
+    if (q > 0) raw.set(col, q);
+  }
+  return raw;
+}
+
+/** Colonnes de tailles : après la couleur, avant la quantité totale (lettre du dessus et chiffre du titre). */
+function sizeColumnsOf(header: Cell[], above: Cell[]): SizeCol[] {
   const colorCol = findCol(header, /^(COLOR|COLOUR|COULEUR|COLORIS)/, /DESCR|LIBELLE/);
   const qtyCol = findCol(header, /^(QTY|QTE|QUANTITE|TOTAL)/);
   const last = qtyCol > colorCol ? qtyCol : header.length;
-  const cols: { col: number; size: string }[] = [];
+  const cols: SizeCol[] = [];
   for (let j = colorCol + 1; j < last; j++) {
-    if (isLetterSize(above[j])) cols.push({ col: j, size: canonSize(norm(above[j])) });
-    else if (isSize(header[j])) cols.push({ col: j, size: canonSize(norm(header[j])) });
+    const letter = isLetterSize(above[j]) ? canonSize(norm(above[j])) : null;
+    const number = isSize(header[j]) ? canonSize(norm(header[j])) : null;
+    if (letter || number) cols.push({ col: j, letter, number });
   }
   return cols;
 }
 
 /**
- * Tableau récapitulatif sous le total (Lizay : une ligne par référence-couleur, pièces par
- * taille). Il sert à vérifier, taille par taille, que les cartons contiennent bien tout.
+ * Tableau récapitulatif sous le total (Lizay, Rasen : une ligne par référence-couleur, pièces
+ * par taille). Il sert à vérifier, taille par taille, que les cartons contiennent bien tout.
  */
-function readRecap(rows: Cell[][]): PackingListControl["recap"] {
+function readRecap(rows: Cell[][]): { cols: SizeCol[]; rows: { reference: string; colorCode: string; raw: Map<number, number> }[] } | null {
   const h = rows.findIndex((r) => findCol(r ?? [], /PRODUCT REF|^REF|^REFERENCE|CODE PRODUIT/) >= 0);
   if (h < 0) return null;
   const header = rows[h];
   const refCol = findCol(header, /PRODUCT REF|^REF|^REFERENCE|CODE PRODUIT/);
   const colorCol = findCol(header, /^(COLOR|COLOUR|COULEUR|COLORIS)/, /DESCR|LIBELLE/);
   if (colorCol < 0) return null;
-  const sizeCols = sizeColumnsOf(header, rows[h - 1] ?? []);
-  if (!sizeCols.length) return null;
-  const byKey = new Map<string, { reference: string; colorCode: string; quantities: Record<string, number> }>();
+  const cols = sizeColumnsOf(header, rows[h - 1] ?? []);
+  if (!cols.length) return null;
+  const byKey = new Map<string, { reference: string; colorCode: string; raw: Map<number, number> }>();
   for (const r of rows.slice(h + 1)) {
     const reference = cleanRef(r?.[refCol]);
     if (!r || !reference || reference === "TOTAL") continue;
     const colorCode = cleanColor(String(r[colorCol] ?? ""));
-    const e = byKey.get(`${reference}|${colorCode}`) ?? { reference, colorCode, quantities: {} };
-    for (const { col, size } of sizeCols) {
-      const q = Number(r[col]);
-      if (q > 0) e.quantities[size] = (e.quantities[size] ?? 0) + q;
-    }
+    const e = byKey.get(`${reference}|${colorCode}`) ?? { reference, colorCode, raw: new Map<number, number>() };
+    for (const [col, q] of rawQuantities(r, cols)) e.raw.set(col, (e.raw.get(col) ?? 0) + q);
     byKey.set(`${reference}|${colorCode}`, e);
   }
-  return byKey.size ? [...byKey.values()] : null;
+  return byKey.size ? { cols, rows: [...byKey.values()] } : null;
 }
 
 // ─── Le dépôt ───────────────────────────────────────────────────────────────

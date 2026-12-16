@@ -1451,6 +1451,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "GestLog range à ta place les cartons d'une packing list fournisseur dans les **étagères libres** du dépôt de Sorbiers, sans laisser de trou, en gardant chaque référence-couleur groupée.",
               "Les cartons **préparés pour une boutique** (colonne Client remplie) et les cartons **mélangés** (plusieurs références) sont **mis de côté** : la liste s'ouvre sous le nom du fichier, ils se rangent à la main.",
               "Les cartons d'un **autre format** que la majorité (20 cm au lieu de 40 cm, par exemple) restent aussi à ranger à la main : le Contrôle les cite.",
+              "**Tailles** : les packing lists portent souvent deux grilles (S, M, L… au-dessus de 28, 29, 30…). GestLog garde les **lettres pour les hauts** et les **chiffres pour les bas** ; il l'écrit sous le nom du fichier. Si ce n'est pas bon, change la **Grille** (tout en lettres, ou tout en chiffres).",
             ],
             tip: "Une packing list d'un nouveau fournisseur ne se lit pas ? Le message dit ce qui manque (colonnes référence, couleur, tailles). Envoie le fichier : la lecture sera adaptée. \ud83e\udde9",
           },

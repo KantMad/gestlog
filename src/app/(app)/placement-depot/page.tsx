@@ -54,6 +54,7 @@ import {
   type ExcludedCarton,
   type PackingListControl,
   type Placement,
+  type SizeMode,
   type Slot,
   type WarehouseRow,
 } from "@/lib/placement-sorbiers";
@@ -143,6 +144,10 @@ export default function PlacementDepotPage() {
   const [cartons, setCartons] = useState<Carton[]>([]);
   const [excluded, setExcluded] = useState<ExcludedCarton[]>([]);
   const [control, setControl] = useState<PackingListControl | null>(null);
+  // Feuille lue (pour relire avec une autre grille de tailles) et grille choisie.
+  const sheetRef = useRef<(string | number)[][] | null>(null);
+  const [sizeMode, setSizeMode] = useState<SizeMode>("auto");
+  const [sizeInfo, setSizeInfo] = useState<{ double: boolean; numeric: string[] }>({ double: false, numeric: [] });
   const [depot, setDepot] = useState("000");
   const [season, setSeason] = useState("000");
   const [start, setStart] = useState("");
@@ -289,6 +294,8 @@ export default function PlacementDepotPage() {
     setCartons([]);
     setExcluded([]);
     setControl(null);
+    sheetRef.current = null;
+    setSizeInfo({ double: false, numeric: [] });
     clearResult();
   };
 
@@ -302,7 +309,7 @@ export default function PlacementDepotPage() {
       for (const name of wb.SheetNames) {
         sheet = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
         try {
-          const r = parsePackingListCartons(sheet);
+          const r = parsePackingListCartons(sheet, { sizeMode });
           if (r.cartons.length) {
             found = r;
             break;
@@ -320,6 +327,8 @@ export default function PlacementDepotPage() {
       setCartons(found.cartons);
       setExcluded(found.excluded);
       setControl(found.control);
+      sheetRef.current = sheet;
+      setSizeInfo({ double: found.doubleSizeRow, numeric: found.numericReferences });
       const s = guessSeason(sheet) ?? guessSeason([[file.name]]);
       if (s) setSeason(s);
       if (!start && suggestedStart) setStart(suggestedStart);
@@ -327,6 +336,19 @@ export default function PlacementDepotPage() {
     } catch {
       toast.error("Fichier illisible : choisissez la packing list au format Excel.");
     }
+  };
+
+  // Relit la packing list avec une autre grille de tailles ; les cartons gardent leur case.
+  const changeSizeMode = (mode: SizeMode) => {
+    setSizeMode(mode);
+    if (!sheetRef.current) return;
+    const r = parsePackingListCartons(sheetRef.current, { sizeMode: mode });
+    setCartons(r.cartons);
+    setExcluded(r.excluded);
+    setControl(r.control);
+    setSizeInfo({ double: r.doubleSizeRow, numeric: r.numericReferences });
+    const byBox = new Map(r.cartons.map((c) => [c.box, c]));
+    setPlacements((ps) => ps.map((p) => ({ ...p, sizes: byBox.get(p.box)?.sizes ?? p.sizes })));
   };
 
   const calculate = () => {
@@ -622,6 +644,32 @@ export default function PlacementDepotPage() {
                   ))}
                 </ul>
               </details>
+            )}
+
+            {sizeInfo.double && (
+              <div className="flex flex-wrap items-center gap-2 text-sm rounded-md border bg-muted/30 px-3 py-2">
+                <span>
+                  Tailles :{" "}
+                  {sizeInfo.numeric.length === 0
+                    ? "en lettres (S, M, L…) pour toutes les références"
+                    : sizeInfo.numeric.length === new Set(cartons.map((c) => c.reference)).size
+                      ? "en chiffres (28, 29, 30…) pour toutes les références"
+                      : `en chiffres (28, 29, 30…) pour ${sizeInfo.numeric.length} référence(s) — ${sizeInfo.numeric.join(", ")} — et en lettres pour les autres`}
+                  .
+                </span>
+                <label className="flex items-center gap-1.5 ml-auto">
+                  <span className="text-xs text-muted-foreground">Grille</span>
+                  <select
+                    value={sizeMode}
+                    onChange={(e) => changeSizeMode(e.target.value as SizeMode)}
+                    className="h-8 rounded-md border bg-background px-2 text-sm"
+                  >
+                    <option value="auto">Automatique (hauts en lettres, bas en chiffres)</option>
+                    <option value="letters">Tout en lettres (S, M, L…)</option>
+                    <option value="numbers">Tout en chiffres (28, 29, 30…)</option>
+                  </select>
+                </label>
+              </div>
             )}
 
             {cartons.length > 0 && (
