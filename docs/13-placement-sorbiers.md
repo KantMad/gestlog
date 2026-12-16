@@ -1,8 +1,8 @@
 # Placement des cartons au dépôt de Sorbiers (« le Tetris ») — spécification
 
 > **Statut : moteur de calcul et écran `/placement-depot` développés** (voir
-> `10-guide-ecrans.md`). Reste : le vrai plan du dépôt, le test de l'import Texas, les règles en
-> attente de validation (❓). Issue de l'atelier Géraldine / Quentin du
+> `10-guide-ecrans.md`), en ligne depuis le 16/12/2026, avec le plan du dépôt relevé par l'équipe.
+> Reste : le test de l'import Texas, les règles en attente de validation (❓). Issue de l'atelier Géraldine / Quentin du
 > 16/12/2026, **complétée le même jour** par l'analyse d'un cas réel : la packing list
 > *SS227 MCS LIZAY LOT 1 PL* et le plan papier de l'allée H fait à la main par l'équipe, avec sa
 > feuille de manutention (§9). Les points marqués **❓** restent à faire valider par l'équipe de
@@ -42,18 +42,21 @@ seulement l'**historique des imports** et des placements calculés/corrigés.
   **G** (gauche), **M** (milieu), **D** (droite).
 - Une **colonne = 15 places** de cartons 60 × 40 × 40 (5 étagères × 3).
 
-❓ **Nombre de colonnes par allée.** Géraldine a parlé de « 35 » et de « 525 cartons pour la
-rangée H » (= 35 × 15) : cela correspond à **35 colonnes**, donc des étagères numérotées
-**de H01 à H175**, et non de 1 à 35. À confirmer avec le plan du dépôt, ainsi que l'écriture des
-numéros à 3 chiffres (H101 ?). De même, son « le prochain arrivage démarrera en H12 » raisonnait
-en colonnes : en numéros d'étagère, après 162 cartons sans trou, on serait vers **H55**.
+✅ **Plan du dépôt reçu (feuille manuscrite de l'équipe, 16/12/2026)** : chaque allée va de
+**01 à 35** (ou **01 à 30** : A, F, FF, G, KK), allées **A, AA… Q, QQ** (34 allées). Ce sont des
+**numéros d'étagère** : 35 = **7 colonnes** de 5 étagères = **105 cartons** de 40 cm par allée
+(30 = 6 colonnes, 90 cartons). Le « 525 cartons pour la rangée H » de l'atelier était donc faux
+(35 × 15 comptait 35 colonnes). Toutes les bornes sont des multiples de 5 : les poteaux retirent
+des colonnes entières. ❓ Allée **K** : « 35 » écrit par-dessus un autre chiffre, à vérifier.
+Conséquence pour Lizay lot 1 (162 cartons depuis H01) : l'allée H est pleine (105), la suite va
+en **HH01 → HH19** ; prochain départ **HH20**.
 
 **Table à créer** (alimentée par le fichier Excel du plan, §8) :
 
 | Champ | Exemple | Rôle |
 |---|---|---|
 | `row` | `H`, `HH` | lettre(s) de l'allée |
-| `start` / `end` | `1` / `175` | premier et dernier **numéro d'étagère** utilisable |
+| `start` / `end` | `1` / `35` | premier et dernier **numéro d'étagère** utilisable |
 | `order` | calculé | ordre de parcours A, AA, B, BB… |
 | `active` | oui | allée utilisable par l'algorithme |
 
@@ -159,7 +162,7 @@ accessible au compte entrepôt.
 - Reprend la feuille actuelle de l'équipe : **deux colonnes `N° Colis | Casier`**, une ligne par
   carton, **triée par n° de colis**, en deux blocs côte à côte sur la page (1-36, 37-72…).
 - **Casier = allée + numéro d'étagère sur 2 chiffres + position** : `H03G`, `H01M`, `H02D`
-  (écrit « H 03 G » à la main). ❓ Écriture au-delà de 99 (`H101G` ?).
+  (écrit « H 03 G » à la main).
 - Format Excel/PDF imprimable (grand format possible).
 
 ### Import Texas Win
@@ -182,7 +185,7 @@ accessible au compte entrepôt.
 | 1 | Numérotation des étagères | — | ✅ réglé par le plan papier (§2) |
 | 2 | Exemple réel de packing list par carton | Géraldine | ✅ reçu (Lizay lot 1) |
 | 3 | Format du carton | — | ✅ donné par la packing list |
-| 4 | **Plan du dépôt** : par allée, premier et dernier numéro d'étagère (H01 → H175 ?), colonnes amputées par des poteaux. Modèle : `docs/modele-plan-depot-sorbiers.xlsx` | Géraldine | ⏳ bloquant |
+| 4 | **Plan du dépôt** : par allée, premier et dernier numéro d'étagère | Équipe | ✅ reçu le 16/12 (§2), intégré comme plan par défaut ; allée K à vérifier |
 | 5 | Les couleurs d'une même référence doivent-elles être côte à côte ? (le plan réel dit non) | Équipe Sorbiers | ⏳ |
 | 6 | Les doubles d'une taille : en haut (étage 5), en bas, ou juste après la suite ? | Équipe Sorbiers | ⏳ |
 | 7 | Les cartons préparés pour un client (MAVIV, VICVEN…) : bien exclus du rangement ? | Équipe Sorbiers | ⏳ |
@@ -256,9 +259,10 @@ d'à côté. Le format (40 ou 20 cm) est celui de la majorité des cartons ; les
 `otherFormat`. Les cartons de 20 cm s'empilent par deux (`H03G-bas`, `H03G-haut` ❓ écriture à
 valider).
 
-**Résultat sur Lizay lot 1** (départ H01) : **162 cartons placés, 0 trou**, de H01 à H54, chaque
-référence-couleur dans une seule colonne ; prochain départ suggéré **H55G**. (Le plan papier en
-laisse 1 sur les 60 premières places.)
+**Résultat sur Lizay lot 1** (départ H01) : **162 cartons placés, 0 trou**, chaque
+référence-couleur dans une seule colonne. Avec une allée sans fin : H01 → H54. **Avec le vrai
+plan** (H = 35 étagères) : H01 → H35 (105 cartons) puis HH01 → HH19 (57), prochain départ
+**HH20G**. (Le plan papier laisse 1 trou sur les 60 premières places.)
 
 **Pas encore fait** : l'option « regrouper les couleurs d'une même référence » (question 5 —
 le plan réel ne les regroupe pas) et la règle de réserve en hauteur (question 6).

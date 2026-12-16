@@ -404,8 +404,8 @@ export default function PlacementDepotPage() {
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([
       ["Rangée", "Début", "Fin", "Remarque"],
-      ["H", 1, 175, "EXEMPLE — à remplacer (35 colonnes x 5 étagères)"],
-      ["HH", 1, 175, "EXEMPLE"],
+      ["H", 1, 35, "EXEMPLE — à remplacer (7 colonnes x 5 étagères)"],
+      ["HH", 1, 35, "EXEMPLE"],
     ]);
     ws["!cols"] = [{ wch: 10 }, { wch: 8 }, { wch: 8 }, { wch: 50 }];
     XLSX.utils.book_append_sheet(wb, ws, "Plan du dépôt");
@@ -829,10 +829,10 @@ export default function PlacementDepotPage() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             {planIsDefault ? (
-              <p className="flex gap-2 text-amber-700">
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-                Plan provisoire : toutes les allées A, AA… Z, ZZ, étagères 1 à 175. Importez le vrai plan pour que GestLog
-                connaisse la fin de chaque allée et les poteaux.
+              <p className="flex gap-2 text-muted-foreground">
+                <MapIcon className="h-4 w-4 shrink-0" />
+                Plan relevé par l&apos;équipe le 16/12/2026 ({plan.length} allées, A à QQ). Importez un fichier pour le
+                remplacer si le dépôt change.
               </p>
             ) : (
               <p>

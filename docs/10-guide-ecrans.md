@@ -911,7 +911,8 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   (`/api/placement-depot/lots`) ; carte « Placements enregistrés » (50 derniers, **Ouvrir**).
   Le **prochain départ** du dernier placement est proposé au suivant.
 - **Plan du dépôt** : carte en bas d'écran, import Excel `Rangée | Début | Fin` (remplace tout le
-  plan), modèle vide téléchargeable. Sans plan importé, plan provisoire A…ZZ de 1 à 175.
+  plan), modèle vide téléchargeable. Sans plan importé : le plan relevé par l'équipe le
+  16/12/2026 (`DEFAULT_WAREHOUSE_PLAN`, A…QQ, 01 à 35 ou 30).
 - **Accès** : écran `/placement-depot` ; compatible avec la session longue des comptes entrepôt
   (`LONG_SESSION_SCREENS`).
 - **Pièges** : **Recalculer** efface les corrections manuelles. Cartons boutique / mélangés et

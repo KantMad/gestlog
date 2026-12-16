@@ -1174,7 +1174,7 @@ model PlacementBatch {
 }
 
 // Plan du dépôt de Sorbiers : une ligne par allée, premier et dernier numéro d'étagère.
-// Vide → le plan provisoire DEFAULT_WAREHOUSE_PLAN (A…ZZ, 1 à 175) est utilisé.
+// Vide → DEFAULT_WAREHOUSE_PLAN (plan relevé par l'équipe le 16/12/2026) est utilisé.
 model WarehouseLocationRow {
   row       String   @id
   start     Int

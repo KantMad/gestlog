@@ -507,12 +507,20 @@ export function guessSeason(sheet: Cell[][]): string | null {
 // ─── Plan du dépôt ──────────────────────────────────────────────────────────
 
 /**
- * Plan provisoire tant que le vrai plan n'est pas importé : toutes les allées simples et
- * doublées, de 1 à 175 (35 colonnes × 5 étagères, à confirmer).
+ * Plan du dépôt de Sorbiers relevé à la main par l'équipe le 16/12/2026 : dernier numéro
+ * d'étagère de chaque allée (35 = 7 colonnes de 5 étagères ; 30 = 6 colonnes, poteaux).
+ * Utilisé tant qu'aucun plan n'est importé à l'écran (table WarehouseLocationRow).
+ * ❓ K : « 35 » écrit par-dessus un autre chiffre sur la feuille.
  */
-export const DEFAULT_WAREHOUSE_PLAN: WarehouseRow[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-  .split("")
-  .flatMap((l) => [{ row: l, start: 1, end: 175 }, { row: l + l, start: 1, end: 175 }]);
+const SORBIERS_PLAN_ENDS: Record<string, number> = {
+  A: 30, AA: 35, B: 35, BB: 35, C: 35, CC: 35, D: 35, DD: 35, E: 35, EE: 35,
+  F: 30, FF: 30, G: 30, GG: 35, H: 35, HH: 35, I: 35, II: 35, J: 35, JJ: 35,
+  K: 35, KK: 30, L: 35, LL: 35, M: 35, MM: 35, N: 35, NN: 35, O: 35, OO: 35,
+  P: 35, PP: 35, Q: 35, QQ: 35,
+};
+export const DEFAULT_WAREHOUSE_PLAN: WarehouseRow[] = Object.entries(SORBIERS_PLAN_ENDS)
+  .map(([row, end]) => ({ row, start: 1, end }))
+  .sort((a, b) => rowOrder(a.row, b.row));
 
 /**
  * Lit le plan du dépôt (modèle docs/modele-plan-depot-sorbiers.xlsx) : colonnes

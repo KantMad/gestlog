@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 // Plan du dépôt de Sorbiers (allées et bornes des numéros d'étagère).
 
-// GET — Le plan enregistré, ou le plan provisoire s'il n'y en a pas encore.
+// GET — Le plan importé, ou à défaut le plan relevé par l'équipe (DEFAULT_WAREHOUSE_PLAN).
 export async function GET() {
   try {
     const rows = await prisma.warehouseLocationRow.findMany({ select: { row: true, start: true, end: true } });

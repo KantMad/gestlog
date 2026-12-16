@@ -269,8 +269,18 @@ describe("exports Texas et plan du dépôt", () => {
     expect(errors).toHaveLength(2);
   });
 
-  it("plan provisoire : A, AA… ZZ de 1 à 175", () => {
-    expect(DEFAULT_WAREHOUSE_PLAN).toHaveLength(52);
-    expect(DEFAULT_WAREHOUSE_PLAN.slice(0, 2).map((r) => r.row)).toEqual(["A", "AA"]);
+  it("plan relevé le 16/12/2026 : A (1-30), AA… QQ", () => {
+    expect(DEFAULT_WAREHOUSE_PLAN).toHaveLength(34);
+    expect(DEFAULT_WAREHOUSE_PLAN.slice(0, 2)).toEqual([{ row: "A", start: 1, end: 30 }, { row: "AA", start: 1, end: 35 }]);
+    expect(DEFAULT_WAREHOUSE_PLAN.at(-1)).toEqual({ row: "QQ", start: 1, end: 35 });
+    expect(DEFAULT_WAREHOUSE_PLAN.every((r) => r.end % 5 === 0)).toBe(true); // des colonnes entières
+  });
+
+  it("avec le vrai plan, Lizay remplit l'allée H (105 cartons) puis continue en HH", () => {
+    const real = computePlacement(pl.cartons, { start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    expect(real.placements.filter((p) => p.slot.row === "H")).toHaveLength(105);
+    expect(real.placements.filter((p) => p.slot.row === "HH")).toHaveLength(57);
+    expect(real.holes).toHaveLength(0);
+    expect(real.nextFree && slotLabel(real.nextFree)).toBe("HH20G");
   });
 });
