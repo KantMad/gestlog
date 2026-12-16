@@ -47,7 +47,10 @@ import * as XLSX from "xlsx";
 import { cn } from "@/lib/utils";
 
 // Aide par onglet : format attendu, fonctionnement, et comment les liens se font.
-const IMPORT_HELP: Record<string, { format: ReactNode; how: ReactNode; links: ReactNode }> = {
+const IMPORT_HELP: Record<
+  string,
+  { format: ReactNode; export?: ReactNode; how: ReactNode; links: ReactNode }
+> = {
   "texas-orders": {
     format: (
       <>
@@ -77,30 +80,63 @@ const IMPORT_HELP: Record<string, { format: ReactNode; how: ReactNode; links: Re
   "supplier-orders": {
     format: (
       <>
-        Export TIO <strong>StatGen « commande fournisseur »</strong>, reconnu automatiquement.
-        En-tête attendu : un <strong>n° de commande</strong> (« N° commande PF fournisseur »), un{" "}
-        <strong>fournisseur</strong> (« Fiche fournisseur » ou « Code fournisseur »),{" "}
-        <strong>Fiche produit fini</strong>, Coloris produit fini, Total Q et Q. 1 … Q. 16.{" "}
-        <strong>L&apos;ordre des colonnes n&apos;a pas d&apos;importance.</strong>
+        Export <strong>Texas (ERP)</strong> du générateur de statistiques « commande fournisseur »
+        (Cde négoce, statistiques par taille), reconnu automatiquement. Colonnes attendues :{" "}
+        <strong>N° commande PF fournisseur</strong>, <strong>Code fournisseur</strong>,{" "}
+        <strong>Fiche produit fini</strong>, Coloris produit fini, Saison, Total Q et Q. 1 … Q. 16.{" "}
+        <strong>L&apos;ordre des colonnes n&apos;a pas d&apos;importance.</strong> Dépose-le bien
+        dans l&apos;onglet <strong>Commandes fournisseurs</strong> (dans l&apos;onglet Commandes
+        clients, il donne « 0 ligne prête »).
       </>
+    ),
+    export: (
+      <ol className="list-decimal space-y-0.5 pl-5">
+        <li>
+          Texas → <strong>Statistiques</strong> → <strong>Générateur de statistiques</strong>.
+        </li>
+        <li>
+          Origine : <strong>Cde négoce</strong>. Coche <strong>Export vers Excel</strong> et{" "}
+          <strong>Export détail des rubriques</strong>.
+        </li>
+        <li>
+          Type : <strong>Statistiques par taille</strong>, avec <strong>Impression de la
+          quantité</strong>.
+        </li>
+        <li>
+          Filtre commande PF fournisseur : <strong>Saison</strong> = la saison voulue + TDH (ex.{" "}
+          <strong>S27,TDH</strong>) et <strong>Soldé = N</strong> seulement, pour ne pas reprendre
+          les anciennes commandes TDH.
+        </li>
+        <li>
+          Champs à exporter : côté <em>Commande PF fournisseur</em> <strong>Code saison</strong>,{" "}
+          <strong>N° commande PF fournisseur</strong>, <strong>Code fournisseur</strong> ; côté{" "}
+          <em>Produit fini</em> <strong>Code produit fini</strong> ; côté <em>Saison</em>{" "}
+          <strong>Code saison</strong>. Conseillé : cocher aussi <strong>Clé Langue+Gamme</strong>,{" "}
+          <strong>Taille début</strong> et <strong>Taille fin</strong> (côté Produit fini) pour que
+          les tailles des nouveaux produits soient lues sans hésitation.
+        </li>
+      </ol>
     ),
     how: (
       <>
-        Couleur = code avant le tiret. Les quantités <strong>Q.N</strong> sont décodées en tailles
-        grâce à la <strong>légende de gammes</strong> du fichier (colonnes « Clé Langue+Gamme »,
-        « Taille début/fin ») — positions absolues, correctes même quand un coloris démarre à une
-        taille &gt; 1. Le <strong>fournisseur</strong> est créé automatiquement. Le fichier peut{" "}
+        Couleur = code avant le tiret. Les quantités <strong>Q.1, Q.2…</strong> sont lues dans
+        l&apos;ordre de la grille de tailles du produit (Q.1 = 1re taille). Si le fichier contient
+        les colonnes « Clé Langue+Gamme » et « Taille début/fin », c&apos;est elles qui donnent les
+        tailles. Le <strong>fournisseur</strong> est créé automatiquement. Le fichier peut{" "}
         <strong>regrouper plusieurs commandes / fournisseurs</strong> → une commande est créée{" "}
-        <strong>par n° de commande</strong>. Un <strong>produit absent du référentiel est créé</strong>{" "}
-        depuis la commande (avec sa grille de tailles) ; il sera enrichi ensuite par la synchro TIO.
+        <strong>par n° de commande</strong>. Un <strong>coloris absent du référentiel est
+        créé</strong> avec la grille de tailles des autres coloris de la même référence (ou celle
+        du fichier) ; si la référence est totalement nouvelle et que le fichier n&apos;a pas les
+        colonnes de gamme, la ligne est refusée (« grille de tailles inconnue »).
       </>
     ),
     links: (
       <>
         Rattachée à la <strong>saison choisie en haut</strong>. Une commande = <strong>une
         saison</strong> (doublon inter-saison refusé). Le <strong>n° de commande et le
-        fournisseur sont obligatoires</strong> et lus dans le fichier. C&apos;est la commande à
-        laquelle se rattacheront ensuite les <strong>réceptions</strong>.
+        fournisseur sont obligatoires</strong> et lus dans le fichier. Réimporter le même fichier
+        met la commande à jour sans doublon. C&apos;est la commande à laquelle se rattacheront
+        ensuite les <strong>réceptions</strong>.
       </>
     ),
   },
@@ -179,6 +215,12 @@ function ImportHelp({ tabId }: { tabId: string }) {
             <span className="font-semibold text-foreground">Format : </span>
             {h.format}
           </p>
+          {h.export && (
+            <div>
+              <span className="font-semibold text-foreground">Exporter depuis Texas : </span>
+              {h.export}
+            </div>
+          )}
           <p>
             <span className="font-semibold text-foreground">Fonctionnement : </span>
             {h.how}

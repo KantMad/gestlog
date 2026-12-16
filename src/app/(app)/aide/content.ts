@@ -421,13 +421,17 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "import-fournisseur",
         icon: "🏭",
         title: "Importer les commandes fournisseurs",
-        keywords: "import commande fournisseur statgen gamme saison code produit créé",
+        keywords: "import commande fournisseur statgen texas générateur statistiques cde négoce gamme saison code produit créé coloris 0 ligne prête",
         screen: "/import",
         sections: [
           {
             lines: [
-              "Dépose l'export « commande fournisseur ». Le n° de commande et le fournisseur sont **lus dans le fichier**. Un fichier peut contenir **plusieurs commandes**.",
-              "Si un produit n'existe pas encore au référentiel, il est **créé automatiquement** avec sa grille de tailles.",
+              "Le fichier vient de **Texas** : Statistiques → **Générateur de statistiques**, origine **Cde négoce**, **Export vers Excel** + **Export détail des rubriques**, type **Statistiques par taille**.",
+              "Filtre : **Saison** = la saison + TDH (ex. **S27,TDH**) et **Soldé = N** seulement, sinon les anciennes commandes TDH remontent.",
+              "Champs : Code saison, N° commande PF fournisseur, Code fournisseur, Code produit fini. Conseillé : Clé Langue+Gamme, Taille début, Taille fin.",
+              "Dans GestLog : choisis la saison en haut, onglet **Commandes fournisseurs** (pas Commandes clients, sinon « 0 ligne prête »), dépose le fichier, puis **Importer**.",
+              "Le n° de commande et le fournisseur sont **lus dans le fichier**. Un fichier peut contenir **plusieurs commandes**. Réimporter le même fichier met à jour sans doublon.",
+              "Un **nouveau coloris** est **créé automatiquement** avec les tailles des autres coloris de la même référence. Une référence **totalement nouvelle** n'est créée que si le fichier contient Clé Langue+Gamme et Taille début/fin.",
             ],
             tip: "L'import fournisseur porte aussi le **code saison** (W26, S27…) utilisé par l'**export réceptions**. Si cet export est vide, c'est souvent qu'il faut **réimporter la commande fournisseur**.",
           },

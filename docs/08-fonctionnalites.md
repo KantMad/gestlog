@@ -564,7 +564,8 @@ dans TIO → produit « introuvable » à l'import.
 
 Les fichiers réels MCS ne sont pas des tableaux plats → l'import les **auto-détecte**
 (`src/lib/import/mcs-format.ts`) et les parse sans mapping manuel (`mcs-mapper.ts`) :
-- **« StatGen » (commande fournisseur)** : détecté par `Fiche produit fini` + une mention
+- **« StatGen » (commande fournisseur)** — depuis déc. 2026, export **Texas** (Générateur de
+  statistiques, Cde négoce, statistiques par taille ; marche à suivre dans l'aide de l'onglet) : détecté par `Fiche produit fini` + une mention
   **fournisseur**, et **pas** `Fiche client`. Repérage **par nom** (ordre des colonnes
   indifférent) : n° de commande = colonne contenant `Commande` (`N° commande PF fournisseur`),
   **fournisseur** = `Fiche fournisseur` (ancien export) **ou** `Code fournisseur` (nouvel
