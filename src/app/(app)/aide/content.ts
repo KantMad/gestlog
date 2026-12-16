@@ -145,6 +145,7 @@ export const HELP_THEMES: HelpTheme[] = [
         etapes: [
           "**Préparation** : les livraisons à préparer, client par client.",
           "**Vue dépôt** : ce qu'il faut sortir, présenté comme on travaille à l'entrepôt.",
+          "Un arrivage fournisseur au dépôt de Sorbiers ? **Placement dépôt** range les cartons de la packing list dans les étagères libres et sort la feuille de manutention.",
           "**Livraisons** : les BL et factures réellement émis par l'entrepôt.",
           "Une livraison passée en **expédiée** part automatiquement à la caisse, en réception de stock. Tu n'as rien à ressaisir.",
         ],
@@ -1435,57 +1436,123 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "placement-depot",
         icon: "\ud83e\udde9",
         title: "Placement dépôt (ranger les cartons d'une packing list)",
-        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk",
+        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ",
         screen: "/placement-depot",
+        etapes: [
+          "Ouvre **Répartition & expédition → Placement dépôt** et clique **Choisir la packing list (Excel)**. GestLog lit les cartons un par un.",
+          "Vérifie l'**emplacement de départ** : GestLog propose la **première étagère entièrement libre** après le dernier placement (clique dessus pour la reprendre), ou tape la tienne (ex. H01, MM12).",
+          "Clique **Calculer le placement**. Les cases déjà occupées sont sautées toutes seules.",
+          "Lis la carte **Contrôle** : rien en rouge, c'est bon. Sinon, corrige ou vérifie avec le fournisseur avant de ranger.",
+          "Corrige si besoin dans la vue **Étagères** ou **Liste**, puis télécharge la **Feuille de manutention** pour ranger, et **EmpStk.csv** pour Texas.",
+        ],
         sections: [
           {
             lines: [
-              "**Répartition & expédition → Placement dépôt** : GestLog range à votre place les cartons d'une packing list dans les étagères libres, sans laisser de trou.",
-              "Choisissez la **packing list** (Excel), tapez l'**emplacement de départ** (ex. H01), puis **Calculer le placement**.",
-              "Les cartons préparés pour une boutique et les cartons mélangés sont **mis de côté** : ils se rangent à la main.",
+              "GestLog range à ta place les cartons d'une packing list fournisseur dans les **étagères libres** du dépôt de Sorbiers, sans laisser de trou, en gardant chaque référence-couleur groupée.",
+              "Les cartons **préparés pour une boutique** (colonne Client remplie) et les cartons **mélangés** (plusieurs références) sont **mis de côté** : la liste s'ouvre sous le nom du fichier, ils se rangent à la main.",
+              "Les cartons d'un **autre format** que la majorité (20 cm au lieu de 40 cm, par exemple) restent aussi à ranger à la main : le Contrôle les cite.",
             ],
-            tip: "Le **prochain départ** est affiché après le calcul : c'est là que démarrera l'arrivage suivant. \ud83e\udde9",
+            tip: "Une packing list d'un nouveau fournisseur ne se lit pas ? Le message dit ce qui manque (colonnes référence, couleur, tailles). Envoie le fichier : la lecture sera adaptée. \ud83e\udde9",
           },
           {
             h: "Comment GestLog range",
             lines: [
-              "Les étagères sont numérotées de bas en haut, colonne après colonne : H01 au sol, H05 en haut, puis H06 au sol de la colonne suivante. Chaque étagère a 3 cases : G, M, D.",
-              "Une même référence-couleur reste groupée, si possible dans une seule colonne. Les tailles se suivent dans l'ordre (S, M, L…), puis viennent les cartons en double.",
-              "GestLog choisit les références qui remplissent le mieux chaque colonne, comme sur le plan papier.",
+              "Les étagères sont numérotées de bas en haut, colonne après colonne : H01 au sol, H05 en haut, puis H06 au sol de la colonne suivante. Chaque étagère a 3 cases : **G**, **M**, **D**. Une colonne = 15 cartons de 40 cm (ou 30 cartons de 20 cm, deux par case : bas et haut).",
+              "Les allées s'enchaînent toutes seules : A, AA, B, BB… H, HH, I. Une allée de 35 étagères contient **105 cartons**.",
+              "Une référence-couleur reste groupée, si possible dans **une seule colonne**. Les tailles se suivent dans l'ordre (S, M, L…), puis viennent les cartons en double.",
+              "Colonne par colonne, GestLog choisit les références qui la remplissent le mieux, comme sur le plan papier. **Vides tolérés par colonne** (2 par défaut) : au-delà, il commence la référence suivante, qui continue dans la colonne d'à côté.",
             ],
           },
           {
             h: "Corriger le placement",
             lines: [
-              "Vue **Étagères** : faites glisser un carton sur un autre pour les **échanger**. Sur téléphone : touchez un carton, puis la case où le mettre.",
-              "Vue **Liste** : changez le casier d'un carton (ex. H12D) et validez avec Entrée.",
-              "Tout est **enregistré automatiquement** : retrouvez le placement dans **Placements enregistrés**.",
+              "Vue **Étagères** : fais glisser un carton sur un autre pour les **échanger**. Sur téléphone : touche un carton, puis la case où le mettre. Les cases **grises** sont occupées par un autre lot : impossible d'y poser un carton.",
+              "Vue **Liste** : change le casier d'un carton (ex. H12D) et valide avec Entrée.",
+              "Après chaque correction, la carte **Contrôle** se met à jour : un carton déplacé qui casse un groupe est signalé en orange.",
+              "Tout est **enregistré automatiquement** : retrouve le placement dans **Placements enregistrés** (bouton **Ouvrir**), même sur un autre appareil.",
             ],
             tip: "**Recalculer** repart de zéro et efface les corrections faites à la main.",
           },
           {
-            h: "Étagères occupées",
-            lines: [
-              "Les cartons des placements enregistrés **occupent leurs cases** : le calcul suivant les saute, elles sont grisées sur les étagères.",
-              "Quand les cartons d'un placement sont partis, cliquez sur **Sorti** dans « Placements enregistrés » : leurs cases redeviennent libres (**Remettre** annule).",
-              "Stock rangé avant l'outil : carte **Étagères occupées**, tapez les étagères (ex. H01-H20, ou H pour toute l'allée) puis **Marquer occupées**. **Libérer** fait l'inverse.",
-            ],
-          },
-          {
-            h: "Le contrôle",
-            lines: [
-              "La carte **Contrôle** vérifie que tous les colis sont traités et qu'aucune pièce ne manque (colonne Qty, ligne TOTAL et récapitulatif de la packing list, taille par taille).",
-              "**À corriger** (rouge) : quelque chose manque ou est faux. **À savoir** (orange) : une référence-couleur n'est pas d'un seul bloc dans une seule colonne, avec la raison (trop de cartons, colonne en partie occupée, fin d'allée, déplacée à la main…).",
-            ],
-            tip: "Les cartons concernés ont un cadre orange ou rouge dans la vue Étagères.",
-          },
-          {
             h: "Les fichiers",
             lines: [
-              "**Feuille de manutention** : onglet « Manutention » (n° de colis → casier, ex. H03G) et onglet « Plan » (les étagères, à imprimer).",
-              "**EmpStk.csv pour Texas** : une ligne par référence-couleur, avec les étagères occupées (ex. H01/H02/H03). Dans Texas : Emplacements de stock → Import emplacement via EmpStk.csv.",
-              "Carte **Plan du dépôt** : importez le fichier Rangée | Début | Fin pour que GestLog connaisse la fin de chaque allée.",
+              "**Feuille de manutention** (Excel) : onglet « Manutention » (n° de colis → casier, ex. H03G) et onglet « Plan » (les étagères, à imprimer).",
+              "**EmpStk.csv pour Texas** : une ligne par référence-couleur avec ses étagères (ex. H01/H02/H03), ou une ligne par étagère avec l'interrupteur. Dans Texas : Emplacements de stock → Import emplacement via EmpStk.csv.",
+              "Vérifie le **dépôt** (000) et la **saison** (devinée d'après le nom de la packing list, ex. S27) avant de télécharger.",
             ],
+          },
+          {
+            h: "Le plan du dépôt",
+            lines: [
+              "GestLog connaît le plan relevé par l'équipe : allées **A à QQ**, étagères de 01 à 35 (01 à 30 pour A, F, FF, G et KK).",
+              "Si le dépôt change, carte **Plan du dépôt** : télécharge le **Modèle vide**, remplis une ligne par allée (Rangée | Début | Fin), puis **Importer le plan**. Le fichier remplace tout le plan.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "placement-depot-occupation",
+        icon: "\ud83c\udfed",
+        title: "Placement dépôt : les étagères occupées",
+        keywords: "placement occupé occupée occupées occupation libre libérer libération sorti sortie remettre étagère etagere case stock déjà rangé plein pleine dépôt depot",
+        screen: "/placement-depot",
+        etapes: [
+          "**Une seule fois, avant le premier arrivage** : dans la carte **Étagères occupées**, tape les étagères déjà pleines (ex. H01-H35, ou H pour toute l'allée), puis **Marquer occupées**. Recommence pour chaque allée.",
+          "À chaque placement enregistré, ses cartons **occupent leurs cases** tout seuls : rien à faire.",
+          "Quand les cartons d'un placement sont tous partis, clique **Sorti** sur sa ligne dans **Placements enregistrés** : leurs cases redeviennent libres.",
+          "Une partie seulement est partie ? Tape les étagères vidées dans la carte **Étagères occupées**, puis **Libérer**.",
+        ],
+        sections: [
+          {
+            lines: [
+              "GestLog sait quelles cases sont prises : celles des cartons des placements enregistrés (sauf ceux sortis), et celles marquées à la main.",
+              "Au calcul, les cases occupées sont **sautées**. Dans la vue Étagères, elles sont **grises** (survole-les pour voir quel lot et quel carton). Le départ proposé est la première étagère **entièrement** libre.",
+              "La carte **Étagères occupées** affiche, allée par allée, le nombre de cases prises sur le total (ex. H : 105/105).",
+              "**Remettre** annule un **Sorti** fait par erreur. Un carton sorti que tu déplaces à l'écran reprend une case.",
+            ],
+            tip: "Si l'outil propose une étagère que tu sais pleine, c'est qu'elle n'a pas été marquée : marque-la, puis recalcule.",
+          },
+          {
+            h: "Écrire une plage d'étagères",
+            lines: [
+              "Une plage reste dans **une seule allée** : « H01-H20 », « H5 à 10 », « HH12 » (une seule étagère) ou « H » (toute l'allée).",
+              "Marquer occupée concerne les 3 cases (G, M, D) de chaque étagère. **Libérer** vide aussi les cartons des placements enregistrés rangés là : une confirmation est demandée.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "placement-depot-controle",
+        icon: "\u2705",
+        title: "Placement dépôt : le contrôle (colis, pièces, regroupement)",
+        keywords: "placement contrôle controle vérification verifier manque manquant pièces pieces colis carton total récapitulatif recap qty quantité avertissement warning erreur regroupement groupé colonne bloc",
+        screen: "/placement-depot",
+        sections: [
+          {
+            lines: [
+              "Après le calcul, la carte **Contrôle** vérifie le placement et se met à jour à chaque correction. En vert : tous les colis sont traités, aucune pièce ne manque, chaque référence-couleur est groupée.",
+              "**À corriger** (rouge) : quelque chose manque ou est faux. **À savoir** (orange) : ce n'est pas faux, mais une référence-couleur n'est pas parfaitement groupée, et la raison est donnée.",
+              "Dans la vue Étagères, les cartons concernés ont un **cadre rouge ou orange**.",
+            ],
+          },
+          {
+            h: "Les colis et les pièces",
+            lines: [
+              "**Colis** : le nombre de cartons annoncé en haut de la packing list (ex. Cartons 170) doit être celui lu par GestLog. Les numéros de colis manquants dans la suite (1, 2, 4…) sont signalés : à vérifier avec le fournisseur.",
+              "**Pièces** : pour chaque ligne, la colonne **Qty** doit être la somme des tailles. Sinon, une colonne de taille n'a pas été reconnue.",
+              "La ligne **TOTAL** de la packing list est comparée aux pièces lues, et le **récapitulatif** sous le total est comparé **taille par taille**, pour chaque référence-couleur (cartons rangés et mis de côté).",
+              "**Cases** : deux cartons dans la même case, une case qui n'existe pas dans le plan, ou une case déjà occupée par un autre lot.",
+            ],
+            tip: "Une packing list sans ligne TOTAL ni récapitulatif est seulement contrôlée ligne par ligne (colonne Qty) : la carte le précise.",
+          },
+          {
+            h: "Les avertissements de regroupement",
+            lines: [
+              "Une référence-couleur sur **deux colonnes** : plus de cartons qu'une colonne n'en contient ; colonne en partie occupée par un autre lot ; départ au milieu d'une colonne ; fin d'allée ; ou aucune autre combinaison de références ne remplissait la colonne sans trop de vides.",
+              "**Déplacé à la main** : la référence n'est plus d'un seul bloc, une case vide est restée au milieu, ou les tailles ne sont plus dans l'ordre. Le calcul automatique ne fait jamais cela : c'est une correction qui l'a causé.",
+              "Des cartons de la référence **restés hors étagères** : autre format de carton, ou plus de place dans le plan.",
+            ],
+            tip: "Un avertissement orange peut être normal (une grosse référence tient forcément sur deux colonnes). Lis la raison : si elle te convient, tu peux ranger.",
           },
         ],
       },
