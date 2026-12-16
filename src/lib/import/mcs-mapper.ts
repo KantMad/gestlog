@@ -30,6 +30,38 @@ async function findProduct(reference: string, colorCode: string, equivs: EquivIn
   return product;
 }
 
+// Grille de tailles empruntée à un autre coloris de la même référence : la plus
+// fréquente parmi les coloris existants (à égalité, la plus longue). Refusée si le
+// fichier porte des quantités au-delà de cette grille (on ne devine pas les tailles).
+export function pickSiblingSizeScale(
+  scales: (string | null)[],
+  quantities: number[]
+): string | undefined {
+  const count = new Map<string, number>();
+  for (const s of scales) {
+    const k = (s || "").split(",").map((x) => x.trim()).filter(Boolean).join(",");
+    if (k) count.set(k, (count.get(k) || 0) + 1);
+  }
+  const best = [...count.entries()].sort(
+    (a, b) => b[1] - a[1] || b[0].split(",").length - a[0].split(",").length
+  )[0]?.[0];
+  if (!best) return undefined;
+  const len = best.split(",").length;
+  if (quantities.slice(len).some((q) => q > 0)) return undefined;
+  return best;
+}
+
+async function siblingSizeScale(reference: string, quantities: number[]) {
+  const siblings = await prisma.product.findMany({
+    where: { reference, NOT: { sizeScale: "" } },
+    select: { sizeScale: true },
+  });
+  return pickSiblingSizeScale(
+    siblings.map((s) => s.sizeScale),
+    quantities
+  );
+}
+
 // ----------------------------------------------- Commande fournisseur (StatGen)
 // Le fichier porte OBLIGATOIREMENT le n° de commande et le fournisseur (colonnes
 // « N° commande PF fournisseur » et « Fiche/Code fournisseur »). Un fichier peut
@@ -106,7 +138,11 @@ export async function importMcsSupplierOrders(
       // (le fichier fournit la grille de tailles via la légende « gamme »). La synchro
       // TIO (ON CONFLICT reference,color) l'enrichira ensuite (catégorie, prix, EAN…).
       if (!product) {
-        if (!row.sizeScale) {
+        // Le fichier ne donne pas la grille (export sans colonnes « Clé Langue+Gamme » /
+        // « Taille début/fin ») → on reprend celle d'un autre coloris de la MÊME référence
+        // (même modèle = mêmes tailles), lue en positions Q.N comme les produits connus.
+        const sizeScale = row.sizeScale || (await siblingSizeScale(row.reference, row.quantities));
+        if (!sizeScale) {
           errors.push(
             `Cmd ${orderNumber} : produit introuvable et grille de tailles inconnue, non créé ${row.reference} / ${row.colorCode}` +
               (row.colorName ? ` (${row.colorName})` : "")
@@ -121,7 +157,7 @@ export async function importMcsSupplierOrders(
             color: row.colorCode,
             colorCode: row.colorCode,
             colorLabel: row.colorName || null,
-            sizeScale: row.sizeScale,
+            sizeScale,
           },
         });
         createdProducts++;

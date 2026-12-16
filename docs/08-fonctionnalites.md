@@ -582,6 +582,11 @@ Les fichiers réels MCS ne sont pas des tableaux plats → l'import les **auto-d
   référentiel, le produit est **créé** depuis la commande (référence, couleur, `colorLabel`,
   `sizeScale` déduit de la gamme). La synchro TIO (`ON CONFLICT (reference,color)`) l'enrichit
   ensuite (catégorie, prix, EAN…). La réponse d'import remonte le nombre de produits créés.
+  **Export sans colonnes de gamme** (ex. « SS27 COMMANDES FOURNISSEURS » de déc. 2026 : pas de
+  `Clé Langue+Gamme` ni `Taille début/fin`) : les produits connus sont lus avec leur propre
+  grille (`Q.1` = 1re taille) ; un **nouveau coloris** reprend la grille la plus fréquente des
+  **autres coloris de la même référence** (`pickSiblingSizeScale`). Refusé (erreur « grille de
+  tailles inconnue ») si aucun coloris n'est connu ou si des quantités dépassent cette grille.
 - **« Packing List » (réception)** : format **tolérant** — colonne référence reconnue par
   plusieurs libellés (`FULL MCS PRODUCT REF`, `REFERENCE …`, `REF`, `CODE PRODUIT FINI`…),
   couleur par `COLOR CODE`/`COLOR`/`COULEUR`/`COLORIS`. La référence accepte aussi le libellé
