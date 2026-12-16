@@ -1,6 +1,7 @@
 # Placement des cartons au dépôt de Sorbiers (« le Tetris ») — spécification
 
-> **Statut : spécification, pas encore développé.** Issue de l'atelier Géraldine / Quentin du
+> **Statut : moteur de calcul développé et testé (`src/lib/placement-sorbiers.ts`), écran pas
+> encore fait.** Issue de l'atelier Géraldine / Quentin du
 > 16/12/2026, **complétée le même jour** par l'analyse d'un cas réel : la packing list
 > *SS227 MCS LIZAY LOT 1 PL* et le plan papier de l'allée H fait à la main par l'équipe, avec sa
 > feuille de manutention (§9). Les points marqués **❓** restent à faire valider par l'équipe de
@@ -231,11 +232,41 @@ C034/213 → `H11/H12/H13`, C005/301 → `H13/H14/H15`, etc.
 personnes). Pour les tests, en tirer un jeu de données anonymisé (n° carton, référence, couleur,
 tailles).
 
-## 10. Découpage proposé
+## 10. Le moteur de calcul (fait le 16/12/2026)
+
+`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (29 tests) +
+`placement-sorbiers.fixture.ts` (la packing list Lizay, en-tête société retiré, boutiques
+anonymisées).
+
+| Fonction | Rôle |
+|---|---|
+| `parsePackingListCartons(feuille)` | un carton par `Box number` ; cartons boutique / mélangés / vides dans `excluded` |
+| `columnsFrom(allées, départ, pile)` | les colonnes de places à partir du départ, allée après allée |
+| `computePlacement(cartons, { start, rows, maxHolesPerColumn })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `nextFree` |
+| `orderGroupCartons` | ordre dans une référence-couleur : la suite des tailles, puis les doubles |
+| `moveCarton(placements, n°, "H12D")` | correction manuelle ; sur une place occupée, les deux cartons s'échangent |
+| `handlingSheet` / `texasLocations` | les deux exports (`H03G` ; `H01/H02/H03`) |
+
+**Comment il remplit** : colonne par colonne, il prend les références-couleurs dont la somme
+remplit le mieux la place libre (calcul exact du meilleur sous-ensemble, en préférant l'ordre de la
+packing list en cas d'égalité). S'il reste **2 places vides ou moins**, il les laisse
+(`maxHolesPerColumn`) ; au-delà, il commence la référence suivante, qui continue dans la colonne
+d'à côté. Le format (40 ou 20 cm) est celui de la majorité des cartons ; les autres vont dans
+`otherFormat`. Les cartons de 20 cm s'empilent par deux (`H03G-bas`, `H03G-haut` ❓ écriture à
+valider).
+
+**Résultat sur Lizay lot 1** (départ H01) : **162 cartons placés, 0 trou**, de H01 à H54, chaque
+référence-couleur dans une seule colonne ; prochain départ suggéré **H55G**. (Le plan papier en
+laisse 1 sur les 60 premières places.)
+
+**Pas encore fait** : l'option « regrouper les couleurs d'une même référence » (question 5 —
+le plan réel ne les regroupe pas) et la règle de réserve en hauteur (question 6).
+
+## 11. Découpage proposé
 
 1. Table des emplacements + import du plan Excel.
-2. Lecture d'une packing list **par carton** (format §3, cartons clients exclus).
-3. Algorithme pur + tests sur le cas Lizay (règles 1 à 4 et 6), puis règle 5 une fois validée.
+2. ✅ Lecture d'une packing list **par carton** (format §3, cartons clients exclus).
+3. ✅ Algorithme pur + tests sur le cas Lizay (règles 1 à 4 et 6) ; règle 5 une fois validée.
 4. Écran étagères + liste, sauvegarde, historique, feuille de manutention.
 5. Export Texas (après le test de la question 8).
 6. Glisser-déposer dans la vue étagères.
