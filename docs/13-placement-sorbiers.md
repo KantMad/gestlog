@@ -1,7 +1,8 @@
 # Placement des cartons au dépôt de Sorbiers (« le Tetris ») — spécification
 
-> **Statut : moteur de calcul développé et testé (`src/lib/placement-sorbiers.ts`), écran pas
-> encore fait.** Issue de l'atelier Géraldine / Quentin du
+> **Statut : moteur de calcul et écran `/placement-depot` développés** (voir
+> `10-guide-ecrans.md`). Reste : le vrai plan du dépôt, le test de l'import Texas, les règles en
+> attente de validation (❓). Issue de l'atelier Géraldine / Quentin du
 > 16/12/2026, **complétée le même jour** par l'analyse d'un cas réel : la packing list
 > *SS227 MCS LIZAY LOT 1 PL* et le plan papier de l'allée H fait à la main par l'équipe, avec sa
 > feuille de manutention (§9). Les points marqués **❓** restent à faire valider par l'équipe de
@@ -264,9 +265,9 @@ le plan réel ne les regroupe pas) et la règle de réserve en hauteur (question
 
 ## 11. Découpage proposé
 
-1. Table des emplacements + import du plan Excel.
+1. ✅ Table des emplacements + import du plan Excel.
 2. ✅ Lecture d'une packing list **par carton** (format §3, cartons clients exclus).
 3. ✅ Algorithme pur + tests sur le cas Lizay (règles 1 à 4 et 6) ; règle 5 une fois validée.
-4. Écran étagères + liste, sauvegarde, historique, feuille de manutention.
-5. Export Texas (après le test de la question 8).
-6. Glisser-déposer dans la vue étagères.
+4. ✅ Écran étagères + liste, sauvegarde, historique, feuille de manutention (+ onglet Plan).
+5. ✅ Export Texas, les deux formats (choix à l'écran en attendant le test de la question 8).
+6. ✅ Glisser-déposer dans la vue étagères (et toucher-toucher sur téléphone).

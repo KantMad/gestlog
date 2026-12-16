@@ -144,6 +144,11 @@ colonne.
 - **`StockLocationBatch`** — lot de feuilles d'emplacements lues (écran Emplacement stock) :
   `depot`, `season`, `sheets` JSON (`[{fileName, rows:[{reference, colorCode, locations[]}]}]`),
   compteurs `sheetCount` / `lineCount`, `createdBy`. Permet de reprendre un lot sur un autre appareil.
+- **`PlacementBatch`** — un placement de cartons (écran Placement dépôt) : `fileName`, `depot`,
+  `season`, `start`, `data` JSON (`{ heightCm, maxHolesPerColumn, texasJoined, cartons, excluded,
+  placements }`), compteurs `cartonCount` / `placedCount` / `holeCount`, `nextFree`, `createdBy`.
+- **`WarehouseLocationRow`** — plan du dépôt de Sorbiers : `row` (H, HH…, clé), `start` / `end`
+  (numéros d'étagère). Vide → plan provisoire `DEFAULT_WAREHOUSE_PLAN` (A…ZZ, 1 à 175).
 
 ### Analyses
 - **`EphemeralGroup`** — regroupements d'analyse **personnalisés** d'une catégorie

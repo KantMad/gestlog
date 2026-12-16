@@ -1151,3 +1151,33 @@ model StockLocationBatch {
 
   @@index([createdAt])
 }
+
+// Placement des cartons au dépôt de Sorbiers (écran Placement dépôt, docs/13-placement-sorbiers.md).
+// Un import de packing list avec son placement calculé puis corrigé à la main. `data` :
+// { cartons, excluded, heightCm, placements, maxHolesPerColumn, texasJoined }.
+model PlacementBatch {
+  id          String   @id @default(cuid())
+  fileName    String
+  depot       String
+  season      String
+  start       String
+  data        Json
+  cartonCount Int      @default(0)
+  placedCount Int      @default(0)
+  holeCount   Int      @default(0)
+  nextFree    String?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([createdAt])
+}
+
+// Plan du dépôt de Sorbiers : une ligne par allée, premier et dernier numéro d'étagère.
+// Vide → le plan provisoire DEFAULT_WAREHOUSE_PLAN (A…ZZ, 1 à 175) est utilisé.
+model WarehouseLocationRow {
+  row       String   @id
+  start     Int
+  end       Int
+  updatedAt DateTime @updatedAt
+}

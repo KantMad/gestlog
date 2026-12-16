@@ -4,12 +4,16 @@ import {
   columnOf,
   columnsFrom,
   computePlacement,
+  DEFAULT_WAREHOUSE_PLAN,
+  guessSeason,
   handlingSheet,
   levelOf,
   moveCarton,
   orderGroupCartons,
   parseLocation,
   parsePackingListCartons,
+  parseWarehousePlan,
+  placementEmpStkLines,
   rowOrder,
   slotLabel,
   texasLocations,
@@ -232,5 +236,41 @@ describe("corrections manuelles", () => {
 
   it("refuse un casier sans position", () => {
     expect(() => moveCarton(r.placements, 1, "H02")).toThrow(/illisible/);
+  });
+});
+
+describe("exports Texas et plan du dépôt", () => {
+  const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
+  const r = computePlacement(pl.cartons, { start: "H01", rows: H });
+
+  it("EmpStk.csv : une ligne par référence-couleur avec H01/H02/H03, ou une ligne par étagère", () => {
+    const joined = placementEmpStkLines(r.placements, { depot: "000", season: "S27", joined: true });
+    expect(joined[0]).toEqual({ depot: "000", product: "S27SMCHML_C006", colorCode: "006", location: "H01/H02/H03" });
+    const split = placementEmpStkLines(r.placements, { depot: "000", season: "S27", joined: false });
+    expect(split.slice(0, 3).map((l) => l.location)).toEqual(["H01", "H02", "H03"]);
+  });
+
+  it("devine la saison d'après le titre", () => {
+    expect(guessSeason([["MCS S27 LIZAY LOT 1 PACKING LIST"]])).toBe("S27");
+    expect(guessSeason([["FW26 TDH ARETEX PL"]])).toBe("W26");
+    expect(guessSeason([["rien"]])).toBeNull();
+  });
+
+  it("lit le plan du dépôt et ignore les lignes d'exemple", () => {
+    const { rows, errors } = parseWarehousePlan([
+      ["Rangée", "Début", "Fin", "Remarque"],
+      ["H", 1, 175, "EXEMPLE — à remplacer"],
+      ["HH", 1, 170, ""],
+      ["h", 1, 160, "poteaux"],
+      ["HI", 1, 10],
+      ["I", 5, 2],
+    ]);
+    expect(rows).toEqual([{ row: "H", start: 1, end: 160 }, { row: "HH", start: 1, end: 170 }]);
+    expect(errors).toHaveLength(2);
+  });
+
+  it("plan provisoire : A, AA… ZZ de 1 à 175", () => {
+    expect(DEFAULT_WAREHOUSE_PLAN).toHaveLength(52);
+    expect(DEFAULT_WAREHOUSE_PLAN.slice(0, 2).map((r) => r.row)).toEqual(["A", "AA"]);
   });
 });

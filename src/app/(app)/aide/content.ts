@@ -1432,6 +1432,48 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
+        id: "placement-depot",
+        icon: "\ud83e\udde9",
+        title: "Placement dépôt (ranger les cartons d'une packing list)",
+        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk",
+        screen: "/placement-depot",
+        sections: [
+          {
+            lines: [
+              "**Répartition & expédition → Placement dépôt** : GestLog range à votre place les cartons d'une packing list dans les étagères, sans laisser de trou.",
+              "Choisissez la **packing list** (Excel), tapez l'**emplacement de départ** (ex. H01), puis **Calculer le placement**.",
+              "Les cartons préparés pour une boutique et les cartons mélangés sont **mis de côté** : ils se rangent à la main.",
+            ],
+            tip: "Le **prochain départ** est affiché après le calcul : c'est là que démarrera l'arrivage suivant. \ud83e\udde9",
+          },
+          {
+            h: "Comment GestLog range",
+            lines: [
+              "Les étagères sont numérotées de bas en haut, colonne après colonne : H01 au sol, H05 en haut, puis H06 au sol de la colonne suivante. Chaque étagère a 3 cases : G, M, D.",
+              "Une même référence-couleur reste groupée, si possible dans une seule colonne. Les tailles se suivent dans l'ordre (S, M, L…), puis viennent les cartons en double.",
+              "GestLog choisit les références qui remplissent le mieux chaque colonne, comme sur le plan papier.",
+            ],
+          },
+          {
+            h: "Corriger le placement",
+            lines: [
+              "Vue **Étagères** : faites glisser un carton sur un autre pour les **échanger**. Sur téléphone : touchez un carton, puis la case où le mettre.",
+              "Vue **Liste** : changez le casier d'un carton (ex. H12D) et validez avec Entrée.",
+              "Tout est **enregistré automatiquement** : retrouvez le placement dans **Placements enregistrés**.",
+            ],
+            tip: "**Recalculer** repart de zéro et efface les corrections faites à la main.",
+          },
+          {
+            h: "Les fichiers",
+            lines: [
+              "**Feuille de manutention** : onglet « Manutention » (n° de colis → casier, ex. H03G) et onglet « Plan » (les étagères, à imprimer).",
+              "**EmpStk.csv pour Texas** : une ligne par référence-couleur, avec les étagères occupées (ex. H01/H02/H03). Dans Texas : Emplacements de stock → Import emplacement via EmpStk.csv.",
+              "Carte **Plan du dépôt** : importez le fichier Rangée | Début | Fin pour que GestLog connaisse la fin de chaque allée.",
+            ],
+          },
+        ],
+      },
+      {
         id: "photos-etiquettes",
         icon: "\ud83d\udcf7",
         title: "Renommage photos",

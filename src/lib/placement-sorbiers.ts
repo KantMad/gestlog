@@ -13,7 +13,7 @@
 //     sur une position (niveau bas puis haut).
 
 import { canonSize, sizeRank } from "./size-order";
-import { cleanColor } from "./emplacement-stock";
+import { cleanCode, cleanColor, type EmpStkLine } from "./emplacement-stock";
 
 export type Position = "G" | "M" | "D";
 export const POSITIONS: Position[] = ["G", "M", "D"];
@@ -472,4 +472,76 @@ export function texasLocations(placements: Placement[]): { reference: string; co
     .map((e) => ({ ...e, shelves: [...e.shelves].sort((a, b) => rowOrder(a.row, b.row) || a.shelf - b.shelf) }))
     .sort((a, b) => rowOrder(first(a).row, first(b).row) || first(a).shelf - first(b).shelf)
     .map((e) => ({ reference: e.reference, colorCode: e.colorCode, location: e.shelves.map((s) => shelfLabel(s.row, s.shelf)).join("/") }));
+}
+
+/**
+ * Lignes EmpStk.csv (format de l'écran Emplacement stock) pour Texas. `joined` : une ligne
+ * par référence-couleur avec `H01/H02/H03` (décision de l'atelier) ; sinon une ligne par
+ * étagère — à choisir selon ce que l'import Texas accepte (question 8 de la spec).
+ */
+export function placementEmpStkLines(
+  placements: Placement[],
+  opts: { depot: string; season: string; joined: boolean }
+): EmpStkLine[] {
+  const depot = cleanCode(opts.depot);
+  const season = cleanCode(opts.season);
+  return texasLocations(placements).flatMap((t) =>
+    (opts.joined ? [t.location] : t.location.split("/")).map((location) => ({
+      depot,
+      product: `${season}${t.reference}`,
+      colorCode: t.colorCode,
+      location,
+    }))
+  );
+}
+
+/** Saison Texas devinée d'après le titre de la packing list : « MCS S27 LIZAY » → S27. */
+export function guessSeason(sheet: Cell[][]): string | null {
+  for (const r of sheet.slice(0, 25)) for (const c of r ?? []) {
+    const m = norm(c).match(/\b(SS|FW|AW|S|W)(\d{2})\b/);
+    if (m) return `${m[1] === "SS" || m[1] === "S" ? "S" : "W"}${m[2]}`;
+  }
+  return null;
+}
+
+// ─── Plan du dépôt ──────────────────────────────────────────────────────────
+
+/**
+ * Plan provisoire tant que le vrai plan n'est pas importé : toutes les allées simples et
+ * doublées, de 1 à 175 (35 colonnes × 5 étagères, à confirmer).
+ */
+export const DEFAULT_WAREHOUSE_PLAN: WarehouseRow[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  .split("")
+  .flatMap((l) => [{ row: l, start: 1, end: 175 }, { row: l + l, start: 1, end: 175 }]);
+
+/**
+ * Lit le plan du dépôt (modèle docs/modele-plan-depot-sorbiers.xlsx) : colonnes
+ * Rangée | Début | Fin. Les lignes « EXEMPLE » sont ignorées.
+ */
+export function parseWarehousePlan(sheet: Cell[][]): { rows: WarehouseRow[]; errors: string[] } {
+  const h = sheet.findIndex((r) => findCol(r ?? [], /^(RANGEE|ALLEE)/) >= 0);
+  if (h < 0) return { rows: [], errors: ["Colonne « Rangée » introuvable."] };
+  const head = sheet[h];
+  const rc = findCol(head, /^(RANGEE|ALLEE)/);
+  const sc = findCol(head, /^(DEBUT|DE)\b/);
+  const ec = findCol(head, /^(FIN|A)\b/);
+  if (sc < 0 || ec < 0) return { rows: [], errors: ["Colonnes « Début » et « Fin » introuvables."] };
+  const rows: WarehouseRow[] = [];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  sheet.slice(h + 1).forEach((r, i) => {
+    if (!r || r.every((c) => norm(c) === "")) return;
+    if (r.some((c) => /EXEMPLE/.test(norm(c)))) return;
+    const row = norm(r[rc]).replace(/\s/g, "");
+    const start = Number(r[sc]);
+    const end = Number(r[ec]);
+    const line = h + i + 2;
+    if (!/^([A-Z])\1?$/.test(row)) return void errors.push(`Ligne ${line} : rangée « ${r[rc] ?? ""} » illisible.`);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start)
+      return void errors.push(`Ligne ${line} : bornes ${row} incorrectes.`);
+    if (seen.has(row)) return void errors.push(`Ligne ${line} : rangée ${row} en double.`);
+    seen.add(row);
+    rows.push({ row, start, end });
+  });
+  return { rows: rows.sort((a, b) => rowOrder(a.row, b.row)), errors };
 }

@@ -30,6 +30,7 @@ export const APP_SCREENS: { key: string; label: string }[] = [
   { key: "/lancement-commande", label: "Lancement de commande" },
   { key: "/a-vendre", label: "À vendre" },
   { key: "/emplacement-stock", label: "Emplacement stock" },
+  { key: "/placement-depot", label: "Placement dépôt" },
   { key: "/conditionnelle", label: "Vente en conditionnelle" },
   { key: "/controle-commandes", label: "Contrôle commandes" },
   { key: "/controle-tio-texas", label: "Contrôle TIO ↔ Texas" },
@@ -89,6 +90,7 @@ const API_SCREEN_MAP: [string, string[]][] = [
   ["/api/recherche-ean", ["/recherche-ean"]],
   ["/api/photos-etiquettes", ["/photos-etiquettes"]],
   ["/api/emplacement-stock", ["/emplacement-stock"]],
+  ["/api/placement-depot", ["/placement-depot"]],
   ["/api/reassort", ["/reassort"]],
   ["/api/recap", ["/recap"]],
   ["/api/repartition", ["/repartition", "/export"]], // aussi la carte « Récap fournisseurs » des Exports
@@ -147,7 +149,7 @@ export function canAccessScreen(
 // Comptes « entrepôt » : connexion longue (30 jours, sans déconnexion sur inactivité),
 // pour ne pas retaper le code chaque jour sur le téléphone. Réservé aux comptes NON admin
 // dont TOUS les écrans autorisés sont dans cette liste (écrans sans données sensibles).
-const LONG_SESSION_SCREENS = new Set(["/emplacement-stock"]);
+const LONG_SESSION_SCREENS = new Set(["/emplacement-stock", "/placement-depot"]);
 export const LONG_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 jours
 
 export function isLongSessionAccount(role: string, screenAccess: string[] | null): boolean {

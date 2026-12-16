@@ -894,6 +894,29 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   puis **Ouvrir** ou **télécharger EmpStk.csv** depuis un autre poste (carte « Lots
   enregistrés », 50 derniers). « Nouveau lot » repart de zéro sans effacer l'historique.
 
+## Placement dépôt (`/placement-depot`, menu Répartition & expédition)
+- **Rôle** : ranger automatiquement les cartons d'une packing list fournisseur dans les étagères du
+  dépôt de Sorbiers (« Tetris »), puis sortir la **feuille de manutention** et **`EmpStk.csv`**
+  pour Texas. Spécification et règles : [`13-placement-sorbiers.md`](13-placement-sorbiers.md).
+- **Source** : fichier `.xlsx` lu **dans le navigateur** (premier onglet lisible), plan du dépôt
+  (`/api/placement-depot/plan`, table `WarehouseLocationRow`). Calcul 100 % côté navigateur
+  (`computePlacement`, `src/lib/placement-sorbiers.ts`) ; le serveur ne fait qu'enregistrer.
+- **Parcours** : packing list → emplacement de départ (ex. `H01`) → **Calculer** → vue
+  **Étagères** (colonnes de 5 étagères, haut en premier, cases G/M/D colorées par
+  référence-couleur ; glisser-déposer = échange, ou toucher un carton puis une case) ou vue
+  **Liste** (casier modifiable) → **Feuille de manutention** (xlsx, onglets « Manutention » et
+  « Plan ») / **EmpStk.csv** (une ligne par référence-couleur `H01/H02/H03`, ou une ligne par
+  étagère via l'interrupteur — à trancher selon l'import Texas).
+- **Enregistrement** : automatique (1 s après chaque changement) dans `PlacementBatch`
+  (`/api/placement-depot/lots`) ; carte « Placements enregistrés » (50 derniers, **Ouvrir**).
+  Le **prochain départ** du dernier placement est proposé au suivant.
+- **Plan du dépôt** : carte en bas d'écran, import Excel `Rangée | Début | Fin` (remplace tout le
+  plan), modèle vide téléchargeable. Sans plan importé, plan provisoire A…ZZ de 1 à 175.
+- **Accès** : écran `/placement-depot` ; compatible avec la session longue des comptes entrepôt
+  (`LONG_SESSION_SCREENS`).
+- **Pièges** : **Recalculer** efface les corrections manuelles. Cartons boutique / mélangés et
+  cartons d'un autre format que la majorité : listés à part, à ranger à la main.
+
 ## Création produits Texas (`/texas-creation`)
 
 - **Rôle** : produire les deux fichiers d'import produits de Texas Win (produits + descriptions)

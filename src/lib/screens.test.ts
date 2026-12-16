@@ -129,6 +129,7 @@ describe("isLongSessionAccount", () => {
   it("connexion longue seulement pour un compte limité à Emplacement stock", () => {
     expect(isLongSessionAccount("USER", ["/emplacement-stock"])).toBe(true);
     expect(isLongSessionAccount("USER", ["/emplacement-stock", "/export"])).toBe(false);
+    expect(isLongSessionAccount("USER", ["/emplacement-stock", "/placement-depot"])).toBe(true);
     expect(isLongSessionAccount("USER", null)).toBe(false);
     expect(isLongSessionAccount("USER", [])).toBe(false);
     expect(isLongSessionAccount("ADMIN", ["/emplacement-stock"])).toBe(false);

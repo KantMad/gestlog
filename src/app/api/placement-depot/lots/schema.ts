@@ -1,0 +1,63 @@
+import { z } from "zod";
+
+// Un import de packing list avec son placement (voir modèle PlacementBatch).
+
+const Slot = z.object({
+  row: z.string().regex(/^([A-Z])\1?$/),
+  shelf: z.number().int().min(1).max(999),
+  position: z.enum(["G", "M", "D"]),
+  level: z.union([z.literal(1), z.literal(2), z.null()]),
+});
+
+const Carton = z.object({
+  box: z.number().int().positive(),
+  reference: z.string().max(100),
+  colorCode: z.string().max(20),
+  sizes: z.array(z.string().max(20)).max(30),
+  quantities: z.record(z.string().max(20), z.number()),
+  pieces: z.number(),
+  heightCm: z.number().nullable(),
+});
+
+export const LotBody = z.object({
+  fileName: z.string().max(300),
+  depot: z.string().max(20),
+  season: z.string().max(10),
+  start: z.string().max(20),
+  nextFree: z.string().max(20).nullable(),
+  holeCount: z.number().int().min(0),
+  data: z.object({
+    heightCm: z.union([z.literal(40), z.literal(20)]),
+    maxHolesPerColumn: z.number().int().min(0).max(15),
+    texasJoined: z.boolean(),
+    cartons: z.array(Carton).max(2000),
+    excluded: z
+      .array(
+        z.object({
+          box: z.number().int(),
+          reason: z.string().max(200),
+          lines: z.array(z.object({ reference: z.string().max(100), colorCode: z.string().max(20), pieces: z.number() })).max(50),
+        })
+      )
+      .max(500),
+    placements: z
+      .array(
+        z.object({
+          box: z.number().int().positive(),
+          reference: z.string().max(100),
+          colorCode: z.string().max(20),
+          sizes: z.array(z.string().max(20)).max(30),
+          pieces: z.number(),
+          slot: Slot,
+        })
+      )
+      .max(2000),
+  }),
+});
+
+export type LotInput = z.infer<typeof LotBody>;
+
+export const lotCounts = (d: LotInput) => ({
+  cartonCount: d.data.cartons.length,
+  placedCount: d.data.placements.length,
+});
