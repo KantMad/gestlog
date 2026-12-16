@@ -909,7 +909,15 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   étagère via l'interrupteur — à trancher selon l'import Texas).
 - **Enregistrement** : automatique (1 s après chaque changement) dans `PlacementBatch`
   (`/api/placement-depot/lots`) ; carte « Placements enregistrés » (50 derniers, **Ouvrir**).
-  Le **prochain départ** du dernier placement est proposé au suivant.
+  Départ proposé : la **première étagère entièrement libre** après le dernier placement.
+- **Étagères occupées** : les cartons des placements enregistrés occupent leurs cases tant qu'ils
+  ne sont pas **Sortis** (bouton dans « Placements enregistrés », annulable par **Remettre**) ;
+  carte « Étagères occupées » pour marquer / libérer une plage (`H01-H20`, `H`) — stock d'avant
+  l'outil. Cases sautées au calcul, grisées dans la vue Étagères (`/api/placement-depot/occupation`).
+- **Contrôle** : carte recalculée à chaque correction — colis tous traités, pièces (Qty, TOTAL,
+  récapitulatif taille par taille), cases, et regroupement de chaque référence-couleur avec la
+  raison quand elle n'est pas d'un seul bloc dans une seule colonne (cadre orange/rouge sur les
+  cartons concernés).
 - **Plan du dépôt** : carte en bas d'écran, import Excel `Rangée | Début | Fin` (remplace tout le
   plan), modèle vide téléchargeable. Sans plan importé : le plan relevé par l'équipe le
   16/12/2026 (`DEFAULT_WAREHOUSE_PLAN`, A…QQ, 01 à 35 ou 30).

@@ -1,10 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   cartonHeight,
+  checkPlacement,
   columnOf,
   columnsFrom,
   computePlacement,
   DEFAULT_WAREHOUSE_PLAN,
+  firstFreeShelf,
   guessSeason,
   handlingSheet,
   levelOf,
@@ -12,8 +14,11 @@ import {
   orderGroupCartons,
   parseLocation,
   parsePackingListCartons,
+  parseShelfRange,
   parseWarehousePlan,
   placementEmpStkLines,
+  positionKey,
+  releasedAfterEdit,
   rowOrder,
   slotLabel,
   texasLocations,
@@ -282,5 +287,129 @@ describe("exports Texas et plan du dépôt", () => {
     expect(real.placements.filter((p) => p.slot.row === "HH")).toHaveLength(57);
     expect(real.holes).toHaveLength(0);
     expect(real.nextFree && slotLabel(real.nextFree)).toBe("HH20G");
+  });
+});
+
+describe("contrôle de la packing list (Lizay lot 1)", () => {
+  const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
+
+  it("lit ce que la packing list annonce : 170 cartons, 5317 pièces, le récapitulatif par taille", () => {
+    expect(pl.control.declaredCartons).toBe(170);
+    expect(pl.control.declaredPieces).toBe(5317);
+    expect(pl.control.countedPieces).toBe(5317);
+    expect(pl.control.qtyMismatches).toEqual([]);
+    expect(pl.control.recap?.find((r) => r.reference === "SMCHML_C006" && r.colorCode === "006")?.quantities).toEqual({
+      S: 13, M: 49, L: 69, XL: 70, "2XL": 36, "3XL": 16, "4XL": 3,
+    });
+  });
+
+  it("le placement calculé passe tous les contrôles, sans erreur ni avertissement", () => {
+    const r = computePlacement(pl.cartons, { start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    const c = checkPlacement({ ...pl, placements: r.placements, heightCm: r.heightCm, start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    expect(c.issues).toEqual([]);
+    expect(c.counts).toMatchObject({ boxes: 170, placed: 162, excluded: 8, piecesRead: 5317 });
+    expect(c.counts.piecesPlaced + c.counts.piecesAside).toBe(5317);
+    expect(c.groupsOk).toBe(c.groups);
+  });
+
+  it("repère une colonne de taille mal lue (Qty ≠ tailles) et l'écart au récapitulatif", () => {
+    const sheet = LIZAY_LOT1_SHEET.map((r) => [...r]);
+    const row = sheet.findIndex((r) => r[0] === 1);
+    sheet[row][8] = 30; // CTN 1 : 30 XL au lieu de 37, Qty reste à 37
+    const p2 = parsePackingListCartons(sheet);
+    const r = computePlacement(p2.cartons, { start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    const c = checkPlacement({ ...p2, placements: r.placements, heightCm: r.heightCm, start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    const msgs = c.issues.filter((i) => i.level === "error").map((i) => i.message);
+    expect(msgs.some((m) => m.includes("CTN 1") && m.includes("Qty indique 37"))).toBe(true);
+    expect(msgs.some((m) => m.includes("TOTAL") && m.includes("écart -7"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("SMCHML_C006/006") && m.includes("XL : 63 au lieu de 70"))).toBe(true);
+  });
+
+  it("repère un carton oublié par rapport au nombre annoncé", () => {
+    const sheet = LIZAY_LOT1_SHEET.filter((r) => r[0] !== 57);
+    const p2 = parsePackingListCartons(sheet);
+    const r = computePlacement(p2.cartons, { start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    const c = checkPlacement({ ...p2, placements: r.placements, heightCm: r.heightCm, start: "H01", rows: DEFAULT_WAREHOUSE_PLAN });
+    expect(c.issues.some((i) => i.level === "error" && i.message.includes("annonce 170 cartons, GestLog en a lu 169"))).toBe(true);
+    expect(c.issues.some((i) => i.message.includes("Numéros de colis absents") && i.boxes?.includes(57))).toBe(true);
+  });
+});
+
+describe("contrôle du regroupement", () => {
+  const rows = H;
+  const run = (cs: Carton[], start = "H01", occupied?: Set<string>) => {
+    const r = computePlacement(cs, { start, rows, occupied });
+    return { r, check: (placements = r.placements) => checkPlacement({ cartons: cs, excluded: [], placements, heightCm: r.heightCm, start, rows, occupied }) };
+  };
+  const groupWarnings = (c: ReturnType<typeof checkPlacement>) => c.issues.filter((i) => i.topic === "groupe").map((i) => i.message);
+
+  it("une référence plus grande qu'une colonne : avertissement avec la raison", () => {
+    const { check } = run(group("A", 20, 1));
+    expect(groupWarnings(check())).toEqual(["A/001 : sur 2 colonnes (H01–H05 puis H06–H10), parce que 20 cartons, c'est plus qu'une colonne (15 places)."]);
+  });
+
+  it("une référence coupée pour ne pas laisser de trous : avertissement avec la raison", () => {
+    const { check } = run([...group("A", 10, 1), ...group("B", 10, 20)]);
+    const w = groupWarnings(check());
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatch(/^B\/001 : sur 2 colonnes \(H01–H05 puis H06–H10\), parce que aucune autre combinaison/);
+  });
+
+  it("un départ au milieu d'une colonne", () => {
+    const { check } = run(group("A", 10, 1), "H03");
+    expect(groupWarnings(check())[0]).toContain("le départ H03 tombe au milieu de la colonne H01–H05 (9 places seulement)");
+  });
+
+  it("une colonne en partie occupée par un autre lot", () => {
+    const occupied = new Set(["H01G", "H01M", "H01D", "H02G", "H02M", "H02D"]);
+    const { r, check } = run(group("A", 12, 1), "H01", occupied);
+    expect(r.placements[0].slot.shelf).toBe(3); // saute les cases occupées
+    expect(groupWarnings(check())[0]).toContain("la colonne H01–H05 est en partie occupée par un autre lot (9 places libres sur 15)");
+  });
+
+  it("une correction à la main qui coupe le bloc ou casse l'ordre des tailles", () => {
+    const { r, check } = run([...group("A", 5, 1), ...group("B", 5, 20)]);
+    const swapped = moveCarton(r.placements, 1, slotLabel(r.placements.find((p) => p.box === 24)!.slot));
+    const w = groupWarnings(check(swapped));
+    expect(w.some((m) => m.startsWith("A/001 : pas d'un seul bloc") && m.includes("déplacé à la main"))).toBe(true);
+    const sizes = [carton(1, ["S"]), carton(2, ["M"]), carton(3, ["L"])];
+    const s = run(sizes);
+    const reordered = moveCarton(s.r.placements, 1, slotLabel(s.r.placements[2].slot));
+    expect(groupWarnings(s.check(reordered))[0]).toContain("tailles pas dans l'ordre");
+  });
+
+  it("signale deux cartons dans la même case et une case déjà occupée", () => {
+    const { r } = run(group("A", 3, 1));
+    const clash = r.placements.map((p) => (p.box === 2 ? { ...p, slot: r.placements[0].slot } : p));
+    const c = checkPlacement({ cartons: group("A", 3, 1), excluded: [], placements: clash, heightCm: 40, start: "H01", rows, occupied: new Set(["H01G"]) });
+    expect(c.issues.some((i) => i.level === "error" && i.message.startsWith("H01G contient 2 cartons"))).toBe(true);
+    expect(c.issues.some((i) => i.level === "error" && i.message.includes("déjà occupée"))).toBe(true);
+  });
+});
+
+describe("occupation du dépôt", () => {
+  it("lit une plage d'étagères", () => {
+    const plan = DEFAULT_WAREHOUSE_PLAN;
+    expect(parseShelfRange("H01-H20", plan)).toEqual({ row: "H", from: 1, to: 20 });
+    expect(parseShelfRange("h 5 à 10", plan)).toEqual({ row: "H", from: 5, to: 10 });
+    expect(parseShelfRange("HH", plan)).toEqual({ row: "HH", from: 1, to: 35 });
+    expect(parseShelfRange("A12", plan)).toEqual({ row: "A", from: 12, to: 12 });
+    expect(parseShelfRange("H40", plan)).toBeNull();
+    expect(parseShelfRange("Z1", plan)).toBeNull();
+  });
+
+  it("propose la première étagère entièrement libre", () => {
+    const plan = [{ row: "H", start: 1, end: 10 }, { row: "HH", start: 1, end: 10 }];
+    const occ = new Set(["H01G", "H01M", "H01D", "H02M"]);
+    expect(firstFreeShelf(plan, occ)).toBe("H03");
+    expect(firstFreeShelf(plan, occ, "H09")).toBe("H09");
+    expect(positionKey({ row: "H", shelf: 3, position: "G" })).toBe("H03G");
+  });
+
+  it("un carton libéré puis déplacé reprend sa place ; les autres restent libérés", () => {
+    const r = computePlacement(group("A", 3, 1), { start: "H01", rows: H });
+    const moved = moveCarton(r.placements, 1, "H09D");
+    expect(releasedAfterEdit(r.placements, moved, [1, 2])).toEqual([2]);
+    expect(releasedAfterEdit(r.placements, r.placements.slice(1), [1, 2])).toEqual([2]);
   });
 });

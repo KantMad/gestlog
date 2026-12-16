@@ -23,6 +23,7 @@ export async function GET() {
         placedCount: true,
         holeCount: true,
         nextFree: true,
+        releasedBoxes: true,
         createdBy: true,
         createdAt: true,
         updatedAt: true,

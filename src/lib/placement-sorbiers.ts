@@ -36,7 +36,21 @@ export interface Carton {
 export interface ExcludedCarton {
   box: number;
   reason: string;
-  lines: { reference: string; colorCode: string; pieces: number }[];
+  lines: { reference: string; colorCode: string; pieces: number; quantities?: Record<string, number> }[];
+}
+
+/** Ce que la packing list annonce elle-même, pour vérifier que rien n'a été perdu à la lecture. */
+export interface PackingListControl {
+  /** « Cartons | | 170 » au-dessus du tableau. */
+  declaredCartons: number | null;
+  /** Pièces de la ligne TOTAL du tableau des cartons. */
+  declaredPieces: number | null;
+  /** Pièces lues dans les colonnes de tailles (cartons rangés et mis de côté). */
+  countedPieces: number;
+  /** Lignes dont la colonne Qty ne correspond pas à la somme des tailles lues. */
+  qtyMismatches: { box: number; reference: string; colorCode: string; qty: number; counted: number }[];
+  /** Tableau récapitulatif par référence-couleur et par taille, sous le total (null s'il n'y en a pas). */
+  recap: { reference: string; colorCode: string; quantities: Record<string, number> }[] | null;
 }
 
 export interface PackingListCartons {
@@ -45,6 +59,7 @@ export interface PackingListCartons {
   excluded: ExcludedCarton[];
   /** Tailles des colonnes, dans l'ordre de la feuille. */
   sizeColumns: string[];
+  control: PackingListControl;
 }
 
 type Cell = string | number | null | undefined;
@@ -98,28 +113,32 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
   const qtyCol = findCol(header, /^(QTY|QTE|QUANTITE|TOTAL)/);
   if (refCol < 0 || colorCol < 0) throw new Error("Packing list : colonnes référence / couleur introuvables.");
 
-  // Colonnes de tailles : après la couleur, avant la quantité totale.
-  const last = qtyCol > colorCol ? qtyCol : header.length;
-  const sizeCols: { col: number; size: string }[] = [];
-  for (let j = colorCol + 1; j < last; j++) {
-    if (isLetterSize(above[j])) sizeCols.push({ col: j, size: canonSize(norm(above[j])) });
-    else if (isSize(header[j])) sizeCols.push({ col: j, size: canonSize(norm(header[j])) });
-  }
+  const sizeCols = sizeColumnsOf(header, above);
   if (!sizeCols.length) throw new Error("Packing list : aucune colonne de taille reconnue.");
 
-  // Format par défaut : « Carton dimension | | 60*40*40 » au-dessus du tableau.
+  // Format par défaut : « Carton dimension | | 60*40*40 » au-dessus du tableau ;
+  // nombre de cartons annoncé : « Cartons | | 170 ».
   let defaultHeight: number | null = null;
+  let declaredCartons: number | null = null;
   for (const r of sheet.slice(0, h)) {
     const c = findCol(r ?? [], /^CARTON DIMENSION/);
     if (c >= 0) defaultHeight = cartonHeight((r ?? []).slice(c + 1).find((v) => norm(v) !== ""));
+    const n = findCol(r ?? [], /^(CARTONS|NB CARTONS|NOMBRE DE CARTONS|TOTAL CARTONS)$/);
+    if (n >= 0) {
+      const v = Number((r ?? []).slice(n + 1).find((x) => norm(x) !== ""));
+      if (Number.isInteger(v) && v > 0) declaredCartons = v;
+    }
   }
+  const qtyMismatches: PackingListControl["qtyMismatches"] = [];
+  let lastBoxRow = h;
 
   type Line = { client: string; reference: string; colorCode: string; quantities: Record<string, number>; pieces: number; heightCm: number | null };
   const byBox = new Map<number, Line[]>();
-  for (const r of sheet.slice(h + 1)) {
+  for (const [i, r] of sheet.slice(h + 1).entries()) {
     if (!r) continue;
     const box = Number(norm(r[boxCol]));
-    if (!Number.isInteger(box) || box <= 0) continue; // sous-totaux, TOTAL, lignes vides
+    if (!Number.isInteger(box) || box <= 0) continue; // sous-totaux, TOTAL, récapitulatif, lignes vides
+    lastBoxRow = h + 1 + i;
     const quantities: Record<string, number> = {};
     let pieces = 0;
     for (const { col, size } of sizeCols) {
@@ -137,13 +156,16 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
       pieces,
       heightCm: (dimsCol >= 0 ? cartonHeight(r[dimsCol]) : null) ?? defaultHeight,
     };
+    const qty = qtyCol >= 0 ? Number(r[qtyCol]) : NaN;
+    if (Number.isFinite(qty) && norm(r[qtyCol]) !== "" && qty !== pieces)
+      qtyMismatches.push({ box, reference: line.reference, colorCode: line.colorCode, qty, counted: pieces });
     byBox.set(box, [...(byBox.get(box) ?? []), line]);
   }
 
   const cartons: Carton[] = [];
   const excluded: ExcludedCarton[] = [];
   for (const [box, lines] of [...byBox].sort((a, b) => a[0] - b[0])) {
-    const summary = lines.map((l) => ({ reference: l.reference, colorCode: l.colorCode, pieces: l.pieces }));
+    const summary = lines.map((l) => ({ reference: l.reference, colorCode: l.colorCode, pieces: l.pieces, quantities: l.quantities }));
     const client = lines.find((l) => l.client)?.client;
     const refs = new Set(lines.map((l) => `${l.reference}|${l.colorCode}`));
     if (client) excluded.push({ box, reason: `préparé pour une boutique (${client})`, lines: summary });
@@ -163,7 +185,67 @@ export function parsePackingListCartons(sheet: Cell[][]): PackingListCartons {
       });
     }
   }
-  return { cartons, excluded, sizeColumns: sizeCols.map((s) => s.size) };
+  // Ligne TOTAL juste après le dernier carton ; le récapitulatif éventuel est en dessous.
+  let declaredPieces: number | null = null;
+  const totalRow = sheet.findIndex((r, i) => i > lastBoxRow && (r ?? []).slice(0, colorCol + 1).some((c) => norm(c) === "TOTAL"));
+  if (totalRow >= 0 && qtyCol >= 0) {
+    const q = Number(sheet[totalRow][qtyCol]);
+    if (q > 0) declaredPieces = q;
+  }
+  const countedPieces = [...byBox.values()].flat().reduce((s, l) => s + l.pieces, 0);
+  return {
+    cartons,
+    excluded,
+    sizeColumns: sizeCols.map((s) => s.size),
+    control: {
+      declaredCartons,
+      declaredPieces,
+      countedPieces,
+      qtyMismatches,
+      recap: totalRow >= 0 ? readRecap(sheet.slice(totalRow + 1)) : null,
+    },
+  };
+}
+
+/** Colonnes de tailles : après la couleur, avant la quantité totale (tailles lettres du dessus en priorité). */
+function sizeColumnsOf(header: Cell[], above: Cell[]): { col: number; size: string }[] {
+  const colorCol = findCol(header, /^(COLOR|COLOUR|COULEUR|COLORIS)/, /DESCR|LIBELLE/);
+  const qtyCol = findCol(header, /^(QTY|QTE|QUANTITE|TOTAL)/);
+  const last = qtyCol > colorCol ? qtyCol : header.length;
+  const cols: { col: number; size: string }[] = [];
+  for (let j = colorCol + 1; j < last; j++) {
+    if (isLetterSize(above[j])) cols.push({ col: j, size: canonSize(norm(above[j])) });
+    else if (isSize(header[j])) cols.push({ col: j, size: canonSize(norm(header[j])) });
+  }
+  return cols;
+}
+
+/**
+ * Tableau récapitulatif sous le total (Lizay : une ligne par référence-couleur, pièces par
+ * taille). Il sert à vérifier, taille par taille, que les cartons contiennent bien tout.
+ */
+function readRecap(rows: Cell[][]): PackingListControl["recap"] {
+  const h = rows.findIndex((r) => findCol(r ?? [], /PRODUCT REF|^REF|^REFERENCE|CODE PRODUIT/) >= 0);
+  if (h < 0) return null;
+  const header = rows[h];
+  const refCol = findCol(header, /PRODUCT REF|^REF|^REFERENCE|CODE PRODUIT/);
+  const colorCol = findCol(header, /^(COLOR|COLOUR|COULEUR|COLORIS)/, /DESCR|LIBELLE/);
+  if (colorCol < 0) return null;
+  const sizeCols = sizeColumnsOf(header, rows[h - 1] ?? []);
+  if (!sizeCols.length) return null;
+  const byKey = new Map<string, { reference: string; colorCode: string; quantities: Record<string, number> }>();
+  for (const r of rows.slice(h + 1)) {
+    const reference = cleanRef(r?.[refCol]);
+    if (!r || !reference || reference === "TOTAL") continue;
+    const colorCode = cleanColor(String(r[colorCol] ?? ""));
+    const e = byKey.get(`${reference}|${colorCode}`) ?? { reference, colorCode, quantities: {} };
+    for (const { col, size } of sizeCols) {
+      const q = Number(r[col]);
+      if (q > 0) e.quantities[size] = (e.quantities[size] ?? 0) + q;
+    }
+    byKey.set(`${reference}|${colorCode}`, e);
+  }
+  return byKey.size ? [...byKey.values()] : null;
 }
 
 // ─── Le dépôt ───────────────────────────────────────────────────────────────
@@ -213,12 +295,28 @@ export function parseLocation(input: string): { row: string; shelf: number; posi
   };
 }
 
+/** Case d'une étagère, sans le niveau bas / haut : « H03G ». Unité du suivi d'occupation. */
+export const positionKey = (s: { row: string; shelf: number; position: Position }) => `${shelfLabel(s.row, s.shelf)}${s.position}`;
+
+/** Colonne d'une place : « H|2 » (allée + n° de colonne). */
+export const columnKey = (s: { row: string; shelf: number }) => `${s.row}|${columnOf(s.shelf)}`;
+
+/** Étagères d'une colonne, bornées par le plan : « H06–H10 ». */
+export function columnLabel(row: string, col: number, rows: WarehouseRow[]): string {
+  const b = rows.find((r) => r.row === row);
+  const first = Math.max((col - 1) * SHELVES_PER_COLUMN + 1, b?.start ?? 1);
+  const last = Math.min(col * SHELVES_PER_COLUMN, b?.end ?? Infinity);
+  return `${shelfLabel(row, first)}–${shelfLabel(row, last)}`;
+}
+
 /**
  * Colonnes à remplir, à partir de l'emplacement de départ, en enchaînant les allées
  * dans l'ordre du dépôt. Chaque colonne = liste ordonnée de places : étagère par
  * étagère de bas en haut, puis G, M, D (et bas/haut pour les cartons de 20 cm).
+ * Les cases déjà occupées (`occupied`, clés « H03G ») sont sautées ; une colonne
+ * entièrement occupée disparaît.
  */
-export function columnsFrom(rows: WarehouseRow[], start: string, stack: 1 | 2): Slot[][] {
+export function columnsFrom(rows: WarehouseRow[], start: string, stack: 1 | 2, occupied?: ReadonlySet<string>): Slot[][] {
   const loc = parseLocation(start);
   if (!loc) throw new Error(`Emplacement de départ illisible : « ${start} » (ex. H01, MM12).`);
   const sorted = [...rows].filter((r) => r.end >= r.start).sort((a, b) => rowOrder(a.row, b.row));
@@ -238,8 +336,10 @@ export function columnsFrom(rows: WarehouseRow[], start: string, stack: 1 | 2): 
         current = [];
         currentCol = columnOf(n);
       }
-      for (const position of POSITIONS)
+      for (const position of POSITIONS) {
+        if (occupied?.has(positionKey({ row: r.row.toUpperCase(), shelf: n, position }))) continue;
         for (let l = 1; l <= stack; l++) current.push({ row: r.row.toUpperCase(), shelf: n, position, level: stack === 2 ? (l as 1 | 2) : null });
+      }
     }
     if (current.length) columns.push(current);
   }
@@ -266,6 +366,8 @@ export interface PlacementOptions {
    * colonnes. Défaut 2 (sur le plan Lizay, l'équipe laisse 1 trou en colonne 1).
    */
   maxHolesPerColumn?: number;
+  /** Cases déjà occupées par d'autres lots ou du stock plus ancien (clés « H03G »). */
+  occupied?: ReadonlySet<string>;
 }
 
 export interface PlacementResult {
@@ -356,7 +458,7 @@ export function computePlacement(cartons: Carton[], opts: PlacementOptions): Pla
   }
   let queue: Group[] = [...byKey].map(([key, cs]) => ({ key, cartons: orderGroupCartons(cs), continuation: false }));
 
-  const columns = columnsFrom(opts.rows, opts.start, heightCm === 20 ? 2 : 1);
+  const columns = columnsFrom(opts.rows, opts.start, heightCm === 20 ? 2 : 1, opts.occupied);
   const placements: Placement[] = [];
   const holes: Slot[] = [];
   let lastColumn = -1;
@@ -446,6 +548,360 @@ export function moveCarton(placements: Placement[], box: number, target: string)
   return placements.map((p) =>
     p.box === box ? { ...p, slot: to } : occupant && p.box === occupant.box ? { ...p, slot: from.slot } : p
   );
+}
+
+// ─── Contrôle du placement ──────────────────────────────────────────────────
+
+export interface PlacementIssue {
+  /** error : quelque chose manque ou est faux, à corriger ; warning : à savoir, avec la raison. */
+  level: "error" | "warning";
+  topic: "colis" | "pieces" | "place" | "groupe";
+  message: string;
+  /** Référence-couleur concernée (« SMCHML_C006|6 »), pour la mettre en évidence. */
+  key?: string;
+  boxes?: number[];
+}
+
+export interface PlacementCheck {
+  issues: PlacementIssue[];
+  counts: {
+    /** Cartons lus (rangés + mis de côté). */
+    boxes: number;
+    placed: number;
+    excluded: number;
+    otherFormat: number;
+    unplaced: number;
+    piecesRead: number;
+    piecesPlaced: number;
+    piecesAside: number;
+  };
+  /** Cartons d'un autre format que celui rangé : à placer à la main. */
+  otherFormat: Carton[];
+  /** Cartons du bon format sans casier. */
+  unplaced: Carton[];
+  /** Références-couleurs rangées d'un seul bloc, dans une seule colonne. */
+  groupsOk: number;
+  groups: number;
+}
+
+export interface CheckInput {
+  cartons: Carton[];
+  excluded: ExcludedCarton[];
+  control?: PackingListControl | null;
+  placements: Placement[];
+  heightCm: 40 | 20;
+  start: string;
+  rows: WarehouseRow[];
+  occupied?: ReadonlySet<string>;
+  maxHolesPerColumn?: number;
+}
+
+const refLabel = (reference: string, colorCode: string) => `${reference}/${colorCode}`;
+const ctn = (boxes: number[]) => `CTN ${[...boxes].sort((a, b) => a - b).join(", ")}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
+
+/**
+ * Vérifie un placement (calculé puis éventuellement corrigé à la main) :
+ *  1. tous les colis de la packing list sont traités (rangés, ou mis de côté avec une raison) ;
+ *  2. aucune pièce ne manque (colonne Qty, ligne TOTAL, récapitulatif par taille) ;
+ *  3. chaque carton a une case à lui, dans le plan, libre ;
+ *  4. chaque référence-couleur est d'un seul bloc, dans une seule colonne, tailles dans
+ *     l'ordre — sinon un avertissement dit laquelle et pourquoi.
+ */
+export function checkPlacement(input: CheckInput): PlacementCheck {
+  const { cartons, excluded, control, placements, heightCm, rows } = input;
+  const issues: PlacementIssue[] = [];
+  const stack: 1 | 2 = heightCm === 20 ? 2 : 1;
+  const maxHoles = input.maxHolesPerColumn ?? 2;
+
+  // ── 1. Colis ──
+  const placedBoxes = new Map<number, Placement[]>();
+  for (const p of placements) placedBoxes.set(p.box, [...(placedBoxes.get(p.box) ?? []), p]);
+  const cartonByBox = new Map(cartons.map((c) => [c.box, c]));
+  const otherFormat = cartons.filter((c) => !placedBoxes.has(c.box) && (c.heightCm ?? 40) !== heightCm);
+  const unplaced = cartons.filter((c) => !placedBoxes.has(c.box) && (c.heightCm ?? 40) === heightCm);
+  const allBoxes = [...new Set([...cartons.map((c) => c.box), ...excluded.map((e) => e.box)])].sort((a, b) => a - b);
+
+  if (control?.declaredCartons && control.declaredCartons !== allBoxes.length)
+    issues.push({
+      level: "error",
+      topic: "colis",
+      message: `La packing list annonce ${control.declaredCartons} cartons, GestLog en a lu ${allBoxes.length}. Vérifiez qu'aucune ligne n'a été oubliée.`,
+    });
+  const max = allBoxes.at(-1) ?? 0;
+  if (max > 0 && max <= 5000) {
+    const have = new Set(allBoxes);
+    const missing: number[] = [];
+    for (let b = 1; b <= max; b++) if (!have.has(b)) missing.push(b);
+    if (missing.length)
+      issues.push({
+        level: "warning",
+        topic: "colis",
+        message: `Numéros de colis absents de la packing list : ${missing.slice(0, 20).join(", ")}${missing.length > 20 ? "…" : ""}. À vérifier avec le fournisseur.`,
+        boxes: missing,
+      });
+  }
+  if (unplaced.length)
+    issues.push({
+      level: "error",
+      topic: "colis",
+      message: `${plural(unplaced.length, "carton")} sans casier (${ctn(unplaced.map((c) => c.box))}) : plus de place dans le plan du dépôt à partir du départ choisi.`,
+      boxes: unplaced.map((c) => c.box),
+    });
+  if (otherFormat.length)
+    issues.push({
+      level: "warning",
+      topic: "colis",
+      message: `${plural(otherFormat.length, "carton")} d'un autre format que ${heightCm} cm (${ctn(otherFormat.map((c) => c.box))}) : à ranger à la main.`,
+      boxes: otherFormat.map((c) => c.box),
+    });
+  for (const [box, ps] of placedBoxes) {
+    const c = cartonByBox.get(box);
+    if (!c)
+      issues.push({ level: "error", topic: "colis", message: `CTN ${box} est rangé mais n'est pas dans la packing list.`, boxes: [box] });
+    else if (ps.length > 1)
+      issues.push({ level: "error", topic: "colis", message: `CTN ${box} est rangé ${ps.length} fois (${ps.map((p) => slotLabel(p.slot)).join(", ")}).`, boxes: [box] });
+    else if (ps[0].reference !== c.reference || ps[0].colorCode !== c.colorCode || ps[0].pieces !== c.pieces)
+      issues.push({ level: "error", topic: "colis", message: `CTN ${box} : le placement ne correspond plus à la packing list (référence ou pièces).`, boxes: [box] });
+  }
+
+  // ── 2. Pièces ──
+  const piecesOf = (cs: { pieces: number }[]) => cs.reduce((s, c) => s + c.pieces, 0);
+  const piecesExcluded = excluded.reduce((s, e) => s + piecesOf(e.lines), 0);
+  const piecesRead = piecesOf(cartons) + piecesExcluded;
+  const piecesPlaced = piecesOf(placements.filter((p) => cartonByBox.has(p.box)));
+  const piecesAside = piecesOf(otherFormat) + piecesOf(unplaced) + piecesExcluded;
+  if (piecesPlaced + piecesAside !== piecesRead)
+    issues.push({
+      level: "error",
+      topic: "pieces",
+      message: `${piecesRead} pièces lues, mais ${piecesPlaced} rangées + ${piecesAside} mises de côté = ${piecesPlaced + piecesAside}.`,
+    });
+  for (const m of control?.qtyMismatches ?? [])
+    issues.push({
+      level: "error",
+      topic: "pieces",
+      message: `CTN ${m.box} (${refLabel(m.reference, m.colorCode)}) : la colonne Qty indique ${m.qty} pièces, les tailles lues en donnent ${m.counted}. Une colonne de taille n'a peut-être pas été reconnue.`,
+      key: `${m.reference}|${m.colorCode}`,
+      boxes: [m.box],
+    });
+  if (control?.declaredPieces != null && control.declaredPieces !== control.countedPieces)
+    issues.push({
+      level: "error",
+      topic: "pieces",
+      message: `Ligne TOTAL de la packing list : ${control.declaredPieces} pièces ; GestLog en a lu ${control.countedPieces} (écart ${control.countedPieces - control.declaredPieces}).`,
+    });
+  if (control?.recap) {
+    // Quantités par référence-couleur et par taille dans les cartons (rangés et mis de côté).
+    const got = new Map<string, Record<string, number>>();
+    const add = (k: string, qs: Record<string, number>) => {
+      const e = got.get(k) ?? {};
+      for (const [size, q] of Object.entries(qs)) e[size] = (e[size] ?? 0) + q;
+      got.set(k, e);
+    };
+    for (const c of cartons) add(`${c.reference}|${c.colorCode}`, c.quantities);
+    for (const e of excluded) for (const l of e.lines) add(`${l.reference}|${l.colorCode}`, l.quantities ?? {});
+    const recapKeys = new Set<string>();
+    for (const r of control.recap) {
+      const k = `${r.reference}|${r.colorCode}`;
+      recapKeys.add(k);
+      const have = got.get(k) ?? {};
+      const diffs = [...new Set([...Object.keys(r.quantities), ...Object.keys(have)])]
+        .sort((a, b) => sizeRank(a) - sizeRank(b))
+        .filter((size) => (r.quantities[size] ?? 0) !== (have[size] ?? 0))
+        .map((size) => `${size} : ${have[size] ?? 0} au lieu de ${r.quantities[size] ?? 0}`);
+      if (diffs.length)
+        issues.push({
+          level: "error",
+          topic: "pieces",
+          message: `${refLabel(r.reference, r.colorCode)} : les cartons ne correspondent pas au récapitulatif (${diffs.join(" ; ")}).`,
+          key: k,
+        });
+    }
+    for (const k of got.keys())
+      if (!recapKeys.has(k))
+        issues.push({
+          level: "error",
+          topic: "pieces",
+          message: `${refLabel(...(k.split("|") as [string, string]))} est dans les cartons mais pas dans le récapitulatif de la packing list.`,
+          key: k,
+        });
+  }
+
+  // ── 3. Cases ──
+  const bySlot = new Map<string, Placement[]>();
+  for (const p of placements) bySlot.set(slotLabel(p.slot), [...(bySlot.get(slotLabel(p.slot)) ?? []), p]);
+  for (const [label, ps] of bySlot)
+    if (ps.length > 1)
+      issues.push({ level: "error", topic: "place", message: `${label} contient ${ps.length} cartons (${ctn(ps.map((p) => p.box))}).`, boxes: ps.map((p) => p.box) });
+  for (const p of placements) {
+    const b = rows.find((r) => r.row === p.slot.row);
+    if (!b || p.slot.shelf < b.start || p.slot.shelf > b.end)
+      issues.push({ level: "error", topic: "place", message: `CTN ${p.box} est en ${slotLabel(p.slot)}, qui n'existe pas dans le plan du dépôt.`, boxes: [p.box] });
+    else if (input.occupied?.has(positionKey(p.slot)))
+      issues.push({ level: "error", topic: "place", message: `CTN ${p.box} est en ${slotLabel(p.slot)}, une case déjà occupée par un autre lot.`, boxes: [p.box] });
+  }
+
+  // ── 4. Regroupement ──
+  let walk: Slot[] = [];
+  let natural: Slot[][] = [];
+  try {
+    walk = columnsFrom(rows, input.start, stack, input.occupied).flat();
+    natural = columnsFrom(rows, input.start, stack);
+  } catch {
+    /* départ illisible : le contrôle de regroupement se contente des colonnes */
+  }
+  const walkIndex = new Map(walk.map((s, i) => [slotLabel(s), i]));
+  const naturalSize = new Map(natural.map((c) => [columnKey(c[0]), c.length]));
+  const fullColumn = SHELVES_PER_COLUMN * POSITIONS.length * stack;
+  const freeIn = (key: string) => walk.filter((s) => columnKey(s) === key).length;
+  const occupantAt = new Map(placements.map((p) => [slotLabel(p.slot), p]));
+
+  const groups = new Map<string, Placement[]>();
+  for (const p of placements) {
+    if (!cartonByBox.has(p.box)) continue;
+    const k = `${p.reference}|${p.colorCode}`;
+    groups.set(k, [...(groups.get(k) ?? []), p]);
+  }
+  let groupsOk = 0;
+  for (const [k, ps] of groups) {
+    const [reference, colorCode] = k.split("|");
+    const name = refLabel(reference, colorCode);
+    const boxes = ps.map((p) => p.box);
+    let ok = true;
+    const warn = (message: string) => {
+      ok = false;
+      issues.push({ level: "warning", topic: "groupe", message: `${name} : ${message}`, key: k, boxes });
+    };
+
+    // Cartons de la référence restés hors des étagères.
+    const left = [...otherFormat, ...unplaced].filter((c) => `${c.reference}|${c.colorCode}` === k);
+    if (left.length)
+      warn(
+        `${plural(left.length, "carton")} (${ctn(left.map((c) => c.box))}) ne ${left.length > 1 ? "sont" : "est"} pas rangé${left.length > 1 ? "s" : ""} avec les autres : ${
+          left.every((c) => (c.heightCm ?? 40) !== heightCm) ? "autre format de carton" : "plus de place dans le plan"
+        }.`
+      );
+
+    const idx = ps.map((p) => walkIndex.get(slotLabel(p.slot)));
+    const outside = ps.filter((_, i) => idx[i] === undefined);
+    if (outside.length)
+      warn(`${ctn(outside.map((p) => p.box))} hors du parcours de rangement (avant le départ ${input.start} ou dans une case occupée) : déplacé à la main.`);
+    else if (walk.length) {
+      // Un seul bloc : entre le premier et le dernier carton, ni autre référence ni case vide.
+      const lo = Math.min(...(idx as number[]));
+      const hi = Math.max(...(idx as number[]));
+      const intruders = new Set<number>();
+      let gaps = 0;
+      for (let i = lo; i <= hi; i++) {
+        const o = occupantAt.get(slotLabel(walk[i]));
+        if (!o) gaps++;
+        else if (`${o.reference}|${o.colorCode}` !== k) intruders.add(o.box);
+      }
+      if (intruders.size)
+        warn(`pas d'un seul bloc, ${ctn([...intruders])} d'une autre référence ${intruders.size > 1 ? "sont" : "est"} au milieu : déplacé à la main.`);
+      else if (gaps)
+        warn(`${plural(gaps, "case vide", "cases vides")} au milieu de la référence : déplacé à la main.`);
+      else {
+        // Tailles dans l'ordre (la suite, puis les doubles).
+        const expected = orderGroupCartons(ps.map((p) => cartonByBox.get(p.box)!)).map((c) => c.box);
+        const actual = [...ps].sort((a, b) => walkIndex.get(slotLabel(a.slot))! - walkIndex.get(slotLabel(b.slot))!).map((p) => p.box);
+        if (expected.join() !== actual.join()) warn("tailles pas dans l'ordre habituel (la suite S → 4XL, puis les doubles) : déplacé à la main.");
+      }
+    }
+
+    // Une seule colonne, ou pourquoi plusieurs.
+    const cols = [...new Set([...ps].sort((a, b) => rowOrder(a.slot.row, b.slot.row) || a.slot.shelf - b.slot.shelf).map((p) => columnKey(p.slot)))];
+    if (cols.length > 1) {
+      const firstRow = cols[0].split("|")[0];
+      const labels = cols.map((c) => {
+        const [r, n] = c.split("|");
+        return columnLabel(r, Number(n), rows);
+      });
+      const nat = naturalSize.get(cols[0]) ?? fullColumn;
+      const free = walk.length ? freeIn(cols[0]) : nat;
+      const rowsUsed = new Set(cols.map((c) => c.split("|")[0]));
+      const reason =
+        ps.length > fullColumn
+          ? `${ps.length} cartons, c'est plus qu'une colonne (${fullColumn} places)`
+          : free < nat
+            ? `la colonne ${labels[0]} est en partie occupée par un autre lot (${plural(free, "place libre", "places libres")} sur ${nat})`
+            : nat < fullColumn
+              ? `le départ ${input.start} tombe au milieu de la colonne ${labels[0]} (${plural(nat, "place")} seulement)`
+              : rowsUsed.size > 1
+                ? `la référence arrive en fin d'allée ${firstRow}, la suite est en ${labels[1]}`
+                : `aucune autre combinaison de références ne remplissait la colonne ${labels[0]} sans laisser plus de ${plural(maxHoles, "place vide", "places vides")}`;
+      warn(`sur ${cols.length} colonnes (${labels.join(" puis ")}), parce que ${reason}.`);
+    }
+    if (ok) groupsOk++;
+  }
+
+  const order = { error: 0, warning: 1 } as const;
+  const topics = { colis: 0, pieces: 1, place: 2, groupe: 3 } as const;
+  issues.sort((a, b) => order[a.level] - order[b.level] || topics[a.topic] - topics[b.topic]);
+  return {
+    issues,
+    counts: {
+      boxes: allBoxes.length,
+      placed: placements.length,
+      excluded: excluded.length,
+      otherFormat: otherFormat.length,
+      unplaced: unplaced.length,
+      piecesRead,
+      piecesPlaced,
+      piecesAside,
+    },
+    otherFormat,
+    unplaced,
+    groupsOk,
+    groups: groups.size,
+  };
+}
+
+// ─── Occupation du dépôt ────────────────────────────────────────────────────
+
+/**
+ * Après une correction d'un lot déjà enregistré : les cartons qui ont changé de case
+ * (ou qui sont nouveaux) reprennent leur place, même s'ils avaient été libérés.
+ */
+export function releasedAfterEdit(before: Placement[], after: Placement[], released: number[]): number[] {
+  const prev = new Map(before.map((p) => [p.box, slotLabel(p.slot)]));
+  const boxes = new Set(after.map((p) => p.box));
+  return released.filter((b) => boxes.has(b) && prev.get(b) === slotLabel(after.find((p) => p.box === b)!.slot));
+}
+
+/** Étagères d'une plage saisie à l'écran : « H01-H20 », « H », « HH12 ». */
+export function parseShelfRange(input: string, rows: WarehouseRow[]): { row: string; from: number; to: number } | null {
+  const t = norm(input).replace(/\s+/g, "");
+  const whole = t.match(/^([A-Z])(\1?)$/);
+  if (whole) {
+    const b = rows.find((r) => r.row === t);
+    return b ? { row: b.row, from: b.start, to: b.end } : null;
+  }
+  const m = t.match(/^([A-Z])(\1?)(\d{1,3})(?:[-–A]+(?:\1\2)?(\d{1,3}))?$/);
+  if (!m) return null;
+  const row = m[1] + m[2];
+  const b = rows.find((r) => r.row === row);
+  const a = parseInt(m[3], 10);
+  const z = m[4] ? parseInt(m[4], 10) : a;
+  if (!b) return null;
+  const from = Math.max(Math.min(a, z), b.start);
+  const to = Math.min(Math.max(a, z), b.end);
+  return from <= to ? { row, from, to } : null;
+}
+
+/** Première étagère entièrement libre, dans l'ordre du dépôt : départ conseillé. */
+export function firstFreeShelf(rows: WarehouseRow[], occupied: ReadonlySet<string>, from?: string): string | null {
+  const sorted = [...rows].sort((a, b) => rowOrder(a.row, b.row));
+  const loc = from ? parseLocation(from) : null;
+  for (const r of sorted) {
+    if (loc && rowOrder(r.row, loc.row) < 0) continue;
+    for (let n = r.start; n <= r.end; n++) {
+      if (loc && r.row === loc.row && n < loc.shelf) continue;
+      if (POSITIONS.every((position) => !occupied.has(positionKey({ row: r.row, shelf: n, position })))) return shelfLabel(r.row, n);
+    }
+  }
+  return null;
 }
 
 // ─── Exports ────────────────────────────────────────────────────────────────

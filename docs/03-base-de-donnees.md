@@ -146,7 +146,11 @@ colonne.
   compteurs `sheetCount` / `lineCount`, `createdBy`. Permet de reprendre un lot sur un autre appareil.
 - **`PlacementBatch`** — un placement de cartons (écran Placement dépôt) : `fileName`, `depot`,
   `season`, `start`, `data` JSON (`{ heightCm, maxHolesPerColumn, texasJoined, cartons, excluded,
-  placements }`), compteurs `cartonCount` / `placedCount` / `holeCount`, `nextFree`, `createdBy`.
+  control, placements }`), compteurs `cartonCount` / `placedCount` / `holeCount`, `nextFree`,
+  `releasedBoxes` (n° de cartons sortis du dépôt : leur case est libre), `createdBy`. Les cartons
+  non sortis comptent comme cases occupées (voir `13-placement-sorbiers.md` §12).
+- **`WarehouseManualOccupancy`** — cases du dépôt marquées occupées à la main (stock rangé avant
+  l'outil) : `position` (`H03G`, clé), `row`, `shelf`, `createdBy`.
 - **`WarehouseLocationRow`** — plan du dépôt de Sorbiers : `row` (H, HH…, clé), `start` / `end`
   (numéros d'étagère). Vide → `DEFAULT_WAREHOUSE_PLAN` (plan relevé le 16/12/2026, A…QQ).
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, parseBody } from "@/lib/api";
+import { releasedAfterEdit, type Placement } from "@/lib/placement-sorbiers";
 import { LotBody, lotCounts } from "../schema";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +26,15 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     const { id } = await params;
     const r = await parseBody(request, LotBody);
     if ("error" in r) return r.error;
-    const exists = await prisma.placementBatch.findUnique({ where: { id }, select: { id: true } });
-    if (!exists) return NextResponse.json({ error: "Lot introuvable" }, { status: 404 });
-    await prisma.placementBatch.update({ where: { id }, data: { ...r.data, ...lotCounts(r.data) } });
+    const before = await prisma.placementBatch.findUnique({ where: { id }, select: { data: true, releasedBoxes: true } });
+    if (!before) return NextResponse.json({ error: "Lot introuvable" }, { status: 404 });
+    // Un carton sorti du dépôt puis déplacé à l'écran reprend une case.
+    const releasedBoxes = releasedAfterEdit(
+      (before.data as { placements?: Placement[] } | null)?.placements ?? [],
+      r.data.data.placements,
+      before.releasedBoxes
+    );
+    await prisma.placementBatch.update({ where: { id }, data: { ...r.data, ...lotCounts(r.data), releasedBoxes } });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return handleApiError(e, "api/placement-depot/lots/[id]#PUT");

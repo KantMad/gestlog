@@ -2,6 +2,7 @@
 
 > **Statut : moteur de calcul et écran `/placement-depot` développés** (voir
 > `10-guide-ecrans.md`), en ligne depuis le 16/12/2026, avec le plan du dépôt relevé par l'équipe.
+> Depuis le 16/12 aussi : **suivi des étagères occupées** et **contrôle du placement** (§12).
 > Reste : le test de l'import Texas, les règles en attente de validation (❓). Issue de l'atelier Géraldine / Quentin du
 > 16/12/2026, **complétée le même jour** par l'analyse d'un cas réel : la packing list
 > *SS227 MCS LIZAY LOT 1 PL* et le plan papier de l'allée H fait à la main par l'équipe, avec sa
@@ -238,18 +239,20 @@ tailles).
 
 ## 10. Le moteur de calcul (fait le 16/12/2026)
 
-`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (29 tests) +
+`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (47 tests) +
 `placement-sorbiers.fixture.ts` (la packing list Lizay, en-tête société retiré, boutiques
 anonymisées).
 
 | Fonction | Rôle |
 |---|---|
 | `parsePackingListCartons(feuille)` | un carton par `Box number` ; cartons boutique / mélangés / vides dans `excluded` |
-| `columnsFrom(allées, départ, pile)` | les colonnes de places à partir du départ, allée après allée |
-| `computePlacement(cartons, { start, rows, maxHolesPerColumn })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `nextFree` |
+| `columnsFrom(allées, départ, pile, occupées?)` | les colonnes de places à partir du départ, allée après allée, cases occupées sautées |
+| `computePlacement(cartons, { start, rows, maxHolesPerColumn, occupied })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `nextFree` |
 | `orderGroupCartons` | ordre dans une référence-couleur : la suite des tailles, puis les doubles |
 | `moveCarton(placements, n°, "H12D")` | correction manuelle ; sur une place occupée, les deux cartons s'échangent |
 | `handlingSheet` / `texasLocations` | les deux exports (`H03G` ; `H01/H02/H03`) |
+| `checkPlacement({ cartons, excluded, control, placements, … })` | le contrôle du §12 : `issues` (erreurs / avertissements), compteurs |
+| `firstFreeShelf`, `parseShelfRange`, `releasedAfterEdit` | occupation du dépôt (§12) |
 
 **Comment il remplit** : colonne par colonne, il prend les références-couleurs dont la somme
 remplit le mieux la place libre (calcul exact du meilleur sous-ensemble, en préférant l'ordre de la
@@ -275,3 +278,47 @@ le plan réel ne les regroupe pas) et la règle de réserve en hauteur (question
 4. ✅ Écran étagères + liste, sauvegarde, historique, feuille de manutention (+ onglet Plan).
 5. ✅ Export Texas, les deux formats (choix à l'écran en attendant le test de la question 8).
 6. ✅ Glisser-déposer dans la vue étagères (et toucher-toucher sur téléphone).
+7. ✅ Suivi des étagères occupées et contrôle du placement (§12).
+
+## 12. Étagères occupées et contrôle (ajouté le 16/12/2026)
+
+### Étagères occupées
+
+L'unité est la **case** (`H03G` : allée + étagère + G/M/D ; pour les cartons de 20 cm, une case
+prise en bas ou en haut compte comme prise). Une case est occupée si :
+
+- un carton d'un **placement enregistré** y est rangé et n'est **pas sorti** du dépôt
+  (`PlacementBatch.releasedBoxes`) ;
+- ou elle a été **marquée à la main** (`WarehouseManualOccupancy`) : stock rangé avant l'outil.
+
+Au calcul, les cases occupées sont **sautées** (`columnsFrom`), le lot à l'écran ne se bloque pas
+lui-même. À l'écran : cases grises dans la vue Étagères, déplacement refusé vers une case prise,
+départ conseillé = **première étagère entièrement libre** après le dernier placement.
+
+Libérer : bouton **Sorti** d'un placement enregistré (tous ses cartons ; **Remettre** l'annule),
+ou plage d'étagères « H01-H20 » / « H » → **Libérer** (cases saisies à la main + cartons des lots
+rangés là). Un carton sorti puis **déplacé** à l'écran reprend une case (`releasedAfterEdit`).
+API : `GET/POST /api/placement-depot/occupation`.
+
+### Contrôle du placement (carte « Contrôle »)
+
+Recalculé à chaque correction. **À corriger** (rouge) / **À savoir** (orange, avec la raison).
+
+1. **Colis** : nombre de cartons annoncé en tête (« Cartons 170 ») = cartons lus ; numéros
+   manquants dans la suite 1…N ; cartons sans casier (plan épuisé) ; autre format ; carton rangé
+   deux fois ou absent de la packing list.
+2. **Pièces** : colonne `Qty` de chaque ligne = somme des tailles lues (sinon une colonne de taille
+   a été ratée) ; ligne **TOTAL** = pièces lues ; **récapitulatif** sous le total comparé
+   **taille par taille** pour chaque référence-couleur (cartons rangés + mis de côté) ; pièces
+   rangées + de côté = pièces lues.
+3. **Cases** : deux cartons dans la même case, case hors plan, case déjà occupée.
+4. **Regroupement**, par référence-couleur, avec la raison :
+   - sur plusieurs colonnes : plus de cartons qu'une colonne ; colonne en partie occupée par un
+     autre lot ; départ au milieu d'une colonne ; fin d'allée ; ou coupée faute d'autre combinaison
+     remplissant la colonne sans dépasser les vides tolérés ;
+   - pas d'un seul bloc, case vide au milieu, tailles pas dans l'ordre, hors du parcours :
+     **déplacé à la main** (le calcul automatique ne produit jamais ces cas) ;
+   - cartons de la référence restés hors étagères (autre format, plus de place).
+
+Lizay lot 1 avec le vrai plan : **aucune erreur ni avertissement** (170 colis, 5 317 pièces,
+récapitulatif identique taille par taille). Le contrôle (`control`) est enregistré avec le lot.

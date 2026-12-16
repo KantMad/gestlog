@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   AlertTriangle,
   Calculator,
+  CheckCircle2,
   Cloud,
   Download,
   FileSpreadsheet,
@@ -23,27 +24,35 @@ import {
   LayoutGrid,
   List,
   Map as MapIcon,
+  PackageCheck,
   Trash2,
+  Undo2,
   Upload,
+  Warehouse,
 } from "lucide-react";
 import { EMPSTK_FILE_NAME, isTexasSeason, toEmpStkCsv } from "@/lib/emplacement-stock";
 import {
+  checkPlacement,
   columnOf,
   columnsFrom,
   computePlacement,
+  firstFreeShelf,
   guessSeason,
   handlingSheet,
   moveCarton,
   parseLocation,
   parsePackingListCartons,
+  parseShelfRange,
   parseWarehousePlan,
   placementEmpStkLines,
+  positionKey,
   rowOrder,
   shelfLabel,
   slotLabel,
   texasLocations,
   type Carton,
   type ExcludedCarton,
+  type PackingListControl,
   type Placement,
   type Slot,
   type WarehouseRow,
@@ -58,8 +67,19 @@ interface LotSummary {
   placedCount: number;
   holeCount: number;
   nextFree: string | null;
+  releasedBoxes: number[];
   createdBy: string | null;
   createdAt: string;
+}
+
+interface OccupiedSlot {
+  position: string;
+  slot: string;
+  lotId: string | null;
+  fileName: string | null;
+  box: number | null;
+  reference: string | null;
+  colorCode: string | null;
 }
 
 interface LotPayload {
@@ -75,6 +95,7 @@ interface LotPayload {
     texasJoined: boolean;
     cartons: Carton[];
     excluded: ExcludedCarton[];
+    control?: PackingListControl | null;
     placements: Placement[];
   };
 }
@@ -121,6 +142,7 @@ export default function PlacementDepotPage() {
   const [fileName, setFileName] = useState("");
   const [cartons, setCartons] = useState<Carton[]>([]);
   const [excluded, setExcluded] = useState<ExcludedCarton[]>([]);
+  const [control, setControl] = useState<PackingListControl | null>(null);
   const [depot, setDepot] = useState("000");
   const [season, setSeason] = useState("000");
   const [start, setStart] = useState("");
@@ -131,8 +153,6 @@ export default function PlacementDepotPage() {
   // ── Résultat ──
   const [heightCm, setHeightCm] = useState<40 | 20>(40);
   const [placements, setPlacements] = useState<Placement[]>([]);
-  const [otherFormat, setOtherFormat] = useState<Carton[]>([]);
-  const [unplaced, setUnplaced] = useState<Carton[]>([]);
   const [view, setView] = useState<"etageres" | "liste">("etageres");
   const [selected, setSelected] = useState<number | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -155,23 +175,48 @@ export default function PlacementDepotPage() {
         }),
     []
   );
+  // ── Occupation du dépôt ──
+  const [occupancy, setOccupancy] = useState<OccupiedSlot[]>([]);
+  const [rangeInput, setRangeInput] = useState("");
+  const loadOccupancy = useCallback(
+    () =>
+      fetch("/api/placement-depot/occupation", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((d) => d && setOccupancy(d.slots))
+        .catch(() => toast.error("Occupation du dépôt indisponible")),
+    []
+  );
+
   useEffect(() => {
     loadPlan();
     loadLots();
-  }, [loadPlan, loadLots]);
+    loadOccupancy();
+  }, [loadPlan, loadLots, loadOccupancy]);
 
   const stack: 1 | 2 = heightCm === 20 ? 2 : 1;
+
+  // Cases prises par les autres lots et le stock saisi à la main (pas par le lot à l'écran).
+  const occupiedBy = useMemo(() => {
+    const m = new Map<string, OccupiedSlot>();
+    for (const o of occupancy) if (!lotId || o.lotId !== lotId) m.set(o.position, o);
+    return m;
+  }, [occupancy, lotId]);
+  const occupied = useMemo(() => new Set(occupiedBy.keys()), [occupiedBy]);
+  const suggestedStart = useMemo(
+    () => (plan.length ? firstFreeShelf(plan, occupied, lots[0]?.nextFree ?? undefined) ?? firstFreeShelf(plan, occupied) : null),
+    [plan, occupied, lots]
+  );
 
   // Parcours des places depuis le départ : sert à compter les vides et le prochain départ.
   const walk = useMemo(() => {
     if (!placements.length || !plan.length) return null;
     try {
-      const slots = columnsFrom(plan, start, stack).flat();
+      const slots = columnsFrom(plan, start, stack, occupied).flat();
       return { slots, index: new Map(slots.map((s, i) => [slotLabel(s), i])) };
     } catch {
       return null;
     }
-  }, [placements.length, plan, start, stack]);
+  }, [placements.length, plan, start, stack, occupied]);
 
   const stats = useMemo(() => {
     if (!walk) return { holes: 0, nextFree: null as string | null };
@@ -193,9 +238,9 @@ export default function PlacementDepotPage() {
       start,
       nextFree: stats.nextFree,
       holeCount: stats.holes,
-      data: { heightCm, maxHolesPerColumn: maxHoles, texasJoined, cartons, excluded, placements },
+      data: { heightCm, maxHolesPerColumn: maxHoles, texasJoined, cartons, excluded, control, placements },
     };
-  }, [fileName, depot, season, start, stats, heightCm, maxHoles, texasJoined, cartons, excluded, placements]);
+  }, [fileName, depot, season, start, stats, heightCm, maxHoles, texasJoined, cartons, excluded, control, placements]);
 
   useEffect(() => {
     if (!payload) return;
@@ -221,18 +266,17 @@ export default function PlacementDepotPage() {
           lastSavedRef.current = body;
           setSaveState("saved");
           void loadLots();
+          void loadOccupancy();
         } catch {
           setSaveState("error");
         }
       });
     }, 1000);
     return () => clearTimeout(t);
-  }, [payload, loadLots]);
+  }, [payload, loadLots, loadOccupancy]);
 
   const clearResult = () => {
     setPlacements([]);
-    setOtherFormat([]);
-    setUnplaced([]);
     setSelected(null);
   };
 
@@ -244,6 +288,7 @@ export default function PlacementDepotPage() {
     setFileName("");
     setCartons([]);
     setExcluded([]);
+    setControl(null);
     clearResult();
   };
 
@@ -274,9 +319,10 @@ export default function PlacementDepotPage() {
       setFileName(file.name);
       setCartons(found.cartons);
       setExcluded(found.excluded);
+      setControl(found.control);
       const s = guessSeason(sheet) ?? guessSeason([[file.name]]);
       if (s) setSeason(s);
-      if (!start && lots[0]?.nextFree) setStart(lots[0].nextFree.replace(/[GMD](-BAS|-HAUT)?$/i, ""));
+      if (!start && suggestedStart) setStart(suggestedStart);
       toast.success(`${found.cartons.length} cartons lus${found.excluded.length ? `, ${found.excluded.length} mis de côté` : ""}.`);
     } catch {
       toast.error("Fichier illisible : choisissez la packing list au format Excel.");
@@ -285,11 +331,9 @@ export default function PlacementDepotPage() {
 
   const calculate = () => {
     try {
-      const r = computePlacement(cartons, { start, rows: plan, maxHolesPerColumn: maxHoles });
+      const r = computePlacement(cartons, { start, rows: plan, maxHolesPerColumn: maxHoles, occupied });
       setHeightCm(r.heightCm);
       setPlacements(r.placements);
-      setOtherFormat(r.otherFormat);
-      setUnplaced(r.unplaced);
       setSelected(null);
       if (r.unplaced.length) toast.warning(`${r.unplaced.length} carton(s) sans place : le plan du dépôt est épuisé.`);
     } catch (e) {
@@ -304,6 +348,11 @@ export default function PlacementDepotPage() {
     if (!loc || !loc.position) return void toast.error(`Casier illisible : « ${target} » (ex. H12G).`);
     if (!bounds || loc.shelf < bounds.start || loc.shelf > bounds.end)
       return void toast.error(`${shelfLabel(loc.row, loc.shelf)} n'existe pas dans le plan du dépôt.`);
+    const taken = occupiedBy.get(positionKey({ row: loc.row, shelf: loc.shelf, position: loc.position }));
+    if (taken)
+      return void toast.error(
+        `${positionKey({ row: loc.row, shelf: loc.shelf, position: loc.position })} est déjà occupée${taken.fileName ? ` (${taken.fileName}, CTN ${taken.box})` : ""}.`
+      );
     setPlacements((ps) => moveCarton(ps, box, target));
     setSelected(null);
   };
@@ -337,6 +386,21 @@ export default function PlacementDepotPage() {
       });
   }, [placements, plan]);
   const texas = useMemo(() => texasLocations(placements), [placements]);
+
+  // ── Contrôle : colis, pièces, cases, regroupement ──
+  const check = useMemo(
+    () =>
+      placements.length
+        ? checkPlacement({ cartons, excluded, control, placements, heightCm, start, rows: plan, occupied, maxHolesPerColumn: maxHoles })
+        : null,
+    [cartons, excluded, control, placements, heightCm, start, plan, occupied, maxHoles]
+  );
+  const flagged = useMemo(() => {
+    const m = new Map<number, "error" | "warning">();
+    for (const i of check?.issues ?? [])
+      for (const b of i.boxes ?? []) if (m.get(b) !== "error") m.set(b, i.level);
+    return m;
+  }, [check]);
 
   // ── Exports ──
   const exportHandling = () => {
@@ -429,9 +493,8 @@ export default function PlacementDepotPage() {
       setHeightCm(lot.data.heightCm);
       setCartons(lot.data.cartons);
       setExcluded(lot.data.excluded);
+      setControl(lot.data.control ?? null);
       setPlacements(lot.data.placements);
-      setOtherFormat([]);
-      setUnplaced([]);
       setSelected(null);
       lastSavedRef.current = "";
       setSaveState("saved");
@@ -446,7 +509,56 @@ export default function PlacementDepotPage() {
     await fetch(`/api/placement-depot/lots/${id}`, { method: "DELETE" });
     if (lotIdRef.current === id) resetLot();
     void loadLots();
+    void loadOccupancy();
   };
+
+  // ── Occupation : marquer, libérer ──
+  const postOccupation = async (body: object, done: (count: number, label?: string) => string) => {
+    try {
+      const res = await fetch("/api/placement-depot/occupation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error();
+      const d = await res.json();
+      toast.success(done(d.count, d.label));
+      void loadOccupancy();
+      void loadLots();
+    } catch {
+      toast.error("Occupation non enregistrée.");
+    }
+  };
+
+  const changeRange = (action: "occupy" | "free") => {
+    const r = parseShelfRange(rangeInput, plan);
+    if (!r) return void toast.error(`Étagères illisibles : « ${rangeInput} » (ex. H01-H20, ou H pour toute l'allée).`);
+    const label = `${shelfLabel(r.row, r.from)}–${shelfLabel(r.row, r.to)}`;
+    if (action === "free" && !window.confirm(`Libérer les étagères ${label} ? Les cartons rangés là seront considérés comme sortis du dépôt.`)) return;
+    void postOccupation({ action, row: r.row, from: r.from, to: r.to }, (n) =>
+      action === "occupy" ? `${label} marquées occupées (${n} case(s)).` : `${label} libérées (${n} case(s) ou carton(s)).`
+    );
+    setRangeInput("");
+  };
+
+  const releaseLot = (l: LotSummary, restore: boolean) => {
+    if (!restore && !window.confirm(`Tous les cartons de « ${l.fileName} » sont sortis du dépôt ? Leurs cases deviendront libres.`)) return;
+    void postOccupation({ action: restore ? "restore-lot" : "free-lot", lotId: l.id }, (n) =>
+      restore ? `${n} carton(s) remis au dépôt.` : `${n} carton(s) sortis du dépôt : cases libérées.`
+    );
+  };
+
+  // Résumé par allée : cases prises / cases au total.
+  const occupancyByRow = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const o of new Set(occupancy.map((o) => o.position))) {
+      const row = o.match(/^[A-Z]+/)?.[0] ?? "";
+      count.set(row, (count.get(row) ?? 0) + 1);
+    }
+    return plan
+      .map((r) => ({ row: r.row, used: count.get(r.row) ?? 0, total: (r.end - r.start + 1) * 3 }))
+      .filter((r) => r.used > 0);
+  }, [occupancy, plan]);
 
   const startOk = !!parseLocation(start) && !parseLocation(start)?.position;
 
@@ -543,9 +655,14 @@ export default function PlacementDepotPage() {
                 )}
               </div>
             )}
-            {cartons.length > 0 && !start && lots[0]?.nextFree && (
+            {cartons.length > 0 && suggestedStart && suggestedStart !== start && (
               <p className="text-xs text-muted-foreground">
-                Le dernier placement s&apos;arrêtait avant <span className="font-mono">{lots[0].nextFree}</span>.
+                Première étagère entièrement libre
+                {lots[0]?.nextFree ? <> après le dernier placement</> : null} :{" "}
+                <button type="button" className="font-mono underline" onClick={() => setStart(suggestedStart)}>
+                  {suggestedStart}
+                </button>
+                . Les cases déjà occupées sont sautées au calcul ({occupied.size} case(s) occupée(s) dans le dépôt).
               </p>
             )}
             {lotId && (
@@ -561,20 +678,64 @@ export default function PlacementDepotPage() {
           </CardContent>
         </Card>
 
-        {(otherFormat.length > 0 || unplaced.length > 0) && (
-          <Card className="border-amber-200 bg-amber-50/40">
-            <CardContent className="text-sm space-y-1">
-              {otherFormat.length > 0 && (
-                <p className="flex gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                  {otherFormat.length} carton(s) d&apos;un autre format, à placer à la main : CTN{" "}
-                  {otherFormat.map((c) => c.box).join(", ")}.
+        {/* Contrôle */}
+        {check && (
+          <Card className={check.issues.some((i) => i.level === "error") ? "border-red-200" : check.issues.length ? "border-amber-200" : "border-emerald-200"}>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <PackageCheck className="h-4 w-4" /> Contrôle
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex flex-wrap gap-x-6 gap-y-1">
+                <span>
+                  <strong>{check.counts.boxes}</strong> colis dans la packing list
+                  {control?.declaredCartons ? <> (annoncés : {control.declaredCartons})</> : null}
+                </span>
+                <span>
+                  <strong>{check.counts.placed}</strong> rangé(s)
+                </span>
+                <span>
+                  <strong>{check.counts.excluded + check.counts.otherFormat + check.counts.unplaced}</strong> à ranger à la main
+                </span>
+                <span>
+                  <strong>{check.counts.piecesRead}</strong> pièces lues
+                  {control?.declaredPieces ? <> (TOTAL : {control.declaredPieces})</> : null} = {check.counts.piecesPlaced} rangées +{" "}
+                  {check.counts.piecesAside} de côté
+                </span>
+                <span>
+                  <strong>
+                    {check.groupsOk}/{check.groups}
+                  </strong>{" "}
+                  référence(s)-couleur(s) d&apos;un seul bloc, dans une seule colonne
+                </span>
+              </div>
+              {check.issues.length === 0 ? (
+                <p className="flex gap-2 text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  Tous les colis sont traités, aucune pièce ne manque
+                  {control?.recap ? " (vérifié taille par taille avec le récapitulatif)" : ""}, et chaque référence-couleur est
+                  groupée.
                 </p>
+              ) : (
+                <ul className="space-y-1">
+                  {check.issues.map((i, n) => (
+                    <li key={n} className="flex gap-2">
+                      <AlertTriangle className={`h-4 w-4 shrink-0 ${i.level === "error" ? "text-red-600" : "text-amber-600"}`} />
+                      <span>
+                        <strong className={i.level === "error" ? "text-red-700" : "text-amber-700"}>
+                          {i.level === "error" ? "À corriger" : "À savoir"}
+                        </strong>{" "}
+                        — {i.message}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
-              {unplaced.length > 0 && (
-                <p className="flex gap-2">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
-                  {unplaced.length} carton(s) sans place (plan du dépôt épuisé) : CTN {unplaced.map((c) => c.box).join(", ")}.
+              {control && !control.recap && control.declaredPieces == null && (
+                <p className="text-xs text-muted-foreground">
+                  Cette packing list n&apos;a ni ligne TOTAL ni récapitulatif : les pièces sont seulement comparées à la colonne Qty de
+                  chaque ligne.
                 </p>
               )}
             </CardContent>
@@ -616,7 +777,8 @@ export default function PlacementDepotPage() {
               {view === "etageres" ? (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Faites glisser un carton sur un autre pour les échanger, ou touchez un carton puis la case où le mettre.
+                    Faites glisser un carton sur un autre pour les échanger, ou touchez un carton puis la case où le mettre. Les cases
+                    grises sont déjà occupées ; un cadre orange ou rouge renvoie au contrôle.
                   </p>
                   <div className="flex gap-4 overflow-x-auto pb-2">
                     {shelfColumns.map((c) => (
@@ -633,6 +795,18 @@ export default function PlacementDepotPage() {
                                   const label = slotLabel(slot);
                                   const p = byLabel.get(label);
                                   const idx = p ? groupIndex.get(`${p.reference}|${p.colorCode}`) ?? 0 : 0;
+                                  const other = !p ? occupiedBy.get(positionKey(slot)) : undefined;
+                                  const flag = p ? flagged.get(p.box) : undefined;
+                                  if (other)
+                                    return (
+                                      <div
+                                        key={label}
+                                        title={`${label} — déjà occupée${other.fileName ? ` : ${other.fileName}, CTN ${other.box} · ${other.reference}/${other.colorCode}` : " (saisie à la main)"}`}
+                                        className={`w-24 rounded border bg-muted text-muted-foreground px-1.5 leading-tight flex items-center ${stack === 2 ? "h-10" : "h-14"}`}
+                                      >
+                                        <span className="text-[10px]">{other.box ? `occupé · CTN ${other.box}` : "occupé"}</span>
+                                      </div>
+                                    );
                                   return (
                                     <button
                                       key={label}
@@ -651,7 +825,15 @@ export default function PlacementDepotPage() {
                                       style={p ? tint(idx) : undefined}
                                       className={`w-24 rounded border text-left px-1.5 leading-tight ${stack === 2 ? "h-10" : "h-14"} ${
                                         p ? "cursor-grab" : "border-dashed text-muted-foreground"
-                                      } ${selected !== null && p?.box === selected ? "ring-2 ring-primary ring-offset-1" : ""}`}
+                                      } ${
+                                        selected !== null && p?.box === selected
+                                          ? "ring-2 ring-primary ring-offset-1"
+                                          : flag === "error"
+                                            ? "ring-2 ring-red-500"
+                                            : flag === "warning"
+                                              ? "ring-2 ring-amber-400"
+                                              : ""
+                                      }`}
                                     >
                                       {p ? (
                                         <>
@@ -787,6 +969,7 @@ export default function PlacementDepotPage() {
                     <th className="py-1 pr-3 font-medium">Cartons</th>
                     <th className="py-1 pr-3 font-medium">De</th>
                     <th className="py-1 pr-3 font-medium">Prochain départ</th>
+                    <th className="py-1 pr-3 font-medium">Au dépôt</th>
                     <th className="py-1 font-medium" />
                   </tr>
                 </thead>
@@ -802,8 +985,21 @@ export default function PlacementDepotPage() {
                       </td>
                       <td className="py-1.5 pr-3 font-mono">{l.start}</td>
                       <td className="py-1.5 pr-3 font-mono">{l.nextFree ?? "—"}</td>
+                      <td className="py-1.5 pr-3 whitespace-nowrap">
+                        {l.placedCount - l.releasedBoxes.length}
+                        {l.releasedBoxes.length > 0 && <span className="text-muted-foreground"> ({l.releasedBoxes.length} sorti(s))</span>}
+                      </td>
                       <td className="py-1.5">
                         <div className="flex justify-end gap-1">
+                          {l.releasedBoxes.length < l.placedCount ? (
+                            <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => releaseLot(l, false)} title="Tous les cartons sont sortis : libérer leurs cases">
+                              <Warehouse className="h-4 w-4" /> Sorti
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => releaseLot(l, true)} title="Les cartons sont encore au dépôt">
+                              <Undo2 className="h-4 w-4" /> Remettre
+                            </Button>
+                          )}
                           <Button size="sm" variant="ghost" className="gap-1.5" onClick={() => openLot(l.id)}>
                             <FolderOpen className="h-4 w-4" /> Ouvrir
                           </Button>
@@ -819,6 +1015,54 @@ export default function PlacementDepotPage() {
             </CardContent>
           </Card>
         )}
+
+        {/* Occupation */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Warehouse className="h-4 w-4" /> Étagères occupées
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <p className="text-muted-foreground">
+              Les cartons des placements enregistrés occupent leurs cases jusqu&apos;à ce qu&apos;ils soient sortis (bouton « Sorti »
+              dans la liste ci-dessus). Pour le stock déjà rangé avant l&apos;outil, marquez ses étagères comme occupées.
+            </p>
+            {occupancyByRow.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {occupancyByRow.map((r) => (
+                  <span key={r.row} className="rounded border px-2 py-0.5 text-xs font-mono">
+                    {r.row} : {r.used}/{r.total}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">Aucune case occupée enregistrée pour l&apos;instant.</p>
+            )}
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="space-y-1">
+                <span className="block text-xs text-muted-foreground">Étagères</span>
+                <Input
+                  value={rangeInput}
+                  onChange={(e) => setRangeInput(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && changeRange("occupy")}
+                  placeholder="ex. H01-H20, ou H"
+                  className="h-9 w-44 font-mono"
+                />
+              </label>
+              <Button size="sm" variant="outline" onClick={() => changeRange("occupy")} disabled={!rangeInput.trim()}>
+                Marquer occupées
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => changeRange("free")} disabled={!rangeInput.trim()}>
+                Libérer
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Une plage reste dans une seule allée : « H01-H20 », « HH12 », ou « H » pour toute l&apos;allée. Les cases occupées sont
+              sautées au calcul et grisées sur les étagères.
+            </p>
+          </CardContent>
+        </Card>
 
         {/* Plan du dépôt */}
         <Card>

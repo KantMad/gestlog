@@ -1440,7 +1440,7 @@ export const HELP_THEMES: HelpTheme[] = [
         sections: [
           {
             lines: [
-              "**Répartition & expédition → Placement dépôt** : GestLog range à votre place les cartons d'une packing list dans les étagères, sans laisser de trou.",
+              "**Répartition & expédition → Placement dépôt** : GestLog range à votre place les cartons d'une packing list dans les étagères libres, sans laisser de trou.",
               "Choisissez la **packing list** (Excel), tapez l'**emplacement de départ** (ex. H01), puis **Calculer le placement**.",
               "Les cartons préparés pour une boutique et les cartons mélangés sont **mis de côté** : ils se rangent à la main.",
             ],
@@ -1462,6 +1462,22 @@ export const HELP_THEMES: HelpTheme[] = [
               "Tout est **enregistré automatiquement** : retrouvez le placement dans **Placements enregistrés**.",
             ],
             tip: "**Recalculer** repart de zéro et efface les corrections faites à la main.",
+          },
+          {
+            h: "Étagères occupées",
+            lines: [
+              "Les cartons des placements enregistrés **occupent leurs cases** : le calcul suivant les saute, elles sont grisées sur les étagères.",
+              "Quand les cartons d'un placement sont partis, cliquez sur **Sorti** dans « Placements enregistrés » : leurs cases redeviennent libres (**Remettre** annule).",
+              "Stock rangé avant l'outil : carte **Étagères occupées**, tapez les étagères (ex. H01-H20, ou H pour toute l'allée) puis **Marquer occupées**. **Libérer** fait l'inverse.",
+            ],
+          },
+          {
+            h: "Le contrôle",
+            lines: [
+              "La carte **Contrôle** vérifie que tous les colis sont traités et qu'aucune pièce ne manque (colonne Qty, ligne TOTAL et récapitulatif de la packing list, taille par taille).",
+              "**À corriger** (rouge) : quelque chose manque ou est faux. **À savoir** (orange) : une référence-couleur n'est pas d'un seul bloc dans une seule colonne, avec la raison (trop de cartons, colonne en partie occupée, fin d'allée, déplacée à la main…).",
+            ],
+            tip: "Les cartons concernés ont un cadre orange ou rouge dans la vue Étagères.",
           },
           {
             h: "Les fichiers",

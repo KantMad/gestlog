@@ -1156,21 +1156,37 @@ model StockLocationBatch {
 // Un import de packing list avec son placement calculé puis corrigé à la main. `data` :
 // { cartons, excluded, heightCm, placements, maxHolesPerColumn, texasJoined }.
 model PlacementBatch {
-  id          String   @id @default(cuid())
-  fileName    String
-  depot       String
-  season      String
-  start       String
-  data        Json
-  cartonCount Int      @default(0)
-  placedCount Int      @default(0)
-  holeCount   Int      @default(0)
-  nextFree    String?
-  createdBy   String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id            String   @id @default(cuid())
+  fileName      String
+  depot         String
+  season        String
+  start         String
+  data          Json
+  cartonCount   Int      @default(0)
+  placedCount   Int      @default(0)
+  holeCount     Int      @default(0)
+  nextFree      String?
+  /// Cartons du lot sortis du dépôt (leur case est libre). Un carton déplacé reprend sa case.
+  releasedBoxes Int[]    @default([])
+  createdBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@index([createdAt])
+}
+
+/// Cases occupées par du stock rangé avant l'outil (ou hors packing list), saisies à la
+/// main sur l'écran Placement dépôt. Les cartons des lots enregistrés comptent aussi comme
+/// occupés (PlacementBatch.data, moins releasedBoxes) : ils ne sont pas recopiés ici.
+model WarehouseManualOccupancy {
+  /// Case : allée + étagère sur 2 chiffres + G/M/D, ex. « H03G ».
+  position  String   @id
+  row       String
+  shelf     Int
+  createdBy String?
+  createdAt DateTime @default(now())
+
+  @@index([row, shelf])
 }
 
 // Plan du dépôt de Sorbiers : une ligne par allée, premier et dernier numéro d'étagère.

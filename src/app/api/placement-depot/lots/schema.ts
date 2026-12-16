@@ -36,10 +36,35 @@ export const LotBody = z.object({
         z.object({
           box: z.number().int(),
           reason: z.string().max(200),
-          lines: z.array(z.object({ reference: z.string().max(100), colorCode: z.string().max(20), pieces: z.number() })).max(50),
+          lines: z
+            .array(
+              z.object({
+                reference: z.string().max(100),
+                colorCode: z.string().max(20),
+                pieces: z.number(),
+                quantities: z.record(z.string().max(20), z.number()).optional(),
+              })
+            )
+            .max(50),
         })
       )
       .max(500),
+    /** Ce que la packing list annonce (contrôle colis et pièces) ; absent des lots anciens. */
+    control: z
+      .object({
+        declaredCartons: z.number().nullable(),
+        declaredPieces: z.number().nullable(),
+        countedPieces: z.number(),
+        qtyMismatches: z
+          .array(z.object({ box: z.number(), reference: z.string().max(100), colorCode: z.string().max(20), qty: z.number(), counted: z.number() }))
+          .max(2000),
+        recap: z
+          .array(z.object({ reference: z.string().max(100), colorCode: z.string().max(20), quantities: z.record(z.string().max(20), z.number()) }))
+          .max(2000)
+          .nullable(),
+      })
+      .nullable()
+      .optional(),
     placements: z
       .array(
         z.object({
