@@ -570,6 +570,25 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   aux **écarts** par défaut et tronqué à **20 000** produits, 500 lignes affichées à l'écran —
   le **rapport Excel** (Synthèse / Commandes / Produits / Tailles) contient tout.
 
+## Vérification imports Texas (`/verification-imports`)
+- **Rôle** : voir ce que GestLog contient après l'import des **commandes clients Texas**
+  (`ClientOrder.source = TEXAS`) ou des **commandes fournisseurs** (`SupplierOrder`), et comparer
+  un fichier Texas à ce contenu. **Lecture seule** : ni `ImportLog`, ni commande, ni bascule de
+  code couleur (l'équivalence est simulée).
+- **API** : `GET /api/verification-imports?seasonId&kind=client|supplier` (imports de la saison +
+  commandes résumées : lignes, pièces, pièces soldées, montant, fichier du dernier import) ;
+  `&orderId=` → lignes d'une commande (quantités par taille, grille du produit).
+  `POST` (fichier, seasonId, kind) → comparaison.
+- **Filtre par import** : `ImportLog` de type `CLIENT_ORDER_TEXAS` ou `SUPPLIER_ORDER`. Une
+  commande n'apparaît que sous son **dernier** import (`importLogId` est réécrit à chaque import).
+  Les messages de l'import (`ImportLog.errors`, dont « Produit introuvable ») sont affichés.
+- **Comparaison** (`src/lib/verification-imports/compare.ts`, pur et testé) : mêmes parseurs que
+  l'import (`parseTexasClientOrders`, `parseMcsStatgen`), rattachement produit par code exact
+  (± zéros initiaux) puis équivalence couleur. Résultats par commande × produit : Conforme,
+  Quantités différentes (détail par taille), Ligne absente, Commande absente (avec la saison où
+  elle se trouve, le cas échéant), Produit introuvable, En trop dans GestLog. Les commandes
+  GestLog absentes du fichier ne sont **pas** signalées (fichier partiel possible).
+
 ## Dashboard (`/dashboard`)
 - **Rôle** : vue d'ensemble d'une saison (7 KPI + graphes).
 - **Source** : `/api/statistics/season` + `/api/statistics/charts`. `ClientOrder` **source

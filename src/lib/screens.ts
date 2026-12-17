@@ -34,6 +34,7 @@ export const APP_SCREENS: { key: string; label: string }[] = [
   { key: "/conditionnelle", label: "Vente en conditionnelle" },
   { key: "/controle-commandes", label: "Contrôle commandes" },
   { key: "/controle-tio-texas", label: "Contrôle TIO ↔ Texas" },
+  { key: "/verification-imports", label: "Vérification imports Texas" },
   { key: "/export", label: "Exports" },
   { key: "/btoc", label: "BtoC" },
 ];
@@ -79,6 +80,7 @@ const API_SCREEN_MAP: [string, string[]][] = [
   ["/api/analyse-offre", ["/analyse-offre"]],
   ["/api/controle-commandes", ["/controle-commandes"]],
   ["/api/controle-tio-texas", ["/controle-tio-texas"]],
+  ["/api/verification-imports", ["/verification-imports"]],
   ["/api/comparison", ["/comparison"]],
   ["/api/deliveries", ["/deliveries"]],
   ["/api/depot", ["/depot"]],

@@ -4,7 +4,7 @@ import {
   ArrowLeftRight, Building2, UserCog, Download, LifeBuoy, ScanSearch, PackageCheck,
   FlaskConical, FileSpreadsheet, Rocket, Tags, Handshake, Boxes, ClipboardCheck, Barcode,
   Send, SlidersHorizontal, FileCheck2, History, PackageX, TrendingDown, Layers, Camera, PackagePlus, PieChart, type LucideIcon,
-  MapPin, LayoutGrid,
+  MapPin, LayoutGrid, ListChecks,
 } from "lucide-react";
 import { canAccessScreen } from "./screens";
 
@@ -69,6 +69,7 @@ export const NAV_TREE: NavEntry[] = [
       { href: "/lancement-commande", label: "Lancement de commande", icon: Rocket },
       { href: "/controle-commandes", label: "Contrôle commandes", icon: ScanSearch },
       { href: "/controle-tio-texas", label: "Contrôle TIO ↔ Texas", icon: FileCheck2 },
+      { href: "/verification-imports", label: "Vérification imports Texas", icon: ListChecks },
       { href: "/conditionnelle", label: "Vente en conditionnelle", icon: Handshake },
     ],
   },

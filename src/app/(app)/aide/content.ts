@@ -1371,6 +1371,47 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
+        id: "verification-imports",
+        icon: "🧾",
+        title: "Vérification des imports Texas",
+        keywords: "vérification import texas commande client fournisseur contrôler contenu gestlog fichier comparer produit introuvable écart",
+        screen: "/verification-imports",
+        sections: [
+          {
+            h: "À quoi ça sert",
+            lines: [
+              "Voir **ce que GestLog contient** après l'import des commandes Texas : **commandes clients Texas** ou **commandes fournisseurs** (bouton en haut).",
+              "Et **comparer un fichier Texas** à ce contenu pour repérer ce qui manque ou diffère. Rien n'est modifié dans GestLog.",
+            ],
+          },
+          {
+            h: "Voir le contenu",
+            lines: [
+              "La liste montre chaque commande de la saison : client ou fournisseur, lignes, **pièces**, montant net (clients) et le **fichier du dernier import**.",
+              "**Clique sur une commande** pour voir ses produits et les **quantités par taille**.",
+              "Le menu déroulant filtre sur **un import précis** et affiche ses **messages** (ex. « Produit introuvable ») : ces lignes-là n'ont pas été importées.",
+              "**Exporter Excel** sort la liste affichée.",
+            ],
+          },
+          {
+            h: "Comparer avec un fichier",
+            lines: [
+              "Clique sur **Choisir le fichier** et dépose l'export Texas (le même que pour l'import).",
+              "Chaque ligne reçoit un résultat : **Conforme**, **Quantités différentes** (le détail par taille est donné : fichier → GestLog), **Ligne absente de GestLog**, **Commande absente de GestLog**, **Produit introuvable** ou **En trop dans GestLog**.",
+              "Clique sur un résultat pour ne voir que ces lignes. **Rapport Excel** sort toute la comparaison.",
+            ],
+            tip: "« Produit introuvable » : crée l'équivalence de code couleur ou attends la synchro TIO, puis **réimporte** le fichier dans l'écran Import.",
+          },
+          {
+            h: "Bon à savoir",
+            lines: [
+              "La comparaison porte sur la **saison choisie** : une commande rangée dans une autre saison est signalée.",
+              "Les commandes de GestLog qui ne sont pas dans le fichier ne sont pas signalées : un fichier peut ne contenir qu'une partie des commandes.",
+            ],
+          },
+        ],
+      },
+      {
         id: "recap",
         icon: "🧑‍🤝‍🧑",
         title: "Récap clients",
