@@ -923,9 +923,11 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   16/12/2026 (`DEFAULT_WAREHOUSE_PLAN`, A…QQ, 01 à 35 ou 30).
 - **Accès** : écran `/placement-depot` ; compatible avec la session longue des comptes entrepôt
   (`LONG_SESSION_SCREENS`).
-- **Tailles** : trame à deux grilles (lettres au-dessus des chiffres) → lettres pour les hauts,
-  chiffres pour les bas (référence avec des quantités en 38, 40…), choix affiché sous le nom du
-  fichier, sélecteur **Grille** pour forcer.
+- **Tailles** : trame à deux grilles (lettres au-dessus des chiffres) → la **grille du catalogue
+  GestLog** (`Product.sizeScale`) de chaque référence décide lettres ou chiffres, sans choix
+  pour l'équipe. Référence absente du catalogue : règle automatique (quantités en 38, 40… →
+  chiffres), signalée en orange. Taille hors grille = erreur du Contrôle. Un placement
+  enregistré est remis dans la bonne grille à l'ouverture.
 - **Dépôt 2** (17/12/2026) : au-delà de **2 cartons d'un même produit-couleur-taille** (cartons
   d'une seule taille), les suivants (plus grands n° de colis) ne vont pas en rayon mais au
   **dépôt 2** : carte « Dépôt 2 » (une ligne par taille), casier `DÉPÔT 2` dans la feuille de

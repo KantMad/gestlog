@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  alignSizesToCatalogue,
   cartonHeight,
   checkPlacement,
   columnOf,
@@ -461,6 +462,44 @@ describe("tailles des bas : chiffres au lieu des lettres (trame Rasen)", () => {
     const num = parsePackingListCartons(sheet, { sizeMode: "numbers" });
     expect(num.cartons.find((c) => c.box === 3)!.sizes).toEqual(["29", "30"]);
     expect(num.numericReferences).toEqual(["SMCHML_C006", "SMD201_D220"]);
+  });
+
+  const grids = { SMD201_D220: ["29", "30", "31", "32", "33", "34", "36", "38", "40", "42", "44"], SMCHML_C006: ["S", "M", "L", "XL", "2XL", "3XL", "4XL"] };
+
+  it("le catalogue GestLog décide : bas en chiffres, haut en lettres, même sans quantité en 38", () => {
+    // Le carton 2 seul (30 + 38) n'aurait pas suffi à la règle automatique : le catalogue tranche.
+    const onlyLetters = sheet.map((r, i) => (i === 4 ? line(2, "SMD201_D220", { 30: 5 }) : r));
+    expect(parsePackingListCartons(onlyLetters).cartons.find((c) => c.box === 1)!.sizes).toEqual(["31"]);
+    const pl = parsePackingListCartons(sheet, { grids });
+    expect(pl.cartons.find((c) => c.box === 1)!.sizes).toEqual(["31"]);
+    expect(pl.cartons.find((c) => c.box === 3)!.sizes).toEqual(["S", "M"]);
+    expect(pl.uncatalogued).toEqual([]);
+    expect(parsePackingListCartons(sheet, { grids: { SMCHML_C006: grids.SMCHML_C006 } }).uncatalogued).toEqual(["SMD201_D220"]);
+  });
+
+  it("un placement enregistré en lettres est remis dans la grille du catalogue", () => {
+    const wrong = parsePackingListCartons(sheet, { sizeMode: "letters" });
+    const r = computePlacement(wrong.cartons, { start: "H01", rows: H });
+    const fixed = alignSizesToCatalogue({ ...wrong, placements: r.placements }, grids);
+    expect(fixed.changed).toBe(true);
+    expect(fixed.cartons.find((c) => c.box === 1)!.sizes).toEqual(["31"]);
+    expect(fixed.cartons.find((c) => c.box === 2)!.quantities).toEqual({ "30": 5, "38": 9 });
+    expect(fixed.cartons.find((c) => c.box === 3)!.sizes).toEqual(["S", "M"]);
+    expect(fixed.placements.find((p) => p.box === 1)!.sizes).toEqual(["31"]);
+    expect(fixed.control!.recap!.find((x) => x.reference === "SMD201_D220")!.quantities).toEqual({ "30": 5, "31": 17, "38": 9 });
+    const right = parsePackingListCartons(sheet, { grids });
+    expect(alignSizesToCatalogue({ ...right, placements: [] }, grids).changed).toBe(false);
+  });
+
+  it("le contrôle signale une taille absente de la grille du catalogue", () => {
+    const wrong = parsePackingListCartons(sheet, { sizeMode: "letters" });
+    const r = computePlacement(wrong.cartons, { start: "H01", rows: H });
+    const c = checkPlacement({ ...wrong, placements: r.placements, heightCm: r.heightCm, start: "H01", rows: H, grids });
+    expect(c.issues.some((i) => i.level === "error" && i.message.startsWith("SMD201_D220/000 : tailles M, L absentes de la grille GestLog"))).toBe(true);
+    const ok = parsePackingListCartons(sheet, { grids });
+    const r2 = computePlacement(ok.cartons, { start: "H01", rows: H });
+    const c2 = checkPlacement({ ...ok, placements: r2.placements, heightCm: r2.heightCm, start: "H01", rows: H, grids });
+    expect(c2.issues.filter((i) => i.topic === "pieces")).toEqual([]);
   });
 
   it("Lizay (chemises) reste en lettres", () => {

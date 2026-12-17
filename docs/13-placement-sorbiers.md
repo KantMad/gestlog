@@ -78,11 +78,20 @@ onglet « Packing list WK » identique sans les lignes de sous-total).
   → Il faut lire les **tailles lettres** de la ligne du dessus (c'est ce que l'équipe utilise).
 - **Bas (jeans, pantalons, shorts)** — cas *27SS RASEN LOT 1 PL* : même trame, lettres
   `TU XS S … 4XL` au-dessus de `27 28 29 … 36`, puis `38 40 42 44 46` **sans lettre**. Pour un
-  bas, ce sont les **chiffres** qui sont les vraies tailles. Choix **par référence**
-  (`SizeMode` « auto ») : une référence dont une quantité tombe dans une colonne sans lettre
-  (38, 40…) se lit en chiffres, les autres en lettres. Le récapitulatif est lu avec la même
-  grille. À l'écran, un sélecteur « Grille » force tout en lettres ou tout en chiffres (bas
-  dont les tailles s'arrêtent au 36). Rasen : les 16 références en chiffres.
+  bas, ce sont les **chiffres** qui sont les vraies tailles. Choix **par référence**, et
+  **c'est le catalogue GestLog qui décide** (depuis le 17/12/2026, l'équipe n'a plus de
+  choix) : la grille `Product.sizeScale` de la référence (`/api/placement-depot/grilles`) est
+  en chiffres → lecture en chiffres ; en lettres → en lettres. Une référence absente du
+  catalogue retombe sur la règle automatique (une quantité dans une colonne sans lettre, 38,
+  40… → chiffres) et l'écran la signale en orange. Le récapitulatif est lu avec la même grille.
+  - Une taille lue hors de la grille du catalogue = **erreur** dans la carte Contrôle.
+  - Un placement enregistré avec de mauvaises tailles est **corrigé à l'ouverture**
+    (`alignSizesToCatalogue`, correspondance de la trame MCS TU=27, XS=28, S=29, M=30, L=31,
+    XL=32, 2XL=33, 3XL=34, 4XL=36), puis réenregistré.
+  - Pourquoi : le 17/12, l'équipe a enregistré Rasen avec les tailles en lettres (écran ouvert
+    avant la correction du 16/12, ou sélecteur « Grille » laissé sur « lettres »). Le
+    sélecteur a été supprimé.
+  - Rasen : les 16 références en chiffres.
 - **Une ligne par carton** (`Box number`), une référence-couleur par ligne ; des **lignes de
   sous-total** sans n° de carton entre chaque référence-couleur (à ignorer).
 - **Cartons préparés pour un client** : colonne `Client` remplie (MAVIV, VICVEN…). Un même n° de
@@ -257,13 +266,14 @@ tailles).
 
 ## 10. Le moteur de calcul (fait le 16/12/2026)
 
-`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (55 tests) +
+`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (58 tests) +
 `placement-sorbiers.fixture.ts` (la packing list Lizay, en-tête société retiré, boutiques
 anonymisées).
 
 | Fonction | Rôle |
 |---|---|
-| `parsePackingListCartons(feuille)` | un carton par `Box number` ; cartons boutique / mélangés / vides dans `excluded` |
+| `parsePackingListCartons(feuille, { grids })` | un carton par `Box number` ; cartons boutique / mélangés / vides dans `excluded` |
+| `alignSizesToCatalogue(lot, grids)` | remet les tailles d'un placement enregistré dans la grille du catalogue |
 | `columnsFrom(allées, départ, pile, occupées?)` | les colonnes de places à partir du départ, allée après allée, cases occupées sautées |
 | `computePlacement(cartons, { start, rows, maxHolesPerColumn, occupied, maxPerSku })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `depot2`, `nextFree` |
 | `splitDepot2(cartons, max = 2)` | règle du dépôt 2 : `shelf` (en rayon) / `depot2` (3ᵉ carton et suivants d'une même taille) |

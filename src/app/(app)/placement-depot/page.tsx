@@ -36,6 +36,8 @@ import {
   columnOf,
   columnsFrom,
   computePlacement,
+  alignSizesToCatalogue,
+  isNumericGrid,
   firstFreeShelf,
   guessSeason,
   handlingSheet,
@@ -54,7 +56,7 @@ import {
   type ExcludedCarton,
   type PackingListControl,
   type Placement,
-  type SizeMode,
+  type CatalogueGrids,
   type Slot,
   type WarehouseRow,
 } from "@/lib/placement-sorbiers";
@@ -144,10 +146,9 @@ export default function PlacementDepotPage() {
   const [cartons, setCartons] = useState<Carton[]>([]);
   const [excluded, setExcluded] = useState<ExcludedCarton[]>([]);
   const [control, setControl] = useState<PackingListControl | null>(null);
-  // Feuille lue (pour relire avec une autre grille de tailles) et grille choisie.
-  const sheetRef = useRef<(string | number)[][] | null>(null);
-  const [sizeMode, setSizeMode] = useState<SizeMode>("auto");
-  const [sizeInfo, setSizeInfo] = useState<{ double: boolean; numeric: string[] }>({ double: false, numeric: [] });
+  // Grilles de tailles du catalogue GestLog : elles décident lettres ou chiffres, pas l'équipe.
+  const [grids, setGrids] = useState<CatalogueGrids | null>(null);
+  const [sizeInfo, setSizeInfo] = useState<{ numeric: string[]; uncatalogued: string[] }>({ numeric: [], uncatalogued: [] });
   const [depot, setDepot] = useState("000");
   const [season, setSeason] = useState("000");
   const [start, setStart] = useState("");
@@ -294,12 +295,22 @@ export default function PlacementDepotPage() {
     setCartons([]);
     setExcluded([]);
     setControl(null);
-    sheetRef.current = null;
-    setSizeInfo({ double: false, numeric: [] });
+    setGrids(null);
+    setSizeInfo({ numeric: [], uncatalogued: [] });
     clearResult();
   };
 
   // ── Import de la packing list ──
+  const fetchGrids = async (references: string[]): Promise<CatalogueGrids> => {
+    const res = await fetch("/api/placement-depot/grilles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ references }),
+    });
+    if (!res.ok) throw new Error("Catalogue GestLog injoignable : impossible de vérifier les tailles. Réessayez.");
+    return (await res.json()).grids as CatalogueGrids;
+  };
+
   const onFile = async (file: File) => {
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
@@ -309,7 +320,7 @@ export default function PlacementDepotPage() {
       for (const name of wb.SheetNames) {
         sheet = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
         try {
-          const r = parsePackingListCartons(sheet, { sizeMode });
+          const r = parsePackingListCartons(sheet);
           if (r.cartons.length) {
             found = r;
             break;
@@ -322,34 +333,26 @@ export default function PlacementDepotPage() {
         toast.error(lastError || "Aucun carton trouvé dans ce fichier.");
         return;
       }
+      // Relecture avec les grilles du catalogue : un bas en chiffres, un haut en lettres.
+      const refs = [...new Set([...found.cartons.map((c) => c.reference), ...found.excluded.flatMap((e) => e.lines.map((l) => l.reference))])];
+      const catalogue = await fetchGrids(refs);
+      found = parsePackingListCartons(sheet, { grids: catalogue });
       resetLot();
       setFileName(file.name);
+      setGrids(catalogue);
       setCartons(found.cartons);
       setExcluded(found.excluded);
       setControl(found.control);
-      sheetRef.current = sheet;
-      setSizeInfo({ double: found.doubleSizeRow, numeric: found.numericReferences });
+      setSizeInfo({ numeric: found.numericReferences, uncatalogued: found.uncatalogued });
       const s = guessSeason(sheet) ?? guessSeason([[file.name]]);
       if (s) setSeason(s);
       if (!start && suggestedStart) setStart(suggestedStart);
       toast.success(`${found.cartons.length} cartons lus${found.excluded.length ? `, ${found.excluded.length} mis de côté` : ""}.`);
-    } catch {
-      toast.error("Fichier illisible : choisissez la packing list au format Excel.");
+    } catch (e) {
+      toast.error(e instanceof Error && e.message.startsWith("Catalogue") ? e.message : "Fichier illisible : choisissez la packing list au format Excel.");
     }
   };
 
-  // Relit la packing list avec une autre grille de tailles ; les cartons gardent leur case.
-  const changeSizeMode = (mode: SizeMode) => {
-    setSizeMode(mode);
-    if (!sheetRef.current) return;
-    const r = parsePackingListCartons(sheetRef.current, { sizeMode: mode });
-    setCartons(r.cartons);
-    setExcluded(r.excluded);
-    setControl(r.control);
-    setSizeInfo({ double: r.doubleSizeRow, numeric: r.numericReferences });
-    const byBox = new Map(r.cartons.map((c) => [c.box, c]));
-    setPlacements((ps) => ps.map((p) => ({ ...p, sizes: byBox.get(p.box)?.sizes ?? p.sizes })));
-  };
 
   const calculate = () => {
     try {
@@ -414,9 +417,20 @@ export default function PlacementDepotPage() {
   const check = useMemo(
     () =>
       placements.length
-        ? checkPlacement({ cartons, excluded, control, placements, heightCm, start, rows: plan, occupied, maxHolesPerColumn: maxHoles })
+        ? checkPlacement({
+            cartons,
+            excluded,
+            control,
+            placements,
+            heightCm,
+            start,
+            rows: plan,
+            occupied,
+            maxHolesPerColumn: maxHoles,
+            grids: grids ?? undefined,
+          })
         : null,
-    [cartons, excluded, control, placements, heightCm, start, plan, occupied, maxHoles]
+    [cartons, excluded, control, placements, heightCm, start, plan, occupied, maxHoles, grids]
   );
   // Dépôt 2 : une ligne par produit-couleur-taille.
   const depot2Lines = useMemo(() => {
@@ -524,7 +538,18 @@ export default function PlacementDepotPage() {
     try {
       const res = await fetch(`/api/placement-depot/lots/${id}`, { cache: "no-store" });
       if (!res.ok) throw new Error();
-      const lot = (await res.json()).lot as LotPayload;
+      const saved = (await res.json()).lot as LotPayload;
+      // Tailles remises dans la grille du catalogue (placements enregistrés avant la règle).
+      const refs = [...new Set(saved.data.cartons.map((c) => c.reference))];
+      const catalogue = await fetchGrids(refs).catch(() => null);
+      const aligned = catalogue ? alignSizesToCatalogue(saved.data, catalogue) : null;
+      const lot = aligned ? { ...saved, data: { ...saved.data, ...aligned } } : saved;
+      if (aligned?.changed) toast.info("Tailles corrigées d'après le catalogue GestLog (ex. 31 au lieu de L).");
+      setGrids(catalogue);
+      setSizeInfo({
+        numeric: catalogue ? refs.filter((r) => isNumericGrid(catalogue[r] ?? [])) : [],
+        uncatalogued: catalogue ? refs.filter((r) => !catalogue[r]?.length) : [],
+      });
       lotIdRef.current = id;
       setLotId(id);
       setFileName(lot.fileName);
@@ -667,29 +692,23 @@ export default function PlacementDepotPage() {
               </details>
             )}
 
-            {sizeInfo.double && (
-              <div className="flex flex-wrap items-center gap-2 text-sm rounded-md border bg-muted/30 px-3 py-2">
-                <span>
-                  Tailles :{" "}
+            {cartons.length > 0 && grids && (
+              <div className="text-sm rounded-md border bg-muted/30 px-3 py-2 space-y-1">
+                <p>
+                  Tailles prises dans le <strong>catalogue GestLog</strong> :{" "}
                   {sizeInfo.numeric.length === 0
                     ? "en lettres (S, M, L…) pour toutes les références"
                     : sizeInfo.numeric.length === new Set(cartons.map((c) => c.reference)).size
-                      ? "en chiffres (28, 29, 30…) pour toutes les références"
-                      : `en chiffres (28, 29, 30…) pour ${sizeInfo.numeric.length} référence(s) — ${sizeInfo.numeric.join(", ")} — et en lettres pour les autres`}
+                      ? "en chiffres (29, 30, 31…) pour toutes les références"
+                      : `en chiffres (29, 30, 31…) pour ${sizeInfo.numeric.length} référence(s), en lettres pour les autres`}
                   .
-                </span>
-                <label className="flex items-center gap-1.5 ml-auto">
-                  <span className="text-xs text-muted-foreground">Grille</span>
-                  <select
-                    value={sizeMode}
-                    onChange={(e) => changeSizeMode(e.target.value as SizeMode)}
-                    className="h-8 rounded-md border bg-background px-2 text-sm"
-                  >
-                    <option value="auto">Automatique (hauts en lettres, bas en chiffres)</option>
-                    <option value="letters">Tout en lettres (S, M, L…)</option>
-                    <option value="numbers">Tout en chiffres (28, 29, 30…)</option>
-                  </select>
-                </label>
+                </p>
+                {sizeInfo.uncatalogued.length > 0 && (
+                  <p className="text-amber-700">
+                    Pas dans le catalogue : {sizeInfo.uncatalogued.join(", ")}. Leurs tailles sont devinées d&apos;après la packing list
+                    (chiffres si une quantité tombe en 38, 40…) : vérifie-les.
+                  </p>
+                )}
               </div>
             )}
 

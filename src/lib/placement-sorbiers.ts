@@ -67,7 +67,15 @@ export interface PackingListCartons {
   doubleSizeRow: boolean;
   /** Références lues avec les tailles en chiffres (les bas : 28, 29, 30…). */
   numericReferences: string[];
+  /** Références absentes du catalogue GestLog : grille devinée d'après la packing list. */
+  uncatalogued: string[];
 }
+
+/** Grille de tailles du catalogue GestLog, par référence (`Product.sizeScale` découpé). */
+export type CatalogueGrids = Record<string, string[]>;
+
+/** Une grille en chiffres (28, 29… / 38, 40…) : celle d'un bas. */
+export const isNumericGrid = (grid: string[]) => grid.some((s) => /^\d+([-/]\d+)?$/.test(s.trim())); // « 2XL » n'est pas un chiffre
 
 /**
  * Grille de tailles à garder quand la packing list en porte deux (trame MCS : lettres
@@ -114,7 +122,10 @@ const findCol = (row: Cell[], re: RegExp, not?: RegExp) =>
  * choisie par référence (`SizeMode`) : lettres pour les hauts, chiffres pour les bas.
  * Les lignes de sous-total (sans n° de carton) sont ignorées.
  */
-export function parsePackingListCartons(sheet: Cell[][], opts: { sizeMode?: SizeMode } = {}): PackingListCartons {
+export function parsePackingListCartons(
+  sheet: Cell[][],
+  opts: { sizeMode?: SizeMode; grids?: CatalogueGrids } = {}
+): PackingListCartons {
   const h = sheet.findIndex(
     (r) => findCol(r ?? [], /^(BOX|CARTON|COLIS|CTN)\b|^N. ?COLIS/) >= 0 && findCol(r ?? [], /REF/) >= 0
   );
@@ -189,8 +200,15 @@ export function parsePackingListCartons(sheet: Cell[][], opts: { sizeMode?: Size
     const only = numericOnly(recapRaw.cols);
     for (const r of recapRaw.rows) scan(r.reference, r.raw, only);
   }
+  // Le catalogue GestLog décide quand il connaît la référence ; sinon, la règle ci-dessus.
+  const grids = opts.grids;
+  const inNumbers = (reference: string) => {
+    const grid = grids?.[reference];
+    if (grid?.length) return isNumericGrid(grid);
+    return mode === "numbers" || (mode === "auto" && numericRefs.has(reference));
+  };
   const sizeOf = (reference: string, c: SizeCol): string => {
-    const numbers = mode === "numbers" || (mode === "auto" && numericRefs.has(reference));
+    const numbers = inNumbers(reference);
     return (numbers ? (c.number ?? c.letter) : (c.letter ?? c.number))!;
   };
   const toQuantities = (reference: string, raw: Map<number, number>, cols: SizeCol[]) => {
@@ -246,7 +264,66 @@ export function parsePackingListCartons(sheet: Cell[][], opts: { sizeMode?: Size
         : null,
     },
     doubleSizeRow: sizeCols.some((c) => c.letter && c.number),
-    numericReferences: mode === "letters" ? [] : [...new Set([...byBox.values()].flat().map((l) => l.reference))].filter((r) => mode === "numbers" || numericRefs.has(r)).sort(),
+    numericReferences: [...new Set([...byBox.values()].flat().map((l) => l.reference))].filter((r) => r && inNumbers(r)).sort(),
+    uncatalogued: grids ? [...new Set([...byBox.values()].flat().map((l) => l.reference))].filter((r) => r && !grids[r]?.length).sort() : [],
+  };
+}
+
+/**
+ * Trame MCS : la ligne des lettres est posée au-dessus des chiffres (TU sur 27, XS sur 28,
+ * S sur 29… 4XL sur 36). Sert à remettre dans la bonne grille un placement enregistré avant
+ * que les tailles ne viennent du catalogue.
+ */
+const MCS_LETTER_TO_NUMBER: Record<string, string> = {
+  TU: "27", XS: "28", S: "29", M: "30", L: "31", XL: "32", "2XL": "33", "3XL": "34", "4XL": "36",
+};
+const MCS_NUMBER_TO_LETTER = Object.fromEntries(Object.entries(MCS_LETTER_TO_NUMBER).map(([l, n]) => [n, l]));
+
+/** Taille écrite dans la grille du catalogue (S → 29 pour un bas, 29 → S pour un haut). */
+function toGrid(size: string, grid: string[] | undefined): string {
+  if (!grid?.length) return size;
+  const c = canonSize(size);
+  return (isNumericGrid(grid) ? MCS_LETTER_TO_NUMBER[c] : MCS_NUMBER_TO_LETTER[c]) ?? size;
+}
+
+function regrid(quantities: Record<string, number>, grid: string[] | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [s, q] of Object.entries(quantities)) out[toGrid(s, grid)] = (out[toGrid(s, grid)] ?? 0) + q;
+  return out;
+}
+const sortedSizes = (q: Record<string, number>) => Object.keys(q).sort((a, b) => sizeRank(a) - sizeRank(b));
+
+/**
+ * Remet les tailles d'un placement enregistré dans la grille du catalogue GestLog (ex. un
+ * jean lu « L » au lieu de « 31 »). `changed` : au moins une taille a été corrigée.
+ */
+export function alignSizesToCatalogue<T extends { cartons: Carton[]; excluded: ExcludedCarton[]; control?: PackingListControl | null; placements: Placement[] }>(
+  data: T,
+  grids: CatalogueGrids
+): T & { changed: boolean } {
+  let changed = false;
+  const fixQ = (reference: string, q: Record<string, number>) => {
+    const r = regrid(q, grids[reference]);
+    if (Object.keys(r).join() !== Object.keys(q).join()) changed = true;
+    return r;
+  };
+  const cartons = data.cartons.map((c) => {
+    const quantities = fixQ(c.reference, c.quantities);
+    return { ...c, quantities, sizes: sortedSizes(quantities) };
+  });
+  const byBox = new Map(cartons.map((c) => [c.box, c]));
+  return {
+    ...data,
+    cartons,
+    excluded: data.excluded.map((e) => ({
+      ...e,
+      lines: e.lines.map((l) => (l.quantities ? { ...l, quantities: fixQ(l.reference, l.quantities) } : l)),
+    })),
+    control: data.control
+      ? { ...data.control, recap: data.control.recap?.map((r) => ({ ...r, quantities: fixQ(r.reference, r.quantities) })) ?? null }
+      : data.control,
+    placements: data.placements.map((p) => ({ ...p, sizes: byBox.get(p.box)?.sizes ?? p.sizes })),
+    changed,
   };
 }
 
@@ -686,6 +763,8 @@ export interface CheckInput {
   occupied?: ReadonlySet<string>;
   maxHolesPerColumn?: number;
   maxPerSku?: number;
+  /** Grilles du catalogue GestLog : une taille lue hors de la grille est une erreur. */
+  grids?: CatalogueGrids;
 }
 
 const refLabel = (reference: string, colorCode: string) => `${reference}/${colorCode}`;
@@ -823,6 +902,32 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
           message: `${refLabel(...(k.split("|") as [string, string]))} est dans les cartons mais pas dans le récapitulatif de la packing list.`,
           key: k,
         });
+  }
+
+  // Tailles : celles du catalogue GestLog, sinon la packing list a été mal lue.
+  if (input.grids) {
+    const bad = new Map<string, Set<string>>();
+    const look = (reference: string, colorCode: string, sizes: string[]) => {
+      const grid = input.grids![reference];
+      if (!grid?.length) return;
+      const ok = new Set(grid.map((g) => canonSize(g.trim())));
+      for (const s of sizes)
+        if (!ok.has(canonSize(s))) {
+          const k = `${reference}|${colorCode}`;
+          bad.set(k, (bad.get(k) ?? new Set()).add(s));
+        }
+    };
+    for (const c of cartons) look(c.reference, c.colorCode, c.sizes);
+    for (const e of excluded) for (const l of e.lines) look(l.reference, l.colorCode, Object.keys(l.quantities ?? {}));
+    for (const [k, sizes] of bad) {
+      const [reference, colorCode] = k.split("|");
+      issues.push({
+        level: "error",
+        topic: "pieces",
+        message: `${refLabel(reference, colorCode)} : taille${sizes.size > 1 ? "s" : ""} ${[...sizes].sort((a, b) => sizeRank(a) - sizeRank(b)).join(", ")} absente${sizes.size > 1 ? "s" : ""} de la grille GestLog (${input.grids[reference].join(", ")}).`,
+        key: k,
+      });
+    }
   }
 
   // ── 3. Cases ──

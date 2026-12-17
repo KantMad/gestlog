@@ -1456,7 +1456,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "Les cartons **préparés pour une boutique** (colonne Client remplie) et les cartons **mélangés** (plusieurs références) sont **mis de côté** : la liste s'ouvre sous le nom du fichier, ils se rangent à la main.",
               "Les cartons d'un **autre format** que la majorité (20 cm au lieu de 40 cm, par exemple) restent aussi à ranger à la main : le Contrôle les cite.",
               "**Dépôt 2** : jamais plus de **2 cartons d'un même produit, couleur et taille** en rayon. Les cartons en plus (ex. 4 cartons du même jean en 32 → 2 en rayon, 2 au dépôt 2) sont listés dans la carte **Dépôt 2** et notés « DÉPÔT 2 » dans la feuille de manutention.",
-              "**Tailles** : les packing lists portent souvent deux grilles (S, M, L… au-dessus de 28, 29, 30…). GestLog garde les **lettres pour les hauts** et les **chiffres pour les bas** ; il l'écrit sous le nom du fichier. Si ce n'est pas bon, change la **Grille** (tout en lettres, ou tout en chiffres).",
+              "**Tailles** : les packing lists portent souvent deux grilles (S, M, L… au-dessus de 29, 30, 31…). GestLog prend **toujours la grille du catalogue** : lettres pour les hauts, chiffres pour les bas. Tu n'as rien à choisir. Une référence absente du catalogue est signalée en orange : vérifie ses tailles.",
             ],
             tip: "Une packing list d'un nouveau fournisseur ne se lit pas ? Le message dit ce qui manque (colonnes référence, couleur, tailles). Envoie le fichier : la lecture sera adaptée. \ud83e\udde9",
           },
