@@ -25,14 +25,21 @@ import {
   List,
   Map as MapIcon,
   PackageCheck,
+  PackagePlus,
   Trash2,
   Undo2,
   Upload,
   Warehouse,
 } from "lucide-react";
 import { EMPSTK_FILE_NAME, isTexasSeason, toEmpStkCsv } from "@/lib/emplacement-stock";
+import { sizeRank } from "@/lib/size-order";
 import {
+  boxLabel,
   checkPlacement,
+  majorityHeight,
+  nextStockBox,
+  stockCarton,
+  stockMoves,
   columnOf,
   columnsFrom,
   computePlacement,
@@ -161,7 +168,10 @@ export default function PlacementDepotPage() {
   const [placements, setPlacements] = useState<Placement[]>([]);
   const [view, setView] = useState<"etageres" | "liste">("etageres");
   const [selected, setSelected] = useState<number | null>(null);
-  const [dragged, setDragged] = useState<number | null>(null);
+  // « new » : le carton en plus de la palette, en cours de glisser-déposer.
+  const [dragged, setDragged] = useState<number | "new" | null>(null);
+  // Carton en plus prêt à poser : référence-couleur (« REF|COL ») et taille ; armed = mode toucher.
+  const [extra, setExtra] = useState<{ key: string; size: string; armed: boolean }>({ key: "", size: "", armed: false });
 
   // ── Historique ──
   const [lots, setLots] = useState<LotSummary[]>([]);
@@ -367,6 +377,66 @@ export default function PlacementDepotPage() {
     }
   };
 
+  // ── Anciens cartons (stock restant au dépôt, réassort) ──
+  const plCartons = useMemo(() => cartons.filter((c) => !c.stock), [cartons]);
+  const stockGroups = useMemo(() => {
+    const m = new Map<string, { reference: string; colorCode: string; sizes: string[] }>();
+    for (const c of plCartons) {
+      const k = `${c.reference}|${c.colorCode}`;
+      const e = m.get(k) ?? { reference: c.reference, colorCode: c.colorCode, sizes: [] };
+      for (const sz of c.sizes) if (!e.sizes.includes(sz)) e.sizes.push(sz);
+      m.set(k, e);
+    }
+    // Grille du catalogue si on la connaît, sinon les tailles de la packing list.
+    return [...m.entries()].map(([key, e]) => ({
+      key,
+      ...e,
+      sizes: grids?.[e.reference]?.length ? grids[e.reference] : [...e.sizes].sort((a, b) => sizeRank(a) - sizeRank(b)),
+    }));
+  }, [plCartons, grids]);
+  const stockCount = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of cartons) if (c.stock) m.set(`${c.reference}|${c.colorCode}|${c.sizes[0]}`, (m.get(`${c.reference}|${c.colorCode}|${c.sizes[0]}`) ?? 0) + 1);
+    return m;
+  }, [cartons]);
+  const stockTotal = cartons.length - plCartons.length;
+
+  // Fixe le nombre d'anciens cartons d'une taille : on ajoute (sans casier, à ranger) ou on retire les derniers.
+  const setStockCount = (reference: string, colorCode: string, size: string, n: number) => {
+    const same = cartons.filter((c) => c.stock && c.reference === reference && c.colorCode === colorCode && c.sizes[0] === size);
+    const want = Math.max(0, Math.min(50, Math.floor(n) || 0));
+    if (want === same.length) return;
+    if (want > same.length) {
+      const added: Carton[] = [];
+      let box = nextStockBox(cartons);
+      for (let i = same.length; i < want; i++) added.push(stockCarton(box--, reference, colorCode, size, majorityHeight(cartons)));
+      setCartons((cs) => [...cs, ...added]);
+    } else {
+      const gone = new Set(same.slice(want).map((c) => c.box));
+      setCartons((cs) => cs.filter((c) => !gone.has(c.box)));
+      setPlacements((ps) => ps.filter((p) => !gone.has(p.box)));
+    }
+  };
+
+  const removeStock = (box: number) => {
+    setCartons((cs) => cs.filter((c) => c.box !== box));
+    setPlacements((ps) => ps.filter((p) => p.box !== box));
+    setSelected(null);
+  };
+
+  // Pose le carton en plus de la palette sur une case libre.
+  const dropExtra = (slot: Slot) => {
+    const g = stockGroups.find((x) => x.key === extra.key);
+    if (!g || !extra.size) return void toast.error("Choisis d'abord la référence-couleur et la taille du carton en plus.");
+    const label = slotLabel(slot);
+    if (placements.some((p) => slotLabel(p.slot) === label) || occupiedBy.get(positionKey(slot))) return void toast.error(`${label} est déjà prise : choisis une case vide.`);
+    const c = stockCarton(nextStockBox(cartons), g.reference, g.colorCode, extra.size, majorityHeight(cartons));
+    setCartons((cs) => [...cs, c]);
+    setPlacements((ps) => [...ps, { box: c.box, reference: c.reference, colorCode: c.colorCode, sizes: c.sizes, pieces: 0, slot, stock: true }]);
+    setExtra((x) => ({ ...x, armed: false }));
+    toast.success(`${boxLabel(c.box)} (${g.reference}/${g.colorCode} · ${extra.size}) posé en ${label}.`);
+  };
+
   // ── Corrections ──
   const move = (box: number, target: string) => {
     const loc = parseLocation(target);
@@ -383,7 +453,8 @@ export default function PlacementDepotPage() {
     setSelected(null);
   };
 
-  const onCellClick = (label: string, occupant: Placement | undefined) => {
+  const onCellClick = (label: string, occupant: Placement | undefined, slot: Slot) => {
+    if (extra.armed && !occupant) return dropExtra(slot);
     if (selected === null) {
       if (occupant) setSelected(occupant.box);
       return;
@@ -458,10 +529,19 @@ export default function PlacementDepotPage() {
     const ws = XLSX.utils.aoa_to_sheet([["N° Colis", "Casier"], ...rows.map((r) => [r.box, r.location])]);
     ws["!cols"] = [{ wch: 10 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, ws, "Manutention");
+    const moves = stockMoves(placements, check?.depot2 ?? []);
+    if (moves.length) {
+      const old = XLSX.utils.aoa_to_sheet([
+        ["Ancien carton", "Référence", "Couleur", "Taille", "Ranger en"],
+        ...moves.map((m) => [boxLabel(m.box), m.reference, m.colorCode, m.size, m.location]),
+      ]);
+      old["!cols"] = [{ wch: 12 }, { wch: 18 }, { wch: 8 }, { wch: 8 }, { wch: 12 }];
+      XLSX.utils.book_append_sheet(wb, old, "Anciens cartons");
+    }
     if (depot2Lines.length) {
       const d2 = XLSX.utils.aoa_to_sheet([
         ["Référence", "Couleur", "Taille", "Cartons", "N° Colis", "Pièces"],
-        ...depot2Lines.map((l) => [l.reference, l.colorCode, l.size, l.boxes.length, l.boxes.join(", "), l.pieces]),
+        ...depot2Lines.map((l) => [l.reference, l.colorCode, l.size, l.boxes.length, l.boxes.map(boxLabel).join(", "), l.pieces]),
       ]);
       d2["!cols"] = [{ wch: 18 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 24 }, { wch: 8 }];
       XLSX.utils.book_append_sheet(wb, d2, "Dépôt 2");
@@ -482,7 +562,7 @@ export default function PlacementDepotPage() {
           const levels = stack === 2 ? ([1, 2] as const) : ([null] as const);
           const txt = levels
             .map((l) => byLabel.get(slotLabel({ row: c.row, shelf: n, position: pos, level: l })))
-            .map((p) => (p ? `CTN ${p.box} · ${p.sizes.join("/")}` : "—"))
+            .map((p) => (p ? `${boxLabel(p.box)} · ${p.sizes.join("/")}` : "—"))
             .join(" / ");
           put(si + 1, x + 1 + pi, txt);
         });
@@ -663,7 +743,8 @@ export default function PlacementDepotPage() {
               </Button>
               {fileName && (
                 <span className="text-sm">
-                  <strong>{fileName}</strong> — {cartons.length} carton(s) à ranger
+                  <strong>{fileName}</strong> — {plCartons.length} carton(s) à ranger
+                  {stockTotal > 0 && <> + {stockTotal} ancien(s)</>}
                   {excluded.length > 0 && <>, {excluded.length} mis de côté</>}
                 </span>
               )}
@@ -698,7 +779,7 @@ export default function PlacementDepotPage() {
                   Tailles prises dans le <strong>catalogue GestLog</strong> :{" "}
                   {sizeInfo.numeric.length === 0
                     ? "en lettres (S, M, L…) pour toutes les références"
-                    : sizeInfo.numeric.length === new Set(cartons.map((c) => c.reference)).size
+                    : sizeInfo.numeric.length === new Set(plCartons.map((c) => c.reference)).size
                       ? "en chiffres (29, 30, 31…) pour toutes les références"
                       : `en chiffres (29, 30, 31…) pour ${sizeInfo.numeric.length} référence(s), en lettres pour les autres`}
                   .
@@ -710,6 +791,52 @@ export default function PlacementDepotPage() {
                   </p>
                 )}
               </div>
+            )}
+
+            {stockGroups.length > 0 && (
+              <details className="text-sm rounded-md border px-3 py-2" open={stockTotal > 0}>
+                <summary className="cursor-pointer font-medium">
+                  Stock restant au dépôt (réassort){stockTotal > 0 ? ` — ${stockTotal} ancien(s) carton(s)` : ""}
+                </summary>
+                <div className="mt-2 space-y-2">
+                  <p className="text-xs text-muted-foreground">
+                    Pour chaque produit de cet arrivage, tape le nombre de cartons qui restent au dépôt, taille par taille (un carton
+                    entamé compte pour un carton). GestLog les range avec les nouveaux, au milieu de leur référence, et les garde en
+                    rayon en premier : les nouveaux cartons en trop partent au dépôt 2. Après une modification, clique sur{" "}
+                    <strong>Recalculer</strong>.
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="text-sm">
+                      <tbody>
+                        {stockGroups.map((g) => (
+                          <tr key={g.key} className="border-t align-bottom">
+                            <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
+                              {g.reference} · {g.colorCode}
+                            </td>
+                            {g.sizes.map((sz) => {
+                              const n = stockCount.get(`${g.key}|${sz}`) ?? 0;
+                              return (
+                                <td key={sz} className="py-1.5 pr-1">
+                                  <span className="block text-[10px] text-center text-muted-foreground">{sz}</span>
+                                  <Input
+                                    type="number"
+                                    min={0}
+                                    max={50}
+                                    value={n || ""}
+                                    placeholder="0"
+                                    onChange={(e) => setStockCount(g.reference, g.colorCode, sz, Number(e.target.value))}
+                                    className={`h-8 w-12 px-1 text-center ${n ? "font-semibold border-primary" : ""}`}
+                                  />
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
             )}
 
             {cartons.length > 0 && (
@@ -865,7 +992,7 @@ export default function PlacementDepotPage() {
                         <td className="py-1.5 pr-3 font-mono">{l.reference}</td>
                         <td className="py-1.5 pr-3 font-mono">{l.colorCode}</td>
                         <td className="py-1.5 pr-3">{l.size}</td>
-                        <td className="py-1.5 pr-3 font-mono">CTN {l.boxes.join(", ")}</td>
+                        <td className="py-1.5 pr-3 font-mono">{l.boxes.map(boxLabel).join(", ")}</td>
                         <td className="py-1.5 pr-3 text-right">{l.pieces}</td>
                       </tr>
                     ))}
@@ -914,6 +1041,63 @@ export default function PlacementDepotPage() {
                     Faites glisser un carton sur un autre pour les échanger, ou touchez un carton puis la case où le mettre. Les cases
                     grises sont déjà occupées ; un cadre orange ou rouge renvoie au contrôle.
                   </p>
+                  {stockGroups.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-sm">
+                      <span className="font-medium">Carton en plus</span>
+                      <select
+                        value={extra.key}
+                        onChange={(e) => setExtra({ key: e.target.value, size: "", armed: false })}
+                        className="h-8 rounded-md border bg-background px-2 text-sm font-mono"
+                      >
+                        <option value="">Référence-couleur…</option>
+                        {stockGroups.map((g) => (
+                          <option key={g.key} value={g.key}>
+                            {g.reference} · {g.colorCode}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={extra.size}
+                        onChange={(e) => setExtra((x) => ({ ...x, size: e.target.value, armed: false }))}
+                        disabled={!extra.key}
+                        className="h-8 rounded-md border bg-background px-2 text-sm"
+                      >
+                        <option value="">Taille…</option>
+                        {(stockGroups.find((g) => g.key === extra.key)?.sizes ?? []).map((sz) => (
+                          <option key={sz} value={sz}>
+                            {sz}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        draggable={!!(extra.key && extra.size)}
+                        disabled={!extra.key || !extra.size}
+                        onDragStart={() => setDragged("new")}
+                        onDragEnd={() => setDragged(null)}
+                        onClick={() => setExtra((x) => ({ ...x, armed: !x.armed }))}
+                        className={`flex items-center gap-1.5 rounded border-2 border-dashed px-3 h-8 text-xs font-semibold ${
+                          extra.key && extra.size ? "cursor-grab bg-background" : "opacity-50"
+                        } ${extra.armed ? "ring-2 ring-primary ring-offset-1" : ""}`}
+                      >
+                        <PackagePlus className="h-4 w-4" />
+                        {extra.armed ? "Touche une case vide…" : "Glisse-moi sur une case vide"}
+                      </button>
+                      <span className="text-xs text-muted-foreground">
+                        Un ancien carton déjà au dépôt, à ranger avec cet arrivage.
+                      </span>
+                    </div>
+                  )}
+                  {selected !== null && selected < 0 && (
+                    <div className="flex items-center gap-2 text-sm">
+                      <span>
+                        <strong>{boxLabel(selected)}</strong> sélectionné (ancien carton).
+                      </span>
+                      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => removeStock(selected)}>
+                        <Trash2 className="h-4 w-4" /> Retirer ce carton
+                      </Button>
+                    </div>
+                  )}
                   <div className="flex gap-4 overflow-x-auto pb-2">
                     {shelfColumns.map((c) => (
                       <div key={`${c.row}${c.col}`} className="shrink-0 rounded-md border p-2 space-y-1">
@@ -935,30 +1119,37 @@ export default function PlacementDepotPage() {
                                     return (
                                       <div
                                         key={label}
-                                        title={`${label} — déjà occupée${other.fileName ? ` : ${other.fileName}, CTN ${other.box} · ${other.reference}/${other.colorCode}` : " (saisie à la main)"}`}
+                                        title={`${label} — déjà occupée${other.fileName && other.box ? ` : ${other.fileName}, ${boxLabel(other.box)} · ${other.reference}/${other.colorCode}` : " (saisie à la main)"}`}
                                         className={`w-24 rounded border bg-muted text-muted-foreground px-1.5 leading-tight flex items-center ${stack === 2 ? "h-10" : "h-14"}`}
                                       >
-                                        <span className="text-[10px]">{other.box ? `occupé · CTN ${other.box}` : "occupé"}</span>
+                                        <span className="text-[10px]">{other.box ? `occupé · ${boxLabel(other.box)}` : "occupé"}</span>
                                       </div>
                                     );
                                   return (
                                     <button
                                       key={label}
                                       type="button"
-                                      title={p ? `${label} — CTN ${p.box} · ${p.reference}/${p.colorCode} · ${p.sizes.join("/")} · ${p.pieces} pièces` : `${label} — vide`}
+                                      title={
+                                        p
+                                          ? `${label} — ${boxLabel(p.box)} · ${p.reference}/${p.colorCode} · ${p.sizes.join("/")}${p.stock ? " · ancien carton (stock restant)" : ` · ${p.pieces} pièces`}`
+                                          : `${label} — vide`
+                                      }
                                       draggable={!!p}
                                       onDragStart={() => p && setDragged(p.box)}
                                       onDragEnd={() => setDragged(null)}
                                       onDragOver={(e) => e.preventDefault()}
                                       onDrop={(e) => {
                                         e.preventDefault();
-                                        if (dragged !== null && dragged !== p?.box) move(dragged, label);
+                                        if (dragged === "new") {
+                                          if (p) toast.error(`${label} est déjà prise : dépose le carton en plus sur une case vide.`);
+                                          else dropExtra(slot);
+                                        } else if (dragged !== null && dragged !== p?.box) move(dragged, label);
                                         setDragged(null);
                                       }}
-                                      onClick={() => onCellClick(label, p)}
+                                      onClick={() => onCellClick(label, p, slot)}
                                       style={p ? tint(idx) : undefined}
                                       className={`w-24 rounded border text-left px-1.5 leading-tight ${stack === 2 ? "h-10" : "h-14"} ${
-                                        p ? "cursor-grab" : "border-dashed text-muted-foreground"
+                                        p ? `cursor-grab ${p.stock ? "border-dashed border-2 border-foreground/40" : ""}` : "border-dashed text-muted-foreground"
                                       } ${
                                         selected !== null && p?.box === selected
                                           ? "ring-2 ring-primary ring-offset-1"
@@ -971,7 +1162,7 @@ export default function PlacementDepotPage() {
                                     >
                                       {p ? (
                                         <>
-                                          <span className="block text-xs font-semibold">CTN {p.box}</span>
+                                          <span className={`block text-xs font-semibold ${p.stock ? "italic" : ""}`}>{boxLabel(p.box)}</span>
                                           <span className="block text-xs truncate">{p.sizes.join("/")}</span>
                                         </>
                                       ) : (
@@ -1019,11 +1210,27 @@ export default function PlacementDepotPage() {
                           const label = slotLabel(p.slot);
                           return (
                             <tr key={p.box} className="border-t">
-                              <td className="py-1 pr-3">{p.box}</td>
+                              <td className="py-1 pr-3 whitespace-nowrap">
+                                {p.stock ? (
+                                  <span className="inline-flex items-center gap-1 italic">
+                                    {boxLabel(p.box)}
+                                    <button
+                                      type="button"
+                                      title="Retirer cet ancien carton"
+                                      onClick={() => removeStock(p.box)}
+                                      className="text-muted-foreground hover:text-red-600"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </span>
+                                ) : (
+                                  p.box
+                                )}
+                              </td>
                               <td className="py-1 pr-3 font-mono">{p.reference}</td>
                               <td className="py-1 pr-3 font-mono">{p.colorCode}</td>
                               <td className="py-1 pr-3">{p.sizes.join("/")}</td>
-                              <td className="py-1 pr-3">{p.pieces}</td>
+                              <td className="py-1 pr-3">{p.stock ? "—" : p.pieces}</td>
                               <td className="py-1">
                                 <Input
                                   key={label}

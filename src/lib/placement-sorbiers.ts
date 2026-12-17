@@ -31,6 +31,33 @@ export interface Carton {
   pieces: number;
   /** Hauteur du carton en cm (40 ou 20 pour les formats standards), null si inconnue. */
   heightCm: number | null;
+  /**
+   * Ancien carton déjà au dépôt (stock restant d'un précédent arrivage), saisi par l'équipe :
+   * numéro de colis négatif (-1, -2…), une seule taille, pièces inconnues (0).
+   */
+  stock?: boolean;
+}
+
+/** Ordre des cartons : les anciens d'abord (Stock 1, 2, 3…), puis les colis de la packing list. */
+export const boxOrder = (box: number) => (box < 0 ? -1_000_000 - box : box);
+
+/** Nom d'un carton à l'écran et sur les feuilles : « CTN 12 » ou « Stock 3 ». */
+export const boxLabel = (box: number) => (box < 0 ? `Stock ${-box}` : `CTN ${box}`);
+
+/** Un ancien carton (stock restant) d'une référence-couleur-taille. */
+export function stockCarton(box: number, reference: string, colorCode: string, size: string, heightCm: number | null): Carton {
+  if (box >= 0) throw new Error("Un ancien carton a un numéro négatif.");
+  return { box, reference, colorCode, sizes: [size], quantities: {}, pieces: 0, heightCm, stock: true };
+}
+
+/** Prochain numéro libre pour un ancien carton (-1, puis -2…). */
+export const nextStockBox = (cartons: { box: number }[]) => Math.min(0, ...cartons.map((c) => c.box)) - 1;
+
+/** Hauteur des cartons de la packing list (celle de la majorité : 40 ou 20 cm). */
+export function majorityHeight(cartons: Carton[]): 40 | 20 {
+  const own = cartons.filter((c) => !c.stock);
+  const count = (h: number) => own.filter((c) => (c.heightCm ?? 40) === h).length;
+  return count(20) > count(40) ? 20 : 40;
 }
 
 export interface ExcludedCarton {
@@ -308,6 +335,11 @@ export function alignSizesToCatalogue<T extends { cartons: Carton[]; excluded: E
     return r;
   };
   const cartons = data.cartons.map((c) => {
+    if (c.stock) {
+      const sizes = c.sizes.map((s) => toGrid(s, grids[c.reference]));
+      if (sizes.join() !== c.sizes.join()) changed = true;
+      return { ...c, sizes };
+    }
     const quantities = fixQ(c.reference, c.quantities);
     return { ...c, quantities, sizes: sortedSizes(quantities) };
   });
@@ -486,6 +518,8 @@ export interface Placement {
   sizes: string[];
   pieces: number;
   slot: Slot;
+  /** Ancien carton (stock restant), voir `Carton.stock`. */
+  stock?: boolean;
 }
 
 export interface PlacementOptions {
@@ -530,7 +564,7 @@ export const MAX_CARTONS_PER_SKU = 2;
 export function splitDepot2(cartons: Carton[], max = MAX_CARTONS_PER_SKU): { shelf: Carton[]; depot2: Carton[] } {
   const count = new Map<string, number>();
   const depot2 = new Set<number>();
-  for (const c of [...cartons].sort((a, b) => a.box - b.box)) {
+  for (const c of [...cartons].sort((a, b) => boxOrder(a.box) - boxOrder(b.box))) {
     if (c.sizes.length !== 1) continue;
     const k = skuKey(c);
     const n = (count.get(k) ?? 0) + 1;
@@ -557,7 +591,7 @@ interface Group {
  */
 export function orderGroupCartons(cartons: Carton[]): Carton[] {
   const key = (c: Carton) => sizeRank(c.sizes[0] ?? "");
-  const sorted = [...cartons].sort((a, b) => key(a) - key(b) || a.sizes.length - b.sizes.length || a.box - b.box);
+  const sorted = [...cartons].sort((a, b) => key(a) - key(b) || a.sizes.length - b.sizes.length || boxOrder(a.box) - boxOrder(b.box));
   const run: Carton[] = [];
   const doubles: Carton[] = [];
   const seen = new Set<number>();
@@ -606,9 +640,8 @@ export function computePlacement(all: Carton[], opts: PlacementOptions): Placeme
   const { shelf, depot2 } = splitDepot2(all, opts.maxPerSku ?? MAX_CARTONS_PER_SKU);
   const cartons = shelf;
 
-  // Format : celui de la majorité des cartons ; les autres sont à placer à la main.
-  const count = (h: number) => cartons.filter((c) => (c.heightCm ?? 40) === h).length;
-  const heightCm: 40 | 20 = count(20) > count(40) ? 20 : 40;
+  // Format : celui de la majorité des cartons de la packing list ; les autres sont à placer à la main.
+  const heightCm = majorityHeight(cartons);
   const placeable = cartons.filter((c) => (c.heightCm ?? 40) === heightCm);
   const otherFormat = cartons.filter((c) => (c.heightCm ?? 40) !== heightCm);
 
@@ -628,7 +661,15 @@ export function computePlacement(all: Carton[], opts: PlacementOptions): Placeme
 
   const put = (cs: Carton[], slots: Slot[]) =>
     cs.forEach((c, i) =>
-      placements.push({ box: c.box, reference: c.reference, colorCode: c.colorCode, sizes: c.sizes, pieces: c.pieces, slot: slots[i] })
+      placements.push({
+        box: c.box,
+        reference: c.reference,
+        colorCode: c.colorCode,
+        sizes: c.sizes,
+        pieces: c.pieces,
+        slot: slots[i],
+        ...(c.stock ? { stock: true } : {}),
+      })
     );
 
   for (const [ci, column] of columns.entries()) {
@@ -768,7 +809,12 @@ export interface CheckInput {
 }
 
 const refLabel = (reference: string, colorCode: string) => `${reference}/${colorCode}`;
-const ctn = (boxes: number[]) => `CTN ${[...boxes].sort((a, b) => a - b).join(", ")}`;
+const ctn = (boxes: number[]) => {
+  const sorted = [...boxes].sort((a, b) => a - b);
+  const own = sorted.filter((b) => b > 0);
+  const old = sorted.filter((b) => b < 0).reverse();
+  return [own.length ? `CTN ${own.join(", ")}` : "", old.length ? `Stock ${old.map((b) => -b).join(", ")}` : ""].filter(Boolean).join(" + ");
+};
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
 /**
@@ -795,7 +841,9 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
   const aside = cartons.filter((c) => !placedBoxes.has(c.box) && !toDepot2.has(c.box));
   const otherFormat = aside.filter((c) => (c.heightCm ?? 40) !== heightCm);
   const unplaced = aside.filter((c) => (c.heightCm ?? 40) === heightCm);
-  const allBoxes = [...new Set([...cartons.map((c) => c.box), ...excluded.map((e) => e.box)])].sort((a, b) => a - b);
+  // Les anciens cartons (stock restant) ne sont pas dans la packing list.
+  const fromList = cartons.filter((c) => !c.stock);
+  const allBoxes = [...new Set([...fromList.map((c) => c.box), ...excluded.map((e) => e.box)])].sort((a, b) => a - b);
 
   if (control?.declaredCartons && control.declaredCartons !== allBoxes.length)
     issues.push({
@@ -816,12 +864,21 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
         boxes: missing,
       });
   }
-  if (unplaced.length)
+  const unplacedOld = unplaced.filter((c) => c.stock);
+  const unplacedNew = unplaced.filter((c) => !c.stock);
+  if (unplacedNew.length)
     issues.push({
       level: "error",
       topic: "colis",
-      message: `${plural(unplaced.length, "carton")} sans casier (${ctn(unplaced.map((c) => c.box))}) : plus de place dans le plan du dépôt à partir du départ choisi.`,
-      boxes: unplaced.map((c) => c.box),
+      message: `${plural(unplacedNew.length, "carton")} sans casier (${ctn(unplacedNew.map((c) => c.box))}) : plus de place dans le plan du dépôt à partir du départ choisi.`,
+      boxes: unplacedNew.map((c) => c.box),
+    });
+  if (unplacedOld.length)
+    issues.push({
+      level: "error",
+      topic: "colis",
+      message: `${plural(unplacedOld.length, "ancien carton", "anciens cartons")} sans casier (${ctn(unplacedOld.map((c) => c.box))}) : clique sur Recalculer, ou glisse-les sur une case libre.`,
+      boxes: unplacedOld.map((c) => c.box),
     });
   if (otherFormat.length)
     issues.push({
@@ -843,7 +900,7 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
   // ── 2. Pièces ──
   const piecesOf = (cs: { pieces: number }[]) => cs.reduce((s, c) => s + c.pieces, 0);
   const piecesExcluded = excluded.reduce((s, e) => s + piecesOf(e.lines), 0);
-  const piecesRead = piecesOf(cartons) + piecesExcluded;
+  const piecesRead = piecesOf(fromList) + piecesExcluded;
   const piecesPlaced = piecesOf(placements.filter((p) => cartonByBox.has(p.box)));
   const piecesAside = piecesOf(otherFormat) + piecesOf(unplaced) + piecesExcluded;
   const piecesDepot2 = piecesOf(depot2);
@@ -875,7 +932,7 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
       for (const [size, q] of Object.entries(qs)) e[size] = (e[size] ?? 0) + q;
       got.set(k, e);
     };
-    for (const c of cartons) add(`${c.reference}|${c.colorCode}`, c.quantities);
+    for (const c of fromList) add(`${c.reference}|${c.colorCode}`, c.quantities);
     for (const e of excluded) for (const l of e.lines) add(`${l.reference}|${l.colorCode}`, l.quantities ?? {});
     const recapKeys = new Set<string>();
     for (const r of control.recap) {
@@ -1134,7 +1191,27 @@ export function handlingSheet(placements: Placement[], depot2: { box: number }[]
   return [
     ...placements.map((p) => ({ box: p.box, location: slotLabel(p.slot) })),
     ...depot2.map((c) => ({ box: c.box, location: DEPOT2_LABEL })),
-  ].sort((a, b) => a.box - b.box);
+  ]
+    .filter((l) => l.box > 0)
+    .sort((a, b) => a.box - b.box);
+}
+
+/**
+ * Anciens cartons à aller chercher et à ranger avec l'arrivage : référence, couleur, taille
+ * et casier (ou « DÉPÔT 2 »), dans l'ordre du dépôt.
+ */
+export function stockMoves(
+  placements: Placement[],
+  depot2: Carton[] = []
+): { box: number; reference: string; colorCode: string; size: string; location: string }[] {
+  const placed = placements
+    .filter((p) => p.box < 0)
+    .sort((a, b) => rowOrder(a.slot.row, b.slot.row) || a.slot.shelf - b.slot.shelf || POSITIONS.indexOf(a.slot.position) - POSITIONS.indexOf(b.slot.position))
+    .map((p) => ({ box: p.box, reference: p.reference, colorCode: p.colorCode, size: p.sizes.join("/"), location: slotLabel(p.slot) }));
+  const aside = depot2
+    .filter((c) => c.box < 0)
+    .map((c) => ({ box: c.box, reference: c.reference, colorCode: c.colorCode, size: c.sizes.join("/"), location: DEPOT2_LABEL }));
+  return [...placed, ...aside];
 }
 
 export const DEPOT2_LABEL = "DÉPÔT 2";

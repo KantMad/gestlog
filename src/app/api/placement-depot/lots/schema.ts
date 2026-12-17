@@ -9,14 +9,18 @@ const Slot = z.object({
   level: z.union([z.literal(1), z.literal(2), z.null()]),
 });
 
+// Numéro de colis : positif pour la packing list, négatif pour un ancien carton (stock restant).
+const BoxNumber = z.number().int().refine((n) => n !== 0, "Numéro de colis 0 interdit");
+
 const Carton = z.object({
-  box: z.number().int().positive(),
+  box: BoxNumber,
   reference: z.string().max(100),
   colorCode: z.string().max(20),
   sizes: z.array(z.string().max(20)).max(30),
   quantities: z.record(z.string().max(20), z.number()),
   pieces: z.number(),
   heightCm: z.number().nullable(),
+  stock: z.boolean().optional(),
 });
 
 export const LotBody = z.object({
@@ -68,12 +72,13 @@ export const LotBody = z.object({
     placements: z
       .array(
         z.object({
-          box: z.number().int().positive(),
+          box: BoxNumber,
           reference: z.string().max(100),
           colorCode: z.string().max(20),
           sizes: z.array(z.string().max(20)).max(30),
           pieces: z.number(),
           slot: Slot,
+          stock: z.boolean().optional(),
         })
       )
       .max(2000),
@@ -83,6 +88,6 @@ export const LotBody = z.object({
 export type LotInput = z.infer<typeof LotBody>;
 
 export const lotCounts = (d: LotInput) => ({
-  cartonCount: d.data.cartons.length,
+  cartonCount: d.data.cartons.filter((c) => !c.stock).length,
   placedCount: d.data.placements.length,
 });

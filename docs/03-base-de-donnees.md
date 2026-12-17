@@ -148,7 +148,10 @@ colonne.
   `season`, `start`, `data` JSON (`{ heightCm, maxHolesPerColumn, texasJoined, cartons, excluded,
   control, placements }`), compteurs `cartonCount` / `placedCount` / `holeCount`, `nextFree`,
   `releasedBoxes` (n° de cartons sortis du dépôt : leur case est libre), `createdBy`. Les cartons
-  non sortis comptent comme cases occupées (voir `13-placement-sorbiers.md` §12).
+  non sortis comptent comme cases occupées (voir `13-placement-sorbiers.md` §12). Les **anciens
+  cartons** (stock restant saisi au réassort) sont dans `cartons` et `placements` avec
+  `stock: true` et un **n° de colis négatif** (-1, -2… affichés « Stock 1, 2… ») ;
+  `cartonCount` ne compte que les colis de la packing list.
 - **`WarehouseManualOccupancy`** — cases du dépôt marquées occupées à la main (stock rangé avant
   l'outil) : `position` (`H03G`, clé), `row`, `shelf`, `createdBy`.
 - **`WarehouseLocationRow`** — plan du dépôt de Sorbiers : `row` (H, HH…, clé), `start` / `end`

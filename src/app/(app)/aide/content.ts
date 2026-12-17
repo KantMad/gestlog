@@ -1440,7 +1440,7 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "placement-depot",
         icon: "\ud83e\udde9",
         title: "Placement dépôt (ranger les cartons d'une packing list)",
-        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve",
+        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve réassort reassort ancien stock restant carton en plus",
         screen: "/placement-depot",
         etapes: [
           "Ouvre **Répartition & expédition → Placement dépôt** et clique **Choisir la packing list (Excel)**. GestLog lit les cartons un par un.",
@@ -1478,6 +1478,17 @@ export const HELP_THEMES: HelpTheme[] = [
               "Tout est **enregistré automatiquement** : retrouve le placement dans **Placements enregistrés** (bouton **Ouvrir**), même sur un autre appareil.",
             ],
             tip: "**Recalculer** repart de zéro et efface les corrections faites à la main.",
+          },
+          {
+            h: "Réassort : les cartons qui restent au dépôt",
+            lines: [
+              "Avant de calculer, ouvre **Stock restant au dépôt** et tape, taille par taille, le nombre de cartons de chaque produit qui restent au dépôt. Un carton entamé compte pour un carton.",
+              "GestLog range ces **anciens cartons** (« Stock 1 », « Stock 2 »… en pointillé) au milieu des nouveaux, dans l'ordre des tailles. Ils restent en rayon en premier : ce sont les nouveaux cartons en trop qui partent au **dépôt 2**.",
+              "Va chercher les anciens cartons et range-les avec l'arrivage : la feuille de manutention a un onglet **Anciens cartons** (produit, taille, case).",
+              "**Carton en plus** : dans la vue Étagères, choisis la référence-couleur et la taille, puis **glisse** la puce sur une case vide (sur téléphone : touche-la, puis touche la case). Pratique pour ajouter un seul carton sans tout recalculer.",
+              "Un ancien carton en trop ? Touche-le, puis **Retirer ce carton** (ou la corbeille dans la vue Liste).",
+            ],
+            tip: "Après une modification de la grille, clique sur **Recalculer** : les cartons ajoutés n'ont pas encore de case.",
           },
           {
             h: "Les fichiers",

@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   alignSizesToCatalogue,
+  boxLabel,
+  nextStockBox,
+  stockCarton,
+  stockMoves,
   cartonHeight,
   checkPlacement,
   columnOf,
@@ -551,5 +555,68 @@ describe("dépôt 2 : pas plus de 2 cartons d'un même produit-couleur-taille en
   it("Lizay n'envoie rien au dépôt 2", () => {
     const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
     expect(splitDepot2(pl.cartons).depot2).toEqual([]);
+  });
+});
+
+describe("anciens cartons (stock restant au dépôt, réassort)", () => {
+  // Réassort du jean : 2 nouveaux cartons en 32, 1 en 33 ; il reste au dépôt 1 carton en 32 et 2 en 33.
+  const fresh = [carton(1, ["32"], "JEAN"), carton(2, ["32"], "JEAN"), carton(3, ["33"], "JEAN"), ...group("AUTRE", 5, 10)];
+  const old = [stockCarton(-1, "JEAN", "001", "32", 40), stockCarton(-2, "JEAN", "001", "33", 40), stockCarton(-3, "JEAN", "001", "33", 40)];
+  const all = [...fresh, ...old];
+
+  it("numéros, noms et format", () => {
+    expect(nextStockBox(fresh)).toBe(-1);
+    expect(nextStockBox(all)).toBe(-4);
+    expect(boxLabel(-3)).toBe("Stock 3");
+    expect(boxLabel(12)).toBe("CTN 12");
+    expect(() => stockCarton(4, "JEAN", "001", "32", 40)).toThrow();
+  });
+
+  it("les anciens restent en rayon en premier, les nouveaux en trop partent au dépôt 2", () => {
+    const r = computePlacement(all, { start: "H01", rows: H });
+    // 32 : 1 ancien + 2 nouveaux → l'ancien et le CTN 1 en rayon, CTN 2 au dépôt 2.
+    // 33 : 2 anciens + 1 nouveau → les 2 anciens en rayon, CTN 3 au dépôt 2.
+    expect(r.depot2.map((c) => c.box).sort((a, b) => a - b)).toEqual([2, 3]);
+    const jean = r.placements.filter((p) => p.reference === "JEAN");
+    expect(jean.map((p) => p.box)).toEqual([-1, -2, 1, -3]); // la suite 32, 33, puis les doubles
+    expect(jean.filter((p) => p.stock).length).toBe(3);
+  });
+
+  it("le contrôle ne compte pas les anciens cartons comme des colis de la packing list", () => {
+    const r = computePlacement(all, { start: "H01", rows: H });
+    const c = checkPlacement({
+      cartons: all,
+      excluded: [],
+      control: { declaredCartons: 8, declaredPieces: 80, countedPieces: 80, qtyMismatches: [], recap: null },
+      placements: r.placements,
+      heightCm: 40,
+      start: "H01",
+      rows: H,
+    });
+    expect(c.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(c.counts.boxes).toBe(8);
+    expect(c.counts.piecesRead).toBe(80);
+  });
+
+  it("un ancien carton ajouté après le calcul est signalé, avec la marche à suivre", () => {
+    const r = computePlacement(all, { start: "H01", rows: H });
+    const more = [...all, stockCarton(-4, "JEAN", "001", "34", 40)];
+    const c = checkPlacement({ cartons: more, excluded: [], placements: r.placements, heightCm: 40, start: "H01", rows: H });
+    expect(c.issues.some((i) => i.message.startsWith("1 ancien carton sans casier (Stock 4) : clique sur Recalculer"))).toBe(true);
+  });
+
+  it("feuilles : la manutention ne liste que les colis, les anciens cartons ont leur onglet", () => {
+    const r = computePlacement(all, { start: "H01", rows: H });
+    expect(handlingSheet(r.placements, r.depot2).every((l) => l.box > 0)).toBe(true);
+    const moves = stockMoves(r.placements, r.depot2);
+    expect(moves.map((m) => [m.box, m.size])).toEqual([[-1, "32"], [-2, "33"], [-3, "33"]]);
+    expect(moves.every((m) => /^H\d\d[GMD]$/.test(m.location))).toBe(true);
+  });
+
+  it("la remise en grille du catalogue garde la taille d'un ancien carton", () => {
+    const lot = { cartons: [stockCarton(-1, "JEAN", "001", "L", 40)], excluded: [], control: null, placements: [] };
+    const fixed = alignSizesToCatalogue(lot, { JEAN: ["29", "30", "31", "32"] });
+    expect(fixed.cartons[0].sizes).toEqual(["31"]);
+    expect(fixed.changed).toBe(true);
   });
 });

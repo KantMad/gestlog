@@ -156,6 +156,27 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
    - On garde en rayon les **plus petits numéros de colis** ; les suivants partent au dépôt 2.
    - Rasen lot 1 : 32 cartons sur 212 au dépôt 2 (456 pièces). Lizay lot 1 : aucun.
    - `splitDepot2` / `MAX_CARTONS_PER_SKU = 2` (option `maxPerSku` du calcul).
+8. **Réassort : anciens cartons** (décidé le 17/12/2026). Personne ne sait ce qui reste au
+   dépôt avant l'arrivage : l'équipe le compte et le saisit à l'écran, dans la grille **« Stock
+   restant au dépôt »** (une ligne par référence-couleur de la packing list, une case par taille
+   de la grille du catalogue ; un carton entamé compte pour un carton). Le stock d'avant l'outil
+   est **déplacé** pour rejoindre l'arrivage : on ne saisit pas où il est, l'outil lui donne une
+   case.
+   - Un ancien carton = `Carton` avec `stock: true`, n° négatif (« Stock 1 »), une seule
+     taille, 0 pièce (`stockCarton`, `nextStockBox`). Il entre dans le groupe de sa
+     référence-couleur, à sa place dans l'ordre des tailles (**au milieu des nouveaux**).
+   - **Dépôt 2** : les anciens sont gardés en rayon **en premier** (`boxOrder` : Stock 1, 2…
+     puis les colis) ; ce sont les nouveaux cartons en trop qui partent au dépôt 2.
+   - **Carton en plus** (glisser-déposer) : dans la vue Étagères, choisir référence-couleur et
+     taille, puis glisser la puce sur une case vide (ou la toucher, puis toucher la case). Pour
+     ajouter un seul carton sans tout recalculer. Un ancien carton sélectionné peut être retiré.
+   - Le contrôle ne les compte ni dans les colis ni dans les pièces de la packing list ; un
+     ancien carton sans casier est une erreur (« clique sur Recalculer, ou glisse-les »).
+   - Feuille de manutention : onglet **« Anciens cartons »** (référence, couleur, taille, case
+     ou DÉPÔT 2, `stockMoves`) ; l'onglet Manutention ne liste que les colis.
+   - Pas fait : pousser les références voisines pour faire de la place quand le réassort porte
+     sur des cartons **déjà rangés par l'outil** (ils restent dans leur ancien lot : les libérer
+     avec « Libérer », puis les saisir comme anciens cartons).
 
 Le calcul doit être **déterministe** (même import + mêmes paramètres = même résultat) et testé
 comme logique pure (`src/lib/placement-sorbiers.ts` + tests), sur le modèle des autres libs. **Cas
@@ -266,7 +287,7 @@ tailles).
 
 ## 10. Le moteur de calcul (fait le 16/12/2026)
 
-`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (58 tests) +
+`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (64 tests) +
 `placement-sorbiers.fixture.ts` (la packing list Lizay, en-tête société retiré, boutiques
 anonymisées).
 
@@ -276,6 +297,7 @@ anonymisées).
 | `alignSizesToCatalogue(lot, grids)` | remet les tailles d'un placement enregistré dans la grille du catalogue |
 | `columnsFrom(allées, départ, pile, occupées?)` | les colonnes de places à partir du départ, allée après allée, cases occupées sautées |
 | `computePlacement(cartons, { start, rows, maxHolesPerColumn, occupied, maxPerSku })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `depot2`, `nextFree` |
+| `stockCarton`, `nextStockBox`, `boxLabel`, `stockMoves` | anciens cartons (règle 8) |
 | `splitDepot2(cartons, max = 2)` | règle du dépôt 2 : `shelf` (en rayon) / `depot2` (3ᵉ carton et suivants d'une même taille) |
 | `orderGroupCartons` | ordre dans une référence-couleur : la suite des tailles, puis les doubles |
 | `moveCarton(placements, n°, "H12D")` | correction manuelle ; sur une place occupée, les deux cartons s'échangent |

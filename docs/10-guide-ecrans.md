@@ -932,6 +932,10 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   d'une seule taille), les suivants (plus grands n° de colis) ne vont pas en rayon mais au
   **dépôt 2** : carte « Dépôt 2 » (une ligne par taille), casier `DÉPÔT 2` dans la feuille de
   manutention + onglet « Dépôt 2 ». Pas dans l'EmpStk Texas.
+- **Réassort — anciens cartons** (17/12/2026) : grille « Stock restant au dépôt » (référence-couleur
+  × taille, nombre de cartons restants) et puce **« Carton en plus »** à glisser sur une case vide
+  de la vue Étagères. Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant
+  les nouveaux, onglet « Anciens cartons » dans la feuille de manutention.
 - **Pièges** : **Recalculer** efface les corrections manuelles. Cartons boutique / mélangés et
   cartons d'un autre format que la majorité : listés à part, à ranger à la main.
 
