@@ -209,9 +209,11 @@ export function parseCollection(rows: unknown[][], struck: Set<string> = new Set
         ignoredRows: [],
       };
       out.push(cur);
-    } else if (!ref && !color) {
-      // Ligne sans référence ni couleur = séparateur entre deux références : les couleurs
-      // orphelines qui suivraient n'appartiennent à personne.
+    } else if (!ref && !color && !get(r, "sizes")) {
+      // Ligne sans référence, ni couleur, ni tailles = séparateur entre deux références : les
+      // couleurs orphelines qui suivraient n'appartiennent à personne. (Une ligne qui ne
+      // porte que des TAILLES et des prix, ex. « 3XL à 4XL » sous « S au 4XL », complète la
+      // référence du dessus : prix différent pour ces tailles.)
       cur = null;
       continue;
     }

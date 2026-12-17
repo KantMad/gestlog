@@ -180,8 +180,8 @@ const KINDS = {
   prixTailles: {
     level: "missing",
     title: "Deux prix pour une même taille",
-    why: "Le produit-couleur est sur plusieurs lignes qui se suivent dans la sheet, avec des prix différents selon les tailles, mais des tailles se trouvent sur deux lignes avec deux prix différents : GestLog ne sait pas lequel prendre.",
-    todo: "Corriger la colonne « TAILLES » de ces lignes dans la sheet pour qu'elles ne se chevauchent pas (ex. « S au XL » puis « 2XL au 4XL »), ou saisir le prix dans la fenêtre du produit.",
+    why: "Le produit-couleur est sur plusieurs lignes qui se suivent dans la sheet, et deux lignes donnent des prix différents pour les mêmes tailles. Une ligne plus étroite placée en dessous (« 3XL à 4XL » sous « S au 4XL ») est comprise comme une exception ; ici ce n'est pas le cas : GestLog ne sait pas quel prix prendre.",
+    todo: "Corriger la colonne « TAILLES » de ces lignes dans la sheet (ex. « S au 4XL » puis, en dessous, « 3XL à 4XL » pour l'exception), ou saisir le prix dans la fenêtre du produit.",
   },
   prixParTaille: {
     level: "info",

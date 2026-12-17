@@ -185,6 +185,8 @@ describe("outils de déduction", () => {
     const hau = ["S", "M", "L", "XL", "2XL", "3XL", "4XL"];
     expect(sizePositions(parseSizeSpec("S au 4XL")!, hau)).toEqual({ debut: 1, fin: 7 });
     expect(sizePositions(parseSizeSpec("S à  XXL")!, hau)).toEqual({ debut: 1, fin: 5 });
+    expect(sizePositions(parseSizeSpec("3XLà 4XL")!, hau)).toEqual({ debut: 6, fin: 7 });
+    expect(sizePositions(parseSizeSpec("38 à 54")!, ["38", "40", "42", "44", "46", "48", "50", "52", "54"])).toEqual({ debut: 1, fin: 9 });
     expect(sizePositions(parseSizeSpec("L et 3XL")!, ["L", "3XL"])).toEqual({ debut: 1, fin: 2 });
     expect(sizePositions(parseSizeSpec("S/M-L/XL-2XL/3XL")!, ["S-M", "L-XL", "2XL-3XL"])).toEqual({ debut: 1, fin: 3 });
     expect(sizePositions(parseSizeSpec("TU")!, ["TU"])).toEqual({ debut: 1, fin: 1 });
@@ -383,8 +385,17 @@ describe("même produit sur plusieurs lignes", () => {
     expect([1, 4, 5, 7].map(prix)).toEqual(["20", "20", "23", "23"]);
   });
 
-  it("deux prix pour une même taille : bloque et l'explique", () => {
-    const ps = parseCollection(sheet(row("TMPULL_W001", "Marine 752", "S au 4XL", "72", "Pull col rond"), row("TMPULL_W001", "Marine 752", "S au 2XL", "87,78")));
+  it("ligne d'exception sans référence ni couleur (« 3XLà 4XL ») : son prix l'emporte sur ses tailles", () => {
+    const ps = parseCollection(sheet(row("TMCUIR_P006", "Marron foncé 250", "S au 4XL", "82,79", "Veste nubuck vintage"), row(null, "", "3XLà 4XL", "84,87")));
+    expect(ps).toHaveLength(1);
+    const [l] = deduceAll(ps, ctx);
+    expect([l.fields.tailleDebut.value, l.fields.tailleFin.value]).toEqual(["1", "7"]);
+    expect(ach(l)).toMatchObject({ status: "ok", split: "S–2XL 82.79 · 3XL–4XL 84.87" });
+    expect(l.prices.find((x) => x.tarif === "000")).toEqual({ tarif: "000", value: "36", status: "ok" });
+  });
+
+  it("deux lignes aux mêmes tailles et aux prix différents : bloque et l'explique", () => {
+    const ps = parseCollection(sheet(row("TMPULL_W001", "Marine 752", "S au 4XL", "72", "Pull col rond"), row("TMPULL_W001", "Marine 752", "S au 4XL", "87,78")));
     const [l] = deduceAll(ps, ctx);
     expect(ach(l).status).toBe("missing");
     expect(l.status).toBe("missing");

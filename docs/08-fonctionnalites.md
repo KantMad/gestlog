@@ -12,7 +12,7 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
 | **`/comparison`** | Comparaison (commandé/livré/stock selon contexte). | `/api/comparison` |
 | **`/reassort`** | **Commandes client** (réassort) : lignes, annulation. Saison **Réassort** dédiée. | `/api/reassort`, `/api/reassort/{lines,cancel}` |
 | **`/samples`** | **Échantillons** : pièces prélevées sur une réception pour le contrôle qualité (retirées du disponible à la répartition). | `/api/samples` |
-| **`/allocation`** | **Répartition** : sessions de simulation → validation (qui reçoit quoi). Détail d'une session validée : `/allocation/sessions/[sessionId]`. | `/api/allocation/{simulate,validate,sessions}` |
+| **`/allocation`** | **Répartition** : sessions de simulation → validation (qui reçoit quoi). Base **Réception** (habituelle) ou **Production prévue** (fichier des quantités produites → répartition « Prévisionnel », reprise ensuite sur la réception avec les écarts en plus / en moins, cf. [`10`](10-guide-ecrans.md)). Détail d'une session : `/allocation/sessions/[sessionId]`. | `/api/allocation/{simulate,validate,sessions,production}` |
 | **`/deliveries`** | **Préparation** des livraisons : génération, résolution EAN, déclenche l'envoi caisse à l'expédition. | `/api/deliveries`, `/api/deliveries/[id]`, `/api/deliveries/generate` |
 | **`/depot`** | **Vue dépôt** : BL/Factures importés (FTP), récap des livraisons. | `/api/depot/deliveries` |
 | **`/shipments`** | **Livraisons** : groupes d'expédition, lignes, génération **PDF**. | `/api/shipments`, `/api/shipments/{lines,pdf}`, `/api/shipment-groups` |
@@ -778,8 +778,14 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
     contenir les tailles de toutes les lignes, tailles début / fin = la plus petite et la
     plus grande ; chaque tarif reçoit son prix **taille par taille** (`PriceLine.bySize`,
     colonnes « Prix n-ième taille » de la trame). Même prix partout → prix unique comme
-    d'habitude. Deux prix pour une même taille (lignes qui se chevauchent) → **rouge**
-    « Deux prix pour une même taille » ; taille sans prix → à relire. Un prix saisi à la
+    d'habitude. La ligne suivante peut n'avoir **ni référence ni couleur**, seulement ses
+    TAILLES et ses prix (« 3XL à 4XL » sous « S au 4XL ») : elle complète la référence du
+    dessus (une ligne vide de référence, couleur **et** tailles reste un séparateur). Une
+    ligne **plus étroite** qui suit est une **exception** : son prix l'emporte sur ses tailles.
+    Deux lignes de même largeur (ou une plus large en dessous) qui donnent deux prix pour
+    une même taille → **rouge** « Deux prix pour une même taille » ; taille sans prix → à
+    relire. « 3XLà 4XL » (sans espace avant « à ») est compris. Sur la sheet MCS Hiver 27 :
+    TMVEST_S001, TMVEST_C002, TMCUIR_P003 et TMCUIR_P006 (S au 2XL / 3XL au 4XL). Un prix saisi à la
     main dans la fenêtre du produit remplace celui de toutes les tailles.
 
   Sans prix → une seule ligne, sans tarif (orange) ;

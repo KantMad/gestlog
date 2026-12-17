@@ -341,7 +341,8 @@ export function parseSizeSpec(text: string): SizeSpec | null {
   const t = norm(text);
   if (!t) return null;
   if (/^(tu|t\.?u\.?|taille unique|unique|mono)$/.test(t)) return { kind: "mono" };
-  const range = t.match(/^(\S+)\s+(?:au|a|to|-)\s+(\S+)$/);
+  // « 3XLà 4XL » (sans espace avant « à ») est compris comme « 3XL à 4XL ».
+  const range = t.match(/^(\S+?)(?:\s+(?:au|a|to|-)|au|a)\s+(\S+)$/);
   if (range) return { kind: "range", start: sizeKey(range[1]), end: sizeKey(range[2]) };
   const and = t.split(/\s+(?:et|and)\s+|\s*,\s*/);
   if (and.length > 1) return { kind: "list", sizes: and.map(sizeKey) };
@@ -818,15 +819,20 @@ export function deduceLine(
       if (!values.length) return none;
       const bySize: string[] = Array(16).fill("");
       const from: number[] = Array(16).fill(0);
+      const width: number[] = Array(16).fill(0);
       const conflicts: string[] = [];
       for (const x of per) {
         if (!x.price) continue;
+        const w = x.pos.fin - x.pos.debut + 1;
         for (let n = x.pos.debut; n <= x.pos.fin && n <= 16; n++) {
-          if (bySize[n - 1] && bySize[n - 1] !== x.price.value)
+          // Une ligne PLUS ÉTROITE qui suit est une exception (« S au 4XL » puis « 3XL à
+          // 4XL ») : son prix l'emporte sur ses tailles. Même largeur ou plus large = conflit.
+          if (bySize[n - 1] && bySize[n - 1] !== x.price.value && w >= width[n - 1])
             conflicts.push(`${sizeName(n)} : ${bySize[n - 1]} (ligne ${from[n - 1]}) et ${x.price.value} (ligne ${x.s.row})`);
           else {
             bySize[n - 1] = x.price.value;
             from[n - 1] = x.s.row;
+            width[n - 1] = w;
           }
         }
       }
