@@ -1440,7 +1440,7 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "placement-depot",
         icon: "\ud83e\udde9",
         title: "Placement dépôt (ranger les cartons d'une packing list)",
-        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ",
+        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve",
         screen: "/placement-depot",
         etapes: [
           "Ouvre **Répartition & expédition → Placement dépôt** et clique **Choisir la packing list (Excel)**. GestLog lit les cartons un par un.",
@@ -1455,6 +1455,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "GestLog range à ta place les cartons d'une packing list fournisseur dans les **étagères libres** du dépôt de Sorbiers, sans laisser de trou, en gardant chaque référence-couleur groupée.",
               "Les cartons **préparés pour une boutique** (colonne Client remplie) et les cartons **mélangés** (plusieurs références) sont **mis de côté** : la liste s'ouvre sous le nom du fichier, ils se rangent à la main.",
               "Les cartons d'un **autre format** que la majorité (20 cm au lieu de 40 cm, par exemple) restent aussi à ranger à la main : le Contrôle les cite.",
+              "**Dépôt 2** : jamais plus de **2 cartons d'un même produit, couleur et taille** en rayon. Les cartons en plus (ex. 4 cartons du même jean en 32 → 2 en rayon, 2 au dépôt 2) sont listés dans la carte **Dépôt 2** et notés « DÉPÔT 2 » dans la feuille de manutention.",
               "**Tailles** : les packing lists portent souvent deux grilles (S, M, L… au-dessus de 28, 29, 30…). GestLog garde les **lettres pour les hauts** et les **chiffres pour les bas** ; il l'écrit sous le nom du fichier. Si ce n'est pas bon, change la **Grille** (tout en lettres, ou tout en chiffres).",
             ],
             tip: "Une packing list d'un nouveau fournisseur ne se lit pas ? Le message dit ce qui manque (colonnes référence, couleur, tailles). Envoie le fichier : la lecture sera adaptée. \ud83e\udde9",
@@ -1481,7 +1482,7 @@ export const HELP_THEMES: HelpTheme[] = [
           {
             h: "Les fichiers",
             lines: [
-              "**Feuille de manutention** (Excel) : onglet « Manutention » (n° de colis → casier, ex. H03G) et onglet « Plan » (les étagères, à imprimer).",
+              "**Feuille de manutention** (Excel) : onglet « Manutention » (n° de colis → casier, ex. H03G, ou DÉPÔT 2), onglet « Plan » (les étagères, à imprimer) et, s'il y en a, onglet « Dépôt 2 » (les cartons en surplus, taille par taille).",
               "**EmpStk.csv pour Texas** : une ligne par référence-couleur avec ses étagères (ex. H01/H02/H03), ou une ligne par étagère avec l'interrupteur. Dans Texas : Emplacements de stock → Import emplacement via EmpStk.csv.",
               "Vérifie le **dépôt** (000) et la **saison** (devinée d'après le nom de la packing list, ex. S27) avant de télécharger.",
             ],
@@ -1546,7 +1547,8 @@ export const HELP_THEMES: HelpTheme[] = [
               "**Colis** : le nombre de cartons annoncé en haut de la packing list (ex. Cartons 170) doit être celui lu par GestLog. Les numéros de colis manquants dans la suite (1, 2, 4…) sont signalés : à vérifier avec le fournisseur.",
               "**Pièces** : pour chaque ligne, la colonne **Qty** doit être la somme des tailles. Sinon, une colonne de taille n'a pas été reconnue.",
               "La ligne **TOTAL** de la packing list est comparée aux pièces lues, et le **récapitulatif** sous le total est comparé **taille par taille**, pour chaque référence-couleur (cartons rangés et mis de côté).",
-              "**Cases** : deux cartons dans la même case, une case qui n'existe pas dans le plan, ou une case déjà occupée par un autre lot.",
+              "**Cases** : deux cartons dans la même case, une case qui n'existe pas dans le plan, ou une case déjà occupée par un autre lot. Plus de 2 cartons d'une même taille remis en rayon à la main : signalé en orange (les autres vont au dépôt 2).",
+              "Les pièces du **dépôt 2** comptent dans le bilan : rangées + dépôt 2 + de côté = pièces lues.",
             ],
             tip: "Une packing list sans ligne TOTAL ni récapitulatif est seulement contrôlée ligne par ligne (colonne Qty) : la carte le précise.",
           },

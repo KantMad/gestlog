@@ -422,6 +422,8 @@ export interface PlacementOptions {
   maxHolesPerColumn?: number;
   /** Cases déjà occupées par d'autres lots ou du stock plus ancien (clés « H03G »). */
   occupied?: ReadonlySet<string>;
+  /** Cartons gardés en rayon par produit-couleur-taille, le reste part au dépôt 2 (défaut 2). */
+  maxPerSku?: number;
 }
 
 export interface PlacementResult {
@@ -434,9 +436,34 @@ export interface PlacementResult {
   otherFormat: Carton[];
   /** Cartons qui n'ont pas trouvé de place (plan du dépôt épuisé). */
   unplaced: Carton[];
+  /** Cartons en surplus (3ᵉ carton et suivants d'un même produit-couleur-taille) : dépôt 2. */
+  depot2: Carton[];
   /** Première place libre après le dernier carton : départ suggéré du prochain arrivage. */
   nextFree: Slot | null;
 }
+
+/** Cartons gardés en rayon par produit-couleur-taille ; les suivants vont au dépôt 2. */
+export const MAX_CARTONS_PER_SKU = 2;
+
+/**
+ * Règle du dépôt 2 : au-delà de `max` cartons d'un même produit-couleur-taille (cartons
+ * d'une seule taille), les cartons en plus sont rangés au dépôt 2. On garde en rayon les
+ * plus petits numéros de colis. Un carton multitaille reste toujours en rayon.
+ */
+export function splitDepot2(cartons: Carton[], max = MAX_CARTONS_PER_SKU): { shelf: Carton[]; depot2: Carton[] } {
+  const count = new Map<string, number>();
+  const depot2 = new Set<number>();
+  for (const c of [...cartons].sort((a, b) => a.box - b.box)) {
+    if (c.sizes.length !== 1) continue;
+    const k = skuKey(c);
+    const n = (count.get(k) ?? 0) + 1;
+    count.set(k, n);
+    if (n > max) depot2.add(c.box);
+  }
+  return { shelf: cartons.filter((c) => !depot2.has(c.box)), depot2: cartons.filter((c) => depot2.has(c.box)) };
+}
+
+const skuKey = (c: { reference: string; colorCode: string; sizes: string[] }) => `${c.reference}|${c.colorCode}|${c.sizes[0]}`;
 
 interface Group {
   key: string;
@@ -495,8 +522,12 @@ function bestSubset(sizes: number[], target: number): number[] {
  * remplissent le mieux les places libres (le « Tetris » de l'équipe), une
  * référence-couleur restant groupée et, autant que possible, dans une seule colonne.
  */
-export function computePlacement(cartons: Carton[], opts: PlacementOptions): PlacementResult {
+export function computePlacement(all: Carton[], opts: PlacementOptions): PlacementResult {
   const maxHoles = opts.maxHolesPerColumn ?? 2;
+
+  // Dépôt 2 : les cartons en surplus d'une même taille ne vont pas en rayon.
+  const { shelf, depot2 } = splitDepot2(all, opts.maxPerSku ?? MAX_CARTONS_PER_SKU);
+  const cartons = shelf;
 
   // Format : celui de la majorité des cartons ; les autres sont à placer à la main.
   const count = (h: number) => cartons.filter((c) => (c.heightCm ?? 40) === h).length;
@@ -581,6 +612,7 @@ export function computePlacement(cartons: Carton[], opts: PlacementOptions): Pla
     holes: realHoles,
     otherFormat,
     unplaced: queue.flatMap((g) => g.cartons),
+    depot2,
     nextFree,
   };
 }
@@ -625,14 +657,19 @@ export interface PlacementCheck {
     excluded: number;
     otherFormat: number;
     unplaced: number;
+    /** Cartons en surplus envoyés au dépôt 2. */
+    depot2: number;
     piecesRead: number;
     piecesPlaced: number;
     piecesAside: number;
+    piecesDepot2: number;
   };
   /** Cartons d'un autre format que celui rangé : à placer à la main. */
   otherFormat: Carton[];
   /** Cartons du bon format sans casier. */
   unplaced: Carton[];
+  /** Cartons à ranger au dépôt 2 (3ᵉ carton et suivants d'un même produit-couleur-taille). */
+  depot2: Carton[];
   /** Références-couleurs rangées d'un seul bloc, dans une seule colonne. */
   groupsOk: number;
   groups: number;
@@ -648,6 +685,7 @@ export interface CheckInput {
   rows: WarehouseRow[];
   occupied?: ReadonlySet<string>;
   maxHolesPerColumn?: number;
+  maxPerSku?: number;
 }
 
 const refLabel = (reference: string, colorCode: string) => `${reference}/${colorCode}`;
@@ -672,8 +710,12 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
   const placedBoxes = new Map<number, Placement[]>();
   for (const p of placements) placedBoxes.set(p.box, [...(placedBoxes.get(p.box) ?? []), p]);
   const cartonByBox = new Map(cartons.map((c) => [c.box, c]));
-  const otherFormat = cartons.filter((c) => !placedBoxes.has(c.box) && (c.heightCm ?? 40) !== heightCm);
-  const unplaced = cartons.filter((c) => !placedBoxes.has(c.box) && (c.heightCm ?? 40) === heightCm);
+  const maxPerSku = input.maxPerSku ?? MAX_CARTONS_PER_SKU;
+  const toDepot2 = new Set(splitDepot2(cartons, maxPerSku).depot2.map((c) => c.box));
+  const depot2 = cartons.filter((c) => !placedBoxes.has(c.box) && toDepot2.has(c.box));
+  const aside = cartons.filter((c) => !placedBoxes.has(c.box) && !toDepot2.has(c.box));
+  const otherFormat = aside.filter((c) => (c.heightCm ?? 40) !== heightCm);
+  const unplaced = aside.filter((c) => (c.heightCm ?? 40) === heightCm);
   const allBoxes = [...new Set([...cartons.map((c) => c.box), ...excluded.map((e) => e.box)])].sort((a, b) => a - b);
 
   if (control?.declaredCartons && control.declaredCartons !== allBoxes.length)
@@ -725,11 +767,12 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
   const piecesRead = piecesOf(cartons) + piecesExcluded;
   const piecesPlaced = piecesOf(placements.filter((p) => cartonByBox.has(p.box)));
   const piecesAside = piecesOf(otherFormat) + piecesOf(unplaced) + piecesExcluded;
-  if (piecesPlaced + piecesAside !== piecesRead)
+  const piecesDepot2 = piecesOf(depot2);
+  if (piecesPlaced + piecesAside + piecesDepot2 !== piecesRead)
     issues.push({
       level: "error",
       topic: "pieces",
-      message: `${piecesRead} pièces lues, mais ${piecesPlaced} rangées + ${piecesAside} mises de côté = ${piecesPlaced + piecesAside}.`,
+      message: `${piecesRead} pièces lues, mais ${piecesPlaced} rangées + ${piecesDepot2} au dépôt 2 + ${piecesAside} mises de côté = ${piecesPlaced + piecesDepot2 + piecesAside}.`,
     });
   for (const m of control?.qtyMismatches ?? [])
     issues.push({
@@ -795,6 +838,24 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
     else if (input.occupied?.has(positionKey(p.slot)))
       issues.push({ level: "error", topic: "place", message: `CTN ${p.box} est en ${slotLabel(p.slot)}, une case déjà occupée par un autre lot.`, boxes: [p.box] });
   }
+
+  // Règle du dépôt 2 : pas plus de `maxPerSku` cartons d'une même taille en rayon.
+  const inShelf = new Map<string, number[]>();
+  for (const p of placements) {
+    const c = cartonByBox.get(p.box);
+    if (c && c.sizes.length === 1) inShelf.set(skuKey(c), [...(inShelf.get(skuKey(c)) ?? []), c.box]);
+  }
+  for (const [k, boxes] of inShelf)
+    if (boxes.length > maxPerSku) {
+      const [reference, colorCode, size] = k.split("|");
+      issues.push({
+        level: "warning",
+        topic: "place",
+        message: `${refLabel(reference, colorCode)} taille ${size} : ${boxes.length} cartons en rayon (${ctn(boxes)}), la règle en garde ${maxPerSku} ; les autres vont au dépôt 2.`,
+        key: `${reference}|${colorCode}`,
+        boxes,
+      });
+    }
 
   // ── 4. Regroupement ──
   let walk: Slot[] = [];
@@ -901,12 +962,15 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
       excluded: excluded.length,
       otherFormat: otherFormat.length,
       unplaced: unplaced.length,
+      depot2: depot2.length,
       piecesRead,
       piecesPlaced,
       piecesAside,
+      piecesDepot2,
     },
     otherFormat,
     unplaced,
+    depot2,
     groupsOk,
     groups: groups.size,
   };
@@ -960,10 +1024,15 @@ export function firstFreeShelf(rows: WarehouseRow[], occupied: ReadonlySet<strin
 
 // ─── Exports ────────────────────────────────────────────────────────────────
 
-/** Feuille de manutention : n° de colis → casier, triée par n° de colis. */
-export function handlingSheet(placements: Placement[]): { box: number; location: string }[] {
-  return [...placements].sort((a, b) => a.box - b.box).map((p) => ({ box: p.box, location: slotLabel(p.slot) }));
+/** Feuille de manutention : n° de colis → casier (ou « DÉPÔT 2 »), triée par n° de colis. */
+export function handlingSheet(placements: Placement[], depot2: { box: number }[] = []): { box: number; location: string }[] {
+  return [
+    ...placements.map((p) => ({ box: p.box, location: slotLabel(p.slot) })),
+    ...depot2.map((c) => ({ box: c.box, location: DEPOT2_LABEL })),
+  ].sort((a, b) => a.box - b.box);
 }
+
+export const DEPOT2_LABEL = "DÉPÔT 2";
 
 /**
  * Emplacements pour Texas : une ligne par référence-couleur, étagères complètes séparées

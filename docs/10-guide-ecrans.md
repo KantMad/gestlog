@@ -926,6 +926,10 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - **Tailles** : trame à deux grilles (lettres au-dessus des chiffres) → lettres pour les hauts,
   chiffres pour les bas (référence avec des quantités en 38, 40…), choix affiché sous le nom du
   fichier, sélecteur **Grille** pour forcer.
+- **Dépôt 2** (17/12/2026) : au-delà de **2 cartons d'un même produit-couleur-taille** (cartons
+  d'une seule taille), les suivants (plus grands n° de colis) ne vont pas en rayon mais au
+  **dépôt 2** : carte « Dépôt 2 » (une ligne par taille), casier `DÉPÔT 2` dans la feuille de
+  manutention + onglet « Dépôt 2 ». Pas dans l'EmpStk Texas.
 - **Pièges** : **Recalculer** efface les corrections manuelles. Cartons boutique / mélangés et
   cartons d'un autre format que la majorité : listés à part, à ranger à la main.
 

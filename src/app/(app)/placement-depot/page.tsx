@@ -358,6 +358,7 @@ export default function PlacementDepotPage() {
       setPlacements(r.placements);
       setSelected(null);
       if (r.unplaced.length) toast.warning(`${r.unplaced.length} carton(s) sans place : le plan du dépôt est épuisé.`);
+      if (r.depot2.length) toast.info(`${r.depot2.length} carton(s) en surplus (plus de 2 par taille) : à ranger au dépôt 2.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Calcul impossible");
     }
@@ -417,6 +418,18 @@ export default function PlacementDepotPage() {
         : null,
     [cartons, excluded, control, placements, heightCm, start, plan, occupied, maxHoles]
   );
+  // Dépôt 2 : une ligne par produit-couleur-taille.
+  const depot2Lines = useMemo(() => {
+    const m = new Map<string, { reference: string; colorCode: string; size: string; boxes: number[]; pieces: number }>();
+    for (const c of check?.depot2 ?? []) {
+      const k = `${c.reference}|${c.colorCode}|${c.sizes[0]}`;
+      const e = m.get(k) ?? { reference: c.reference, colorCode: c.colorCode, size: c.sizes[0], boxes: [], pieces: 0 };
+      e.boxes.push(c.box);
+      e.pieces += c.pieces;
+      m.set(k, e);
+    }
+    return [...m.values()];
+  }, [check]);
   const flagged = useMemo(() => {
     const m = new Map<number, "error" | "warning">();
     for (const i of check?.issues ?? [])
@@ -426,11 +439,19 @@ export default function PlacementDepotPage() {
 
   // ── Exports ──
   const exportHandling = () => {
-    const rows = handlingSheet(placements);
+    const rows = handlingSheet(placements, check?.depot2 ?? []);
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.aoa_to_sheet([["N° Colis", "Casier"], ...rows.map((r) => [r.box, r.location])]);
     ws["!cols"] = [{ wch: 10 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, ws, "Manutention");
+    if (depot2Lines.length) {
+      const d2 = XLSX.utils.aoa_to_sheet([
+        ["Référence", "Couleur", "Taille", "Cartons", "N° Colis", "Pièces"],
+        ...depot2Lines.map((l) => [l.reference, l.colorCode, l.size, l.boxes.length, l.boxes.join(", "), l.pieces]),
+      ]);
+      d2["!cols"] = [{ wch: 18 }, { wch: 8 }, { wch: 8 }, { wch: 8 }, { wch: 24 }, { wch: 8 }];
+      XLSX.utils.book_append_sheet(wb, d2, "Dépôt 2");
+    }
 
     // Le plan, colonne par colonne, comme la feuille papier (étagère du haut en premier).
     const aoa: (string | number)[][] = [];
@@ -743,12 +764,18 @@ export default function PlacementDepotPage() {
                 <span>
                   <strong>{check.counts.placed}</strong> rangé(s)
                 </span>
+                {check.counts.depot2 > 0 && (
+                  <span>
+                    <strong>{check.counts.depot2}</strong> au dépôt 2
+                  </span>
+                )}
                 <span>
                   <strong>{check.counts.excluded + check.counts.otherFormat + check.counts.unplaced}</strong> à ranger à la main
                 </span>
                 <span>
                   <strong>{check.counts.piecesRead}</strong> pièces lues
                   {control?.declaredPieces ? <> (TOTAL : {control.declaredPieces})</> : null} = {check.counts.piecesPlaced} rangées +{" "}
+                  {check.counts.piecesDepot2 > 0 && <>{check.counts.piecesDepot2} au dépôt 2 + </>}
                   {check.counts.piecesAside} de côté
                 </span>
                 <span>
@@ -786,6 +813,46 @@ export default function PlacementDepotPage() {
                   chaque ligne.
                 </p>
               )}
+            </CardContent>
+          </Card>
+        )}
+
+        {depot2Lines.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Warehouse className="h-4 w-4" /> Dépôt 2 — {check?.counts.depot2} carton(s)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm">
+              <p className="text-muted-foreground">
+                Règle : 2 cartons maximum d&apos;un même produit-couleur-taille en rayon. Les cartons en plus (les plus grands
+                numéros de colis) vont au dépôt 2. Ils sont dans la feuille de manutention (casier « DÉPÔT 2 »).
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-muted-foreground">
+                      <th className="py-1.5 pr-3 font-medium">Référence</th>
+                      <th className="py-1.5 pr-3 font-medium">Couleur</th>
+                      <th className="py-1.5 pr-3 font-medium">Taille</th>
+                      <th className="py-1.5 pr-3 font-medium">Colis</th>
+                      <th className="py-1.5 pr-3 font-medium text-right">Pièces</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {depot2Lines.map((l) => (
+                      <tr key={`${l.reference}|${l.colorCode}|${l.size}`} className="border-t">
+                        <td className="py-1.5 pr-3 font-mono">{l.reference}</td>
+                        <td className="py-1.5 pr-3 font-mono">{l.colorCode}</td>
+                        <td className="py-1.5 pr-3">{l.size}</td>
+                        <td className="py-1.5 pr-3 font-mono">CTN {l.boxes.join(", ")}</td>
+                        <td className="py-1.5 pr-3 text-right">{l.pieces}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </CardContent>
           </Card>
         )}

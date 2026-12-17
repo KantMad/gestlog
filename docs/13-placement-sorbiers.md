@@ -3,6 +3,7 @@
 > **Statut : moteur de calcul et écran `/placement-depot` développés** (voir
 > `10-guide-ecrans.md`), en ligne depuis le 16/12/2026, avec le plan du dépôt relevé par l'équipe.
 > Depuis le 16/12 aussi : **suivi des étagères occupées** et **contrôle du placement** (§12).
+> Depuis le 17/12 : **règle du dépôt 2** (§5, règle 7).
 > Reste : le test de l'import Texas, les règles en attente de validation (❓). Issue de l'atelier Géraldine / Quentin du
 > 16/12/2026, **complétée le même jour** par l'analyse d'un cas réel : la packing list
 > *SS227 MCS LIZAY LOT 1 PL* et le plan papier de l'allée H fait à la main par l'équipe, avec sa
@@ -139,6 +140,13 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
    les doubles vont **juste après la suite**.
 6. **Débordement** : arrivé au bout d'une allée, on enchaîne sur l'allée suivante de la table
    (H → HH → I…), sans saisie manuelle.
+7. **Dépôt 2** (règle donnée par Quentin le 17/12/2026) : **2 cartons maximum d'un même
+   produit-couleur-taille en rayon**. Les cartons en plus vont au **dépôt 2** et ne prennent pas
+   de case. *Ex. Rasen : 4 cartons du même jean en 32 → 2 en rayon, 2 au dépôt 2.*
+   - Seuls les cartons **d'une seule taille** comptent ; un carton multitaille reste en rayon.
+   - On garde en rayon les **plus petits numéros de colis** ; les suivants partent au dépôt 2.
+   - Rasen lot 1 : 32 cartons sur 212 au dépôt 2 (456 pièces). Lizay lot 1 : aucun.
+   - `splitDepot2` / `MAX_CARTONS_PER_SKU = 2` (option `maxPerSku` du calcul).
 
 Le calcul doit être **déterministe** (même import + mêmes paramètres = même résultat) et testé
 comme logique pure (`src/lib/placement-sorbiers.ts` + tests), sur le modèle des autres libs. **Cas
@@ -172,6 +180,9 @@ accessible au compte entrepôt.
 - **Casier = allée + numéro d'étagère sur 2 chiffres + position** : `H03G`, `H01M`, `H02D`
   (écrit « H 03 G » à la main).
 - Format Excel/PDF imprimable (grand format possible).
+- Les cartons du **dépôt 2** y figurent avec le casier `DÉPÔT 2`, et un onglet « Dépôt 2 » les
+  liste par produit-couleur-taille. Ils ne sont **pas** dans l'export Texas (EmpStk) : emplacement
+  au dépôt 2 à définir.
 
 ### Import Texas Win
 - **Une ligne par référence-couleur** (Texas ne descend pas à la taille), **sans** G / M / D.
@@ -246,7 +257,7 @@ tailles).
 
 ## 10. Le moteur de calcul (fait le 16/12/2026)
 
-`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (47 tests) +
+`src/lib/placement-sorbiers.ts` (logique pure) + `placement-sorbiers.test.ts` (55 tests) +
 `placement-sorbiers.fixture.ts` (la packing list Lizay, en-tête société retiré, boutiques
 anonymisées).
 
@@ -254,10 +265,11 @@ anonymisées).
 |---|---|
 | `parsePackingListCartons(feuille)` | un carton par `Box number` ; cartons boutique / mélangés / vides dans `excluded` |
 | `columnsFrom(allées, départ, pile, occupées?)` | les colonnes de places à partir du départ, allée après allée, cases occupées sautées |
-| `computePlacement(cartons, { start, rows, maxHolesPerColumn, occupied })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `nextFree` |
+| `computePlacement(cartons, { start, rows, maxHolesPerColumn, occupied, maxPerSku })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `depot2`, `nextFree` |
+| `splitDepot2(cartons, max = 2)` | règle du dépôt 2 : `shelf` (en rayon) / `depot2` (3ᵉ carton et suivants d'une même taille) |
 | `orderGroupCartons` | ordre dans une référence-couleur : la suite des tailles, puis les doubles |
 | `moveCarton(placements, n°, "H12D")` | correction manuelle ; sur une place occupée, les deux cartons s'échangent |
-| `handlingSheet` / `texasLocations` | les deux exports (`H03G` ; `H01/H02/H03`) |
+| `handlingSheet(placements, depot2?)` / `texasLocations` | les deux exports (`H03G` ou `DÉPÔT 2` ; `H01/H02/H03`) |
 | `checkPlacement({ cartons, excluded, control, placements, … })` | le contrôle du §12 : `issues` (erreurs / avertissements), compteurs |
 | `firstFreeShelf`, `parseShelfRange`, `releasedAfterEdit` | occupation du dépôt (§12) |
 
@@ -318,7 +330,9 @@ Recalculé à chaque correction. **À corriger** (rouge) / **À savoir** (orange
    a été ratée) ; ligne **TOTAL** = pièces lues ; **récapitulatif** sous le total comparé
    **taille par taille** pour chaque référence-couleur (cartons rangés + mis de côté) ; pièces
    rangées + de côté = pièces lues.
-3. **Cases** : deux cartons dans la même case, case hors plan, case déjà occupée.
+3. **Cases** : deux cartons dans la même case, case hors plan, case déjà occupée ; plus de 2
+   cartons d'une même taille en rayon (remis à la main) → avertissement « dépôt 2 ». Les pièces
+   du dépôt 2 entrent dans le bilan : rangées + dépôt 2 + de côté = pièces lues.
 4. **Regroupement**, par référence-couleur, avec la raison :
    - sur plusieurs colonnes : plus de cartons qu'une colonne ; colonne en partie occupée par un
      autre lot ; départ au milieu d'une colonne ; fin d'allée ; ou coupée faute d'autre combinaison

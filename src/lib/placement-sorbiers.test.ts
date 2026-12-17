@@ -21,6 +21,7 @@ import {
   releasedAfterEdit,
   rowOrder,
   slotLabel,
+  splitDepot2,
   texasLocations,
   type Carton,
   type Placement,
@@ -39,8 +40,9 @@ const carton = (box: number, sizes: string[], ref = "REF_A", color = "001", heig
   pieces: sizes.length * 10,
   heightCm,
 });
+// Un carton par « taille » (T1, T2…) : la règle du dépôt 2 (2 cartons max par taille) ne joue pas.
 const group = (ref: string, n: number, from: number, heightCm = 40) =>
-  Array.from({ length: n }, (_, i) => carton(from + i, ["M"], ref, "001", heightCm));
+  Array.from({ length: n }, (_, i) => carton(from + i, [`T${i + 1}`], ref, "001", heightCm));
 
 describe("lecture de la packing list (Lizay lot 1)", () => {
   const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
@@ -465,5 +467,50 @@ describe("tailles des bas : chiffres au lieu des lettres (trame Rasen)", () => {
     const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
     expect(pl.numericReferences).toEqual([]);
     expect(pl.sizeColumns).toEqual(["S", "M", "L", "XL", "2XL", "3XL", "4XL"]);
+  });
+});
+
+describe("dépôt 2 : pas plus de 2 cartons d'un même produit-couleur-taille en rayon", () => {
+  // Rasen : 4 cartons du même jean en 32 → 2 en rayon, 2 au dépôt 2.
+  const jeans = [
+    carton(1, ["31"], "JEAN"),
+    carton(2, ["32"], "JEAN"),
+    carton(3, ["32"], "JEAN"),
+    carton(4, ["32"], "JEAN"),
+    carton(5, ["32"], "JEAN"),
+    carton(6, ["32"], "JEAN", "002"), // autre couleur : compté à part
+    carton(7, ["31", "32"], "JEAN"), // multitaille : reste en rayon
+  ];
+
+  it("garde les 2 premiers numéros de colis en rayon, les suivants au dépôt 2", () => {
+    const { shelf, depot2 } = splitDepot2(jeans);
+    expect(depot2.map((c) => c.box)).toEqual([4, 5]);
+    expect(shelf.map((c) => c.box)).toEqual([1, 2, 3, 6, 7]);
+    expect(splitDepot2(jeans, 3).depot2.map((c) => c.box)).toEqual([5]);
+  });
+
+  it("le placement range les autres et met de côté le surplus ; le contrôle compte tout", () => {
+    const r = computePlacement(jeans, { start: "H01", rows: H });
+    expect(r.depot2.map((c) => c.box)).toEqual([4, 5]);
+    expect(r.placements.map((p) => p.box).sort()).toEqual([1, 2, 3, 6, 7]);
+    const c = checkPlacement({ cartons: jeans, excluded: [], placements: r.placements, heightCm: 40, start: "H01", rows: H });
+    expect(c.counts.depot2).toBe(2);
+    expect(c.counts.piecesDepot2).toBe(20);
+    expect(c.counts.unplaced).toBe(0);
+    expect(c.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(handlingSheet(r.placements, r.depot2).filter((l) => l.location === "DÉPÔT 2").map((l) => l.box)).toEqual([4, 5]);
+  });
+
+  it("un 3ᵉ carton remis en rayon à la main est signalé", () => {
+    const r = computePlacement(jeans, { start: "H01", rows: H });
+    const extra = { ...r.placements[0], box: 4, sizes: ["32"], reference: "JEAN", colorCode: "001", pieces: 10, slot: { ...r.placements[0].slot, shelf: 20 } };
+    const c = checkPlacement({ cartons: jeans, excluded: [], placements: [...r.placements, extra], heightCm: 40, start: "H01", rows: H });
+    expect(c.counts.depot2).toBe(1);
+    expect(c.issues.some((i) => i.message.startsWith("JEAN/001 taille 32 : 3 cartons en rayon"))).toBe(true);
+  });
+
+  it("Lizay n'envoie rien au dépôt 2", () => {
+    const pl = parsePackingListCartons(LIZAY_LOT1_SHEET);
+    expect(splitDepot2(pl.cartons).depot2).toEqual([]);
   });
 });
