@@ -1440,12 +1440,13 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "placement-depot",
         icon: "\ud83e\udde9",
         title: "Placement dépôt (ranger les cartons d'une packing list)",
-        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve réassort reassort ancien stock restant carton en plus",
+        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve réassort reassort ancien stock restant carton en plus décaler décalage déplacer déplacement déplacements valider faire de la place milieu groupe",
         screen: "/placement-depot",
         etapes: [
           "Ouvre **Répartition & expédition → Placement dépôt** et clique **Choisir la packing list (Excel)**. GestLog lit les cartons un par un.",
           "Vérifie l'**emplacement de départ** : GestLog propose la **première étagère entièrement libre** après le dernier placement (clique dessus pour la reprendre), ou tape la tienne (ex. H01, MM12).",
           "Clique **Calculer le placement**. Les cases déjà occupées sont sautées toutes seules.",
+          "Une carte **Réassort** apparaît ? Des produits de l'arrivage sont déjà en rayon : choisis comment leur faire de la place, et fais les **déplacements** au dépôt avant de ranger.",
           "Lis la carte **Contrôle** : rien en rouge, c'est bon. Sinon, corrige ou vérifie avec le fournisseur avant de ranger.",
           "Corrige si besoin dans la vue **Étagères** ou **Liste**, puis télécharge la **Feuille de manutention** pour ranger, et **EmpStk.csv** pour Texas.",
         ],
@@ -1472,7 +1473,7 @@ export const HELP_THEMES: HelpTheme[] = [
           {
             h: "Corriger le placement",
             lines: [
-              "Vue **Étagères** : fais glisser un carton sur un autre pour les **échanger**. Sur téléphone : touche un carton, puis la case où le mettre. Les cases **grises** sont occupées par un autre lot : impossible d'y poser un carton.",
+              "Vue **Étagères** : fais glisser un carton sur un autre pour les **échanger**. Sur téléphone : touche un carton, puis la case où le mettre. Les cases **grises** sont occupées par un autre lot : impossible d'y poser un carton. « **déplacé** » : un carton d'un autre lot qui doit venir là pour un réassort (pas encore validé).",
               "Vue **Liste** : change le casier d'un carton (ex. H12D) et valide avec Entrée.",
               "Après chaque correction, la carte **Contrôle** se met à jour : un carton déplacé qui casse un groupe est signalé en orange.",
               "Tout est **enregistré automatiquement** : retrouve le placement dans **Placements enregistrés** (bouton **Ouvrir**), même sur un autre appareil.",
@@ -1482,6 +1483,7 @@ export const HELP_THEMES: HelpTheme[] = [
           {
             h: "Réassort : les cartons qui restent au dépôt",
             lines: [
+              "Cette grille sert au stock rangé **avant l'outil**. Un produit déjà rangé **avec l'outil** n'a rien à saisir : GestLog le retrouve tout seul (voir ci-dessous).",
               "Avant de calculer, ouvre **Stock restant au dépôt** et tape, taille par taille, le nombre de cartons de chaque produit qui restent au dépôt. Un carton entamé compte pour un carton.",
               "GestLog range ces **anciens cartons** (« Stock 1 », « Stock 2 »… en pointillé) au milieu des nouveaux, dans l'ordre des tailles. Ils restent en rayon en premier : ce sont les nouveaux cartons en trop qui partent au **dépôt 2**.",
               "Va chercher les anciens cartons et range-les avec l'arrivage : la feuille de manutention a un onglet **Anciens cartons** (produit, taille, case).",
@@ -1498,6 +1500,9 @@ export const HELP_THEMES: HelpTheme[] = [
               "Fais d'abord les **déplacements** au dépôt, dans l'ordre de la liste (aussi dans l'onglet « Déplacements (avant) » de la feuille de manutention), puis range l'arrivage.",
               "Ensuite, clique **Valider les déplacements** : GestLog met à jour les cases des autres placements. Avant ça, les cartons à déplacer sont en gris « déplacé » sur les étagères.",
               "Les étagères marquées occupées à la main ne bougent jamais.",
+              "Un produit sans place pour le rejoindre (dépôt plein) est rangé comme un nouveau produit : la carte l'indique.",
+              "Message « **le dépôt a changé depuis le calcul** » à la validation : un autre placement a bougé entre-temps. Clique **Recalculer**, refais la liste des déplacements, puis valide. Rien n'a été modifié.",
+              "Une fois validés, le choix (décaler ou déplacer) ne peut plus changer pour ce placement.",
             ],
             tip: "Le stock déjà rangé avec l'outil compte pour la règle des 2 cartons : ce sont les nouveaux cartons en trop qui partent au dépôt 2.",
           },
@@ -1553,7 +1558,7 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "placement-depot-controle",
         icon: "\u2705",
         title: "Placement dépôt : le contrôle (colis, pièces, regroupement)",
-        keywords: "placement contrôle controle vérification verifier manque manquant pièces pieces colis carton total récapitulatif recap qty quantité avertissement warning erreur regroupement groupé colonne bloc",
+        keywords: "placement contrôle controle vérification verifier manque manquant pièces pieces colis carton total récapitulatif recap qty quantité avertissement warning erreur regroupement groupé colonne bloc réassort décalé déplacé",
         screen: "/placement-depot",
         sections: [
           {
@@ -1569,7 +1574,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "**Colis** : le nombre de cartons annoncé en haut de la packing list (ex. Cartons 170) doit être celui lu par GestLog. Les numéros de colis manquants dans la suite (1, 2, 4…) sont signalés : à vérifier avec le fournisseur.",
               "**Pièces** : pour chaque ligne, la colonne **Qty** doit être la somme des tailles. Sinon, une colonne de taille n'a pas été reconnue.",
               "La ligne **TOTAL** de la packing list est comparée aux pièces lues, et le **récapitulatif** sous le total est comparé **taille par taille**, pour chaque référence-couleur (cartons rangés et mis de côté).",
-              "**Cases** : deux cartons dans la même case, une case qui n'existe pas dans le plan, ou une case déjà occupée par un autre lot. Plus de 2 cartons d'une même taille remis en rayon à la main : signalé en orange (les autres vont au dépôt 2).",
+              "**Cases** : deux cartons dans la même case, une case qui n'existe pas dans le plan, ou une case déjà occupée par un autre lot. Plus de 2 cartons d'une même taille remis en rayon à la main : signalé en orange (les autres vont au dépôt 2). Les cartons déjà en rayon d'un placement précédent comptent dans ces 2.",
               "Les pièces du **dépôt 2** comptent dans le bilan : rangées + dépôt 2 + de côté = pièces lues.",
             ],
             tip: "Une packing list sans ligne TOTAL ni récapitulatif est seulement contrôlée ligne par ligne (colonne Qty) : la carte le précise.",
@@ -1580,6 +1585,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "Une référence-couleur sur **deux colonnes** : plus de cartons qu'une colonne n'en contient ; colonne en partie occupée par un autre lot ; départ au milieu d'une colonne ; fin d'allée ; ou aucune autre combinaison de références ne remplissait la colonne sans trop de vides.",
               "**Déplacé à la main** : la référence n'est plus d'un seul bloc, une case vide est restée au milieu, ou les tailles ne sont plus dans l'ordre. Le calcul automatique ne fait jamais cela : c'est une correction qui l'a causé.",
               "Des cartons de la référence **restés hors étagères** : autre format de carton, ou plus de place dans le plan.",
+              "**Réassort** (orange) : la référence a rejoint ses cartons déjà en rayon. Le message dit où, et combien de cartons d'autres références ont été décalés ou déplacés. C'est normal, il sert de rappel.",
             ],
             tip: "Un avertissement orange peut être normal (une grosse référence tient forcément sur deux colonnes). Lis la raison : si elle te convient, tu peux ranger.",
           },
