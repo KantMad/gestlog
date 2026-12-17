@@ -535,6 +535,10 @@ export interface PlacementOptions {
   occupied?: ReadonlySet<string>;
   /** Cartons gardés en rayon par produit-couleur-taille, le reste part au dépôt 2 (défaut 2). */
   maxPerSku?: number;
+  /** Cartons déjà en rayon avant cet arrivage, par « REF|COL|TAILLE » (comptent pour le dépôt 2). */
+  alreadyInShelf?: ReadonlyMap<string, number>;
+  /** Format imposé (sinon : celui de la majorité des cartons). */
+  heightCm?: 40 | 20;
 }
 
 export interface PlacementResult {
@@ -561,8 +565,13 @@ export const MAX_CARTONS_PER_SKU = 2;
  * d'une seule taille), les cartons en plus sont rangés au dépôt 2. On garde en rayon les
  * plus petits numéros de colis. Un carton multitaille reste toujours en rayon.
  */
-export function splitDepot2(cartons: Carton[], max = MAX_CARTONS_PER_SKU): { shelf: Carton[]; depot2: Carton[] } {
-  const count = new Map<string, number>();
+export function splitDepot2(
+  cartons: Carton[],
+  max = MAX_CARTONS_PER_SKU,
+  /** Cartons déjà en rayon par produit-couleur-taille (« REF|COL|TAILLE »), rangés avant cet arrivage. */
+  already?: ReadonlyMap<string, number>
+): { shelf: Carton[]; depot2: Carton[] } {
+  const count = new Map<string, number>(already ?? []);
   const depot2 = new Set<number>();
   for (const c of [...cartons].sort((a, b) => boxOrder(a.box) - boxOrder(b.box))) {
     if (c.sizes.length !== 1) continue;
@@ -574,7 +583,14 @@ export function splitDepot2(cartons: Carton[], max = MAX_CARTONS_PER_SKU): { she
   return { shelf: cartons.filter((c) => !depot2.has(c.box)), depot2: cartons.filter((c) => depot2.has(c.box)) };
 }
 
-const skuKey = (c: { reference: string; colorCode: string; sizes: string[] }) => `${c.reference}|${c.colorCode}|${c.sizes[0]}`;
+export const skuKey = (c: { reference: string; colorCode: string; sizes: string[] }) => `${c.reference}|${c.colorCode}|${c.sizes[0]}`;
+
+/** Cartons d'une seule taille par produit-couleur-taille (pour la règle du dépôt 2). */
+export function countBySku(cartons: { reference: string; colorCode: string; sizes: string[] }[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const c of cartons) if (c.sizes.length === 1) m.set(skuKey(c), (m.get(skuKey(c)) ?? 0) + 1);
+  return m;
+}
 
 interface Group {
   key: string;
@@ -637,11 +653,11 @@ export function computePlacement(all: Carton[], opts: PlacementOptions): Placeme
   const maxHoles = opts.maxHolesPerColumn ?? 2;
 
   // Dépôt 2 : les cartons en surplus d'une même taille ne vont pas en rayon.
-  const { shelf, depot2 } = splitDepot2(all, opts.maxPerSku ?? MAX_CARTONS_PER_SKU);
+  const { shelf, depot2 } = splitDepot2(all, opts.maxPerSku ?? MAX_CARTONS_PER_SKU, opts.alreadyInShelf);
   const cartons = shelf;
 
   // Format : celui de la majorité des cartons de la packing list ; les autres sont à placer à la main.
-  const heightCm = majorityHeight(cartons);
+  const heightCm = opts.heightCm ?? majorityHeight(cartons);
   const placeable = cartons.filter((c) => (c.heightCm ?? 40) === heightCm);
   const otherFormat = cartons.filter((c) => (c.heightCm ?? 40) !== heightCm);
 
@@ -806,6 +822,13 @@ export interface CheckInput {
   maxPerSku?: number;
   /** Grilles du catalogue GestLog : une taille lue hors de la grille est une erreur. */
   grids?: CatalogueGrids;
+  /** Cartons déjà en rayon avant cet arrivage (dépôt 2), par « REF|COL|TAILLE ». */
+  alreadyInShelf?: ReadonlyMap<string, number>;
+  /**
+   * Réassort rangé à la suite du stock existant (« REF|COL » → explication) : le groupe
+   * continue celui d'un autre lot, il n'est pas contrôlé comme un groupe neuf.
+   */
+  reassort?: ReadonlyMap<string, string>;
 }
 
 const refLabel = (reference: string, colorCode: string) => `${reference}/${colorCode}`;
@@ -836,7 +859,7 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
   for (const p of placements) placedBoxes.set(p.box, [...(placedBoxes.get(p.box) ?? []), p]);
   const cartonByBox = new Map(cartons.map((c) => [c.box, c]));
   const maxPerSku = input.maxPerSku ?? MAX_CARTONS_PER_SKU;
-  const toDepot2 = new Set(splitDepot2(cartons, maxPerSku).depot2.map((c) => c.box));
+  const toDepot2 = new Set(splitDepot2(cartons, maxPerSku, input.alreadyInShelf).depot2.map((c) => c.box));
   const depot2 = cartons.filter((c) => !placedBoxes.has(c.box) && toDepot2.has(c.box));
   const aside = cartons.filter((c) => !placedBoxes.has(c.box) && !toDepot2.has(c.box));
   const otherFormat = aside.filter((c) => (c.heightCm ?? 40) !== heightCm);
@@ -1007,17 +1030,19 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
     const c = cartonByBox.get(p.box);
     if (c && c.sizes.length === 1) inShelf.set(skuKey(c), [...(inShelf.get(skuKey(c)) ?? []), c.box]);
   }
-  for (const [k, boxes] of inShelf)
-    if (boxes.length > maxPerSku) {
+  for (const [k, boxes] of inShelf) {
+    const before = input.alreadyInShelf?.get(k) ?? 0;
+    if (boxes.length + before > maxPerSku) {
       const [reference, colorCode, size] = k.split("|");
       issues.push({
         level: "warning",
         topic: "place",
-        message: `${refLabel(reference, colorCode)} taille ${size} : ${boxes.length} cartons en rayon (${ctn(boxes)}), la règle en garde ${maxPerSku} ; les autres vont au dépôt 2.`,
+        message: `${refLabel(reference, colorCode)} taille ${size} : ${boxes.length + before} cartons en rayon (${ctn(boxes)}${before ? ` + ${before} déjà rangé${before > 1 ? "s" : ""}` : ""}), la règle en garde ${maxPerSku} ; les autres vont au dépôt 2.`,
         key: `${reference}|${colorCode}`,
         boxes,
       });
     }
+  }
 
   // ── 4. Regroupement ──
   let walk: Slot[] = [];
@@ -1045,6 +1070,13 @@ export function checkPlacement(input: CheckInput): PlacementCheck {
     const [reference, colorCode] = k.split("|");
     const name = refLabel(reference, colorCode);
     const boxes = ps.map((p) => p.box);
+    const note = input.reassort?.get(k);
+    if (note) {
+      // Réassort : le groupe prolonge celui d'un arrivage précédent, rangé ailleurs que le départ.
+      issues.push({ level: "warning", topic: "groupe", message: `${name} : ${note}`, key: k, boxes });
+      groupsOk++;
+      continue;
+    }
     let ok = true;
     const warn = (message: string) => {
       ok = false;

@@ -26,6 +26,7 @@ import {
   Map as MapIcon,
   PackageCheck,
   PackagePlus,
+  MoveRight,
   Trash2,
   Undo2,
   Upload,
@@ -34,15 +35,22 @@ import {
 import { EMPSTK_FILE_NAME, isTexasSeason, toEmpStkCsv } from "@/lib/emplacement-stock";
 import { sizeRank } from "@/lib/size-order";
 import {
+  computeWithReassort,
+  type CarryMove,
+  type ExistingCarton,
+  type ReassortGroup,
+  type ReassortStrategy,
+} from "@/lib/placement-reassort";
+import {
   boxLabel,
   checkPlacement,
+  countBySku,
   majorityHeight,
   nextStockBox,
   stockCarton,
   stockMoves,
   columnOf,
   columnsFrom,
-  computePlacement,
   alignSizesToCatalogue,
   isNumericGrid,
   firstFreeShelf,
@@ -90,6 +98,19 @@ interface OccupiedSlot {
   box: number | null;
   reference: string | null;
   colorCode: string | null;
+  sizes?: string[] | null;
+  at?: Slot | null;
+  /** Carton d'un autre lot montré à sa case d'arrivée (déplacement pas encore validé). */
+  moved?: boolean;
+}
+
+/** Réassort rangé avec le stock d'autres lots : choix par référence et déplacements à faire. */
+interface ReassortState {
+  choices: Record<string, ReassortStrategy>;
+  groups: ReassortGroup[];
+  moves: CarryMove[];
+  /** Déplacements enregistrés dans les autres lots. */
+  applied: boolean;
 }
 
 interface LotPayload {
@@ -107,6 +128,7 @@ interface LotPayload {
     excluded: ExcludedCarton[];
     control?: PackingListControl | null;
     placements: Placement[];
+    reassort?: ReassortState | null;
   };
 }
 
@@ -170,6 +192,7 @@ export default function PlacementDepotPage() {
   const [selected, setSelected] = useState<number | null>(null);
   // « new » : le carton en plus de la palette, en cours de glisser-déposer.
   const [dragged, setDragged] = useState<number | "new" | null>(null);
+  const [reassort, setReassort] = useState<ReassortState | null>(null);
   // Carton en plus prêt à poser : référence-couleur (« REF|COL ») et taille ; armed = mode toucher.
   const [extra, setExtra] = useState<{ key: string; size: string; armed: boolean }>({ key: "", size: "", armed: false });
 
@@ -215,8 +238,33 @@ export default function PlacementDepotPage() {
   const occupiedBy = useMemo(() => {
     const m = new Map<string, OccupiedSlot>();
     for (const o of occupancy) if (!lotId || o.lotId !== lotId) m.set(o.position, o);
+    // Déplacements du réassort pas encore validés : on montre les cartons à leur case d'arrivée.
+    if (reassort && !reassort.applied) {
+      const moving = reassort.moves.map((mv) => ({ mv, o: m.get(positionKey(mv.from)) }));
+      for (const { mv, o } of moving) if (o?.lotId === mv.lotId && o.box === mv.box) m.delete(positionKey(mv.from));
+      for (const { mv, o } of moving)
+        if (o) m.set(positionKey(mv.to), { ...o, position: positionKey(mv.to), slot: slotLabel(mv.to), at: mv.to, moved: true });
+    }
     return m;
-  }, [occupancy, lotId]);
+  }, [occupancy, lotId, reassort]);
+  // Cartons des autres lots (pour ranger un réassort avec eux) et cases saisies à la main.
+  const existing = useMemo<ExistingCarton[]>(
+    () =>
+      occupancy
+        .filter((o) => o.lotId && o.lotId !== lotId && o.at && o.box != null && o.reference && o.colorCode != null)
+        .map((o) => ({
+          lotId: o.lotId!,
+          fileName: o.fileName,
+          box: o.box!,
+          reference: o.reference!,
+          colorCode: o.colorCode!,
+          sizes: o.sizes ?? [],
+          slot: o.at!,
+        })),
+    [occupancy, lotId]
+  );
+  const manualOccupied = useMemo(() => new Set(occupancy.filter((o) => !o.lotId).map((o) => o.position)), [occupancy]);
+  const alreadyInShelf = useMemo(() => countBySku(existing), [existing]);
   const occupied = useMemo(() => new Set(occupiedBy.keys()), [occupiedBy]);
   const suggestedStart = useMemo(
     () => (plan.length ? firstFreeShelf(plan, occupied, lots[0]?.nextFree ?? undefined) ?? firstFreeShelf(plan, occupied) : null),
@@ -254,9 +302,9 @@ export default function PlacementDepotPage() {
       start,
       nextFree: stats.nextFree,
       holeCount: stats.holes,
-      data: { heightCm, maxHolesPerColumn: maxHoles, texasJoined, cartons, excluded, control, placements },
+      data: { heightCm, maxHolesPerColumn: maxHoles, texasJoined, cartons, excluded, control, placements, reassort },
     };
-  }, [fileName, depot, season, start, stats, heightCm, maxHoles, texasJoined, cartons, excluded, control, placements]);
+  }, [fileName, depot, season, start, stats, heightCm, maxHoles, texasJoined, cartons, excluded, control, placements, reassort]);
 
   useEffect(() => {
     if (!payload) return;
@@ -294,6 +342,7 @@ export default function PlacementDepotPage() {
   const clearResult = () => {
     setPlacements([]);
     setSelected(null);
+    setReassort(null);
   };
 
   const resetLot = () => {
@@ -364,17 +413,52 @@ export default function PlacementDepotPage() {
   };
 
 
-  const calculate = () => {
+  const calculate = (choices: Record<string, ReassortStrategy> = reassort?.choices ?? {}) => {
     try {
-      const r = computePlacement(cartons, { start, rows: plan, maxHolesPerColumn: maxHoles, occupied });
+      // Réassort déjà validé : les autres lots sont à jour, on repart de leur état réel.
+      const r = computeWithReassort(cartons, {
+        start,
+        rows: plan,
+        maxHolesPerColumn: maxHoles,
+        existing,
+        manual: manualOccupied,
+        choices,
+      });
       setHeightCm(r.heightCm);
       setPlacements(r.placements);
       setSelected(null);
+      setReassort(
+        r.reassort.groups.length ? { choices, groups: r.reassort.groups, moves: r.reassort.moves, applied: r.reassort.moves.length === 0 } : null
+      );
+      if (r.reassort.moves.length)
+        toast.info(`Réassort : ${r.reassort.moves.length} carton(s) d'autres lots à déplacer pour faire de la place. Voir la carte Réassort.`);
       if (r.unplaced.length) toast.warning(`${r.unplaced.length} carton(s) sans place : le plan du dépôt est épuisé.`);
       if (r.depot2.length) toast.info(`${r.depot2.length} carton(s) en surplus (plus de 2 par taille) : à ranger au dépôt 2.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Calcul impossible");
     }
+  };
+
+  const chooseStrategy = (key: string, strategy: ReassortStrategy) => {
+    if (reassort?.applied && reassort.moves.length)
+      return void toast.error("Les déplacements sont déjà validés : le choix ne peut plus changer pour ce placement.");
+    calculate({ ...(reassort?.choices ?? {}), [key]: strategy });
+  };
+
+  // Enregistre dans les autres lots les cartons déplacés au dépôt.
+  const applyMoves = async () => {
+    if (!reassort || reassort.applied) return;
+    if (!window.confirm(`Les ${reassort.moves.length} carton(s) ont bien été déplacés au dépôt ? GestLog va mettre à jour leurs cases.`)) return;
+    const res = await fetch("/api/placement-depot/deplacements", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ moves: reassort.moves.map((m) => ({ lotId: m.lotId, box: m.box, from: m.from, to: m.to })) }),
+    });
+    if (!res.ok) return void toast.error((await res.json().catch(() => null))?.error ?? "Enregistrement impossible");
+    setReassort({ ...reassort, applied: true });
+    toast.success(`${reassort.moves.length} déplacement(s) enregistré(s).`);
+    void loadOccupancy();
+    void loadLots();
   };
 
   // ── Anciens cartons (stock restant au dépôt, réassort) ──
@@ -499,9 +583,11 @@ export default function PlacementDepotPage() {
             occupied,
             maxHolesPerColumn: maxHoles,
             grids: grids ?? undefined,
+            alreadyInShelf,
+            reassort: reassort ? new Map(reassort.groups.filter((g) => g.strategy).map((g) => [g.key, g.note])) : undefined,
           })
         : null,
-    [cartons, excluded, control, placements, heightCm, start, plan, occupied, maxHoles, grids]
+    [cartons, excluded, control, placements, heightCm, start, plan, occupied, maxHoles, grids, alreadyInShelf, reassort]
   );
   // Dépôt 2 : une ligne par produit-couleur-taille.
   const depot2Lines = useMemo(() => {
@@ -529,6 +615,23 @@ export default function PlacementDepotPage() {
     const ws = XLSX.utils.aoa_to_sheet([["N° Colis", "Casier"], ...rows.map((r) => [r.box, r.location])]);
     ws["!cols"] = [{ wch: 10 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, ws, "Manutention");
+    if (reassort?.moves.length) {
+      const mv = XLSX.utils.aoa_to_sheet([
+        ["Ordre", "Carton", "Placement", "Référence", "Couleur", "Taille(s)", "De", "Vers"],
+        ...reassort.moves.map((m, i) => [
+          i + 1,
+          boxLabel(m.box),
+          m.fileName ?? "",
+          m.reference,
+          m.colorCode,
+          m.sizes.join("/"),
+          slotLabel(m.from),
+          slotLabel(m.to),
+        ]),
+      ]);
+      mv["!cols"] = [{ wch: 6 }, { wch: 10 }, { wch: 28 }, { wch: 18 }, { wch: 8 }, { wch: 10 }, { wch: 10 }, { wch: 10 }];
+      XLSX.utils.book_append_sheet(wb, mv, "Déplacements (avant)");
+    }
     const moves = stockMoves(placements, check?.depot2 ?? []);
     if (moves.length) {
       const old = XLSX.utils.aoa_to_sheet([
@@ -643,6 +746,7 @@ export default function PlacementDepotPage() {
       setExcluded(lot.data.excluded);
       setControl(lot.data.control ?? null);
       setPlacements(lot.data.placements);
+      setReassort(lot.data.reassort ?? null);
       setSelected(null);
       lastSavedRef.current = "";
       setSaveState("saved");
@@ -861,7 +965,7 @@ export default function PlacementDepotPage() {
                     className="h-9 w-20"
                   />
                 </label>
-                <Button onClick={calculate} disabled={!startOk || !plan.length} className="gap-2">
+                <Button onClick={() => calculate()} disabled={!startOk || !plan.length} className="gap-2">
                   <Calculator className="h-4 w-4" />
                   {placements.length ? "Recalculer" : "Calculer le placement"}
                 </Button>
@@ -1003,6 +1107,99 @@ export default function PlacementDepotPage() {
           </Card>
         )}
 
+        {reassort && reassort.groups.length > 0 && (
+          <Card className={reassort.applied ? "" : "border-amber-300"}>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <MoveRight className="h-4 w-4" /> Réassort — rangé avec le stock déjà au dépôt
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p className="text-muted-foreground">
+                Ces produits sont déjà en rayon (placements précédents). Leurs nouveaux cartons les rejoignent : soit on{" "}
+                <strong>décale</strong> les cartons qui suivent pour faire de la place au milieu, soit on <strong>déplace</strong> tout
+                le groupe vers des cases libres. Choisis ce qui demande le moins de manutention.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-muted-foreground">
+                      <th className="py-1.5 pr-3 font-medium">Produit</th>
+                      <th className="py-1.5 pr-3 font-medium">Déjà en rayon</th>
+                      <th className="py-1.5 pr-3 font-medium">Nouveaux</th>
+                      <th className="py-1.5 pr-3 font-medium">Comment</th>
+                      <th className="py-1.5 pr-3 font-medium">Étagères</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reassort.groups.map((g) => (
+                      <tr key={g.key} className="border-t">
+                        <td className="py-1.5 pr-3 font-mono">
+                          {g.reference} · {g.colorCode}
+                        </td>
+                        <td className="py-1.5 pr-3">{g.existing}</td>
+                        <td className="py-1.5 pr-3">{g.added}</td>
+                        <td className="py-1.5 pr-3">
+                          {g.strategy ? (
+                            <select
+                              value={g.strategy}
+                              disabled={reassort.applied && reassort.moves.length > 0}
+                              onChange={(e) => chooseStrategy(g.key, e.target.value as ReassortStrategy)}
+                              className="h-8 rounded-md border bg-background px-2 text-sm"
+                            >
+                              {g.shiftMoves !== null && (
+                                <option value="decaler">Faire de la place au milieu ({g.shiftMoves} carton(s) à décaler)</option>
+                              )}
+                              {g.relocateMoves !== null && (
+                                <option value="deplacer">Déplacer le groupe ({g.relocateMoves} carton(s) à déplacer)</option>
+                              )}
+                            </select>
+                          ) : (
+                            <span className="text-amber-700">Plus de place : rangé comme un nouveau produit</span>
+                          )}
+                        </td>
+                        <td className="py-1.5 pr-3 font-mono">{g.where || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {reassort.moves.length > 0 && (
+                <>
+                  <details>
+                    <summary className="cursor-pointer">
+                      {reassort.moves.length} carton(s) d&apos;autres placements à déplacer, <strong>avant</strong> de ranger
+                      l&apos;arrivage (dans cet ordre, aussi dans la feuille de manutention)
+                    </summary>
+                    <ol className="mt-2 space-y-0.5 list-decimal pl-6 font-mono text-xs">
+                      {reassort.moves.map((m) => (
+                        <li key={`${m.lotId}|${m.box}`}>
+                          {boxLabel(m.box)} ({m.reference}/{m.colorCode} {m.sizes.join("/")}) : {slotLabel(m.from)} → {slotLabel(m.to)}
+                          {m.fileName ? <span className="text-muted-foreground"> — {m.fileName}</span> : null}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                  {reassort.applied ? (
+                    <p className="flex gap-2 text-emerald-700">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" /> Déplacements validés : les autres placements sont à jour.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button onClick={applyMoves} className="gap-2">
+                        <CheckCircle2 className="h-4 w-4" /> Valider les déplacements ({reassort.moves.length})
+                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        Une fois les cartons déplacés au dépôt. En attendant, ils apparaissent en gris à leur nouvelle case (« déplacé »).
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* 2. Résultat */}
         {placements.length > 0 && (
           <Card>
@@ -1122,7 +1319,11 @@ export default function PlacementDepotPage() {
                                         title={`${label} — déjà occupée${other.fileName && other.box ? ` : ${other.fileName}, ${boxLabel(other.box)} · ${other.reference}/${other.colorCode}` : " (saisie à la main)"}`}
                                         className={`w-24 rounded border bg-muted text-muted-foreground px-1.5 leading-tight flex items-center ${stack === 2 ? "h-10" : "h-14"}`}
                                       >
-                                        <span className="text-[10px]">{other.box ? `occupé · ${boxLabel(other.box)}` : "occupé"}</span>
+                                        <span className="text-[10px]">
+                                          {other.moved ? "déplacé · " : "occupé · "}
+                                          {other.box ? boxLabel(other.box) : ""}
+                                          {other.reference ? <span className="block truncate">{other.reference}</span> : null}
+                                        </span>
                                       </div>
                                     );
                                   return (

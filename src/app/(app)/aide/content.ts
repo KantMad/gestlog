@@ -1491,6 +1491,17 @@ export const HELP_THEMES: HelpTheme[] = [
             tip: "Après une modification de la grille, clique sur **Recalculer** : les cartons ajoutés n'ont pas encore de case.",
           },
           {
+            h: "Réassort d'un produit déjà rangé avec l'outil",
+            lines: [
+              "Si un produit de l'arrivage est déjà en rayon grâce à un placement précédent, GestLog range ses nouveaux cartons **avec lui**, au milieu : la carte **Réassort** apparaît après le calcul.",
+              "Pour chaque produit, choisis : **Faire de la place au milieu** (les cartons qui suivent se décalent) ou **Déplacer le groupe** (tout le produit part vers des cases libres). Le nombre de cartons à bouger est indiqué : prends le plus petit.",
+              "Fais d'abord les **déplacements** au dépôt, dans l'ordre de la liste (aussi dans l'onglet « Déplacements (avant) » de la feuille de manutention), puis range l'arrivage.",
+              "Ensuite, clique **Valider les déplacements** : GestLog met à jour les cases des autres placements. Avant ça, les cartons à déplacer sont en gris « déplacé » sur les étagères.",
+              "Les étagères marquées occupées à la main ne bougent jamais.",
+            ],
+            tip: "Le stock déjà rangé avec l'outil compte pour la règle des 2 cartons : ce sont les nouveaux cartons en trop qui partent au dépôt 2.",
+          },
+          {
             h: "Les fichiers",
             lines: [
               "**Feuille de manutention** (Excel) : onglet « Manutention » (n° de colis → casier, ex. H03G, ou DÉPÔT 2), onglet « Plan » (les étagères, à imprimer) et, s'il y en a, onglet « Dépôt 2 » (les cartons en surplus, taille par taille).",

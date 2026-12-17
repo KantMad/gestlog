@@ -69,6 +69,44 @@ export const LotBody = z.object({
       })
       .nullable()
       .optional(),
+    /** Réassort rangé avec le stock d'autres lots (choix, explications, déplacements). */
+    reassort: z
+      .object({
+        choices: z.record(z.string().max(130), z.enum(["decaler", "deplacer"])),
+        groups: z
+          .array(
+            z.object({
+              key: z.string().max(130),
+              reference: z.string().max(100),
+              colorCode: z.string().max(20),
+              existing: z.number().int(),
+              added: z.number().int(),
+              shiftMoves: z.number().int().nullable(),
+              relocateMoves: z.number().int().nullable(),
+              strategy: z.enum(["decaler", "deplacer"]).nullable(),
+              where: z.string().max(40),
+              note: z.string().max(400),
+            })
+          )
+          .max(500),
+        moves: z
+          .array(
+            z.object({
+              lotId: z.string().max(50),
+              fileName: z.string().max(300).nullable().optional(),
+              box: BoxNumber,
+              reference: z.string().max(100),
+              colorCode: z.string().max(20),
+              sizes: z.array(z.string().max(20)).max(30),
+              from: Slot,
+              to: Slot,
+            })
+          )
+          .max(2000),
+        applied: z.boolean(),
+      })
+      .nullable()
+      .optional(),
     placements: z
       .array(
         z.object({

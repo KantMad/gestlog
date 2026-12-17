@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { handleApiError, parseBody } from "@/lib/api";
 import { getSession } from "@/lib/auth";
-import { POSITIONS, positionKey, shelfLabel, slotLabel, type Placement } from "@/lib/placement-sorbiers";
+import { POSITIONS, positionKey, shelfLabel, slotLabel, type Placement, type Slot } from "@/lib/placement-sorbiers";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +21,9 @@ export interface OccupiedSlot {
   box: number | null;
   reference: string | null;
   colorCode: string | null;
+  /** Tailles et case exacte du carton (lots enregistrés) : pour ranger un réassort avec lui. */
+  sizes: string[] | null;
+  at: Slot | null;
 }
 
 type LotRow = { id: string; fileName: string; data: unknown; releasedBoxes: number[] };
@@ -44,9 +47,21 @@ export async function GET() {
           box: p.box,
           reference: p.reference,
           colorCode: p.colorCode,
+          sizes: p.sizes,
+          at: p.slot,
         }))
       ),
-      ...manual.map((m) => ({ position: m.position, slot: m.position, lotId: null, fileName: null, box: null, reference: null, colorCode: null })),
+      ...manual.map((m) => ({
+        position: m.position,
+        slot: m.position,
+        lotId: null,
+        fileName: null,
+        box: null,
+        reference: null,
+        colorCode: null,
+        sizes: null,
+        at: null,
+      })),
     ];
     return NextResponse.json({ slots });
   } catch (e) {

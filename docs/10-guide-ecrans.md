@@ -936,6 +936,11 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   × taille, nombre de cartons restants) et puce **« Carton en plus »** à glisser sur une case vide
   de la vue Étagères. Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant
   les nouveaux, onglet « Anciens cartons » dans la feuille de manutention.
+- **Réassort de produits déjà rangés par l'outil** : carte « Réassort » — pour chaque produit,
+  « Faire de la place au milieu » (décaler les cartons suivants) ou « Déplacer le groupe », avec
+  le nombre de cartons à bouger ; liste ordonnée des déplacements, cartons en gris « déplacé »,
+  bouton **Valider les déplacements** (met à jour les autres placements). Onglet « Déplacements
+  (avant) » dans la feuille de manutention.
 - **Pièges** : **Recalculer** efface les corrections manuelles. Cartons boutique / mélangés et
   cartons d'un autre format que la majorité : listés à part, à ranger à la main.
 

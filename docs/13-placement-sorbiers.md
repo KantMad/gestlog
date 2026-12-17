@@ -3,7 +3,8 @@
 > **Statut : moteur de calcul et écran `/placement-depot` développés** (voir
 > `10-guide-ecrans.md`), en ligne depuis le 16/12/2026, avec le plan du dépôt relevé par l'équipe.
 > Depuis le 16/12 aussi : **suivi des étagères occupées** et **contrôle du placement** (§12).
-> Depuis le 17/12 : **règle du dépôt 2** (§5, règle 7).
+> Depuis le 17/12 : **règle du dépôt 2** (§5, règle 7), **anciens cartons** (règle 8) et
+> **réassort au milieu du stock déjà rangé** (règle 9).
 > Reste : le test de l'import Texas, les règles en attente de validation (❓). Issue de l'atelier Géraldine / Quentin du
 > 16/12/2026, **complétée le même jour** par l'analyse d'un cas réel : la packing list
 > *SS227 MCS LIZAY LOT 1 PL* et le plan papier de l'allée H fait à la main par l'équipe, avec sa
@@ -174,9 +175,31 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
      ancien carton sans casier est une erreur (« clique sur Recalculer, ou glisse-les »).
    - Feuille de manutention : onglet **« Anciens cartons »** (référence, couleur, taille, case
      ou DÉPÔT 2, `stockMoves`) ; l'onglet Manutention ne liste que les colis.
-   - Pas fait : pousser les références voisines pour faire de la place quand le réassort porte
-     sur des cartons **déjà rangés par l'outil** (ils restent dans leur ancien lot : les libérer
-     avec « Libérer », puis les saisir comme anciens cartons).
+   - Les cartons **déjà rangés par l'outil** ne se saisissent pas dans la grille : voir règle 9.
+9. **Réassort de produits déjà rangés par l'outil : faire de la place au milieu** (décidé le
+   17/12/2026 : « il faut lui faire de la place au milieu »). `src/lib/placement-reassort.ts`.
+   - Le stock existant = les cartons des **autres placements enregistrés** encore au dépôt
+     (API occupation : référence, couleur, tailles, case exacte). Il compte pour le **dépôt 2**
+     (`alreadyInShelf`, gardé en rayon en premier).
+   - Pour chaque référence-couleur de l'arrivage déjà en rayon, deux solutions calculées sur le
+     parcours complet du dépôt (`fullWalk`, de A01 à la fin) :
+     - **décaler** (par défaut) : les nouveaux cartons prennent les cases juste après le groupe ;
+       les cartons qui y étaient glissent d'autant, dans l'ordre, jusqu'à absorber des cases
+       vides (comme des livres sur une étagère). Chaque référence reste d'un bloc ;
+     - **déplacer** : le groupe entier (anciens + nouveaux) part vers la première suite de cases
+       libres assez longue (à partir du groupe, sinon depuis le début du dépôt).
+     L'écran affiche le nombre de cartons à bouger pour chacune ; l'équipe choisit (recalcul).
+   - Les cases **marquées à la main** (contenu inconnu) et celles d'un carton d'un autre format
+     ne bougent jamais : le décalage passe par-dessus.
+   - Le reste de l'arrivage suit le « Tetris » habituel à partir du départ choisi
+     (`computeWithReassort`).
+   - **Déplacements** : liste ordonnée (on ne pose un carton que sur une case déjà vidée),
+     onglet « Déplacements (avant) » en tête de la feuille de manutention. Tant qu'ils ne sont
+     pas validés, l'écran montre ces cartons en gris « déplacé » à leur case d'arrivée. Bouton
+     **Valider les déplacements** → `POST /api/placement-depot/deplacements` met à jour les
+     cases dans les autres lots, tout ou rien (409 si un carton n'est plus à la case attendue).
+   - Contrôle : un groupe réassorti n'est pas contrôlé comme un groupe neuf ; un avertissement
+     dit où il est rangé et combien de cartons ont bougé.
 
 Le calcul doit être **déterministe** (même import + mêmes paramètres = même résultat) et testé
 comme logique pure (`src/lib/placement-sorbiers.ts` + tests), sur le modèle des autres libs. **Cas
@@ -298,6 +321,7 @@ anonymisées).
 | `columnsFrom(allées, départ, pile, occupées?)` | les colonnes de places à partir du départ, allée après allée, cases occupées sautées |
 | `computePlacement(cartons, { start, rows, maxHolesPerColumn, occupied, maxPerSku })` | le placement : `placements`, `holes`, `otherFormat`, `unplaced`, `depot2`, `nextFree` |
 | `stockCarton`, `nextStockBox`, `boxLabel`, `stockMoves` | anciens cartons (règle 8) |
+| `planReassort`, `computeWithReassort`, `fullWalk` (`placement-reassort.ts`) | réassort de produits déjà rangés (règle 9) |
 | `splitDepot2(cartons, max = 2)` | règle du dépôt 2 : `shelf` (en rayon) / `depot2` (3ᵉ carton et suivants d'une même taille) |
 | `orderGroupCartons` | ordre dans une référence-couleur : la suite des tailles, puis les doubles |
 | `moveCarton(placements, n°, "H12D")` | correction manuelle ; sur une place occupée, les deux cartons s'échangent |

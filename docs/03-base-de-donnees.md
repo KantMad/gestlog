@@ -151,7 +151,9 @@ colonne.
   non sortis comptent comme cases occupées (voir `13-placement-sorbiers.md` §12). Les **anciens
   cartons** (stock restant saisi au réassort) sont dans `cartons` et `placements` avec
   `stock: true` et un **n° de colis négatif** (-1, -2… affichés « Stock 1, 2… ») ;
-  `cartonCount` ne compte que les colis de la packing list.
+  `cartonCount` ne compte que les colis de la packing list. `data.reassort` (facultatif) : choix
+  décaler / déplacer par référence, explications et **déplacements** de cartons d'autres lots,
+  `applied` = déjà reportés dans ces lots (`/api/placement-depot/deplacements`).
 - **`WarehouseManualOccupancy`** — cases du dépôt marquées occupées à la main (stock rangé avant
   l'outil) : `position` (`H03G`, clé), `row`, `shelf`, `createdBy`.
 - **`WarehouseLocationRow`** — plan du dépôt de Sorbiers : `row` (H, HH…, clé), `start` / `end`
