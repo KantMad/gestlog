@@ -117,6 +117,7 @@ export const LotBody = z.object({
           pieces: z.number(),
           slot: Slot,
           stock: z.boolean().optional(),
+          shifted: z.array(BoxNumber).max(2000).optional(),
         })
       )
       .max(2000),

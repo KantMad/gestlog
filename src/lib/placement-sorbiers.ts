@@ -520,6 +520,8 @@ export interface Placement {
   slot: Slot;
   /** Ancien carton (stock restant), voir `Carton.stock`. */
   stock?: boolean;
+  /** Carton en plus glissé au milieu : n° des cartons qu'il a poussés d'une case (ils reculent s'il est retiré). */
+  shifted?: number[];
 }
 
 export interface PlacementOptions {

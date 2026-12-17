@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { checkPlacement, slotLabel, type Carton, type Slot } from "./placement-sorbiers";
-import { computeWithReassort, fullWalk, planReassort, type ExistingCarton } from "./placement-reassort";
+import { computeWithReassort, fullWalk, insertWithShift, planReassort, removeAndClose, type ExistingCarton } from "./placement-reassort";
+import type { Placement } from "./placement-sorbiers";
 
 const H = [{ row: "H", start: 1, end: 35 }, { row: "HH", start: 1, end: 35 }];
 const walk = fullWalk(H, 1);
@@ -115,5 +116,47 @@ describe("réassort : faire de la place au milieu", () => {
     expect(r.reassort.groups).toEqual([]);
     expect(r.reassort.moves).toEqual([]);
     expect(slotLabel(r.placements[0].slot)).toBe("H01G");
+  });
+});
+
+describe("carton en plus glissé au milieu", () => {
+  const pl = (box: number, i: number, ref = "JEAN"): Placement => ({ box, reference: ref, colorCode: "001", sizes: ["30"], pieces: 10, slot: cell(i) });
+  // Cartons 1 à 4 en cases 0 à 3, case 4 vide, carton 5 en case 5.
+  const ps = [pl(1, 0), pl(2, 1), pl(3, 2), pl(4, 3), pl(5, 5)];
+  const extra: Placement = { box: -1, reference: "JEAN", colorCode: "001", sizes: ["31"], pieces: 0, slot: cell(1), stock: true };
+  const where = (list: Placement[]) => Object.fromEntries(list.map((p) => [p.box, slotLabel(p.slot)]));
+
+  it("posé sur un carton, il prend sa place et les suivants avancent jusqu'à la première case vide", () => {
+    const r = insertWithShift(ps, extra, cell(1), walk)!;
+    expect(where(r)).toEqual({
+      1: slotLabel(cell(0)),
+      [-1]: slotLabel(cell(1)),
+      2: slotLabel(cell(2)),
+      3: slotLabel(cell(3)),
+      4: slotLabel(cell(4)),
+      5: slotLabel(cell(5)), // après la case vide : ne bouge pas
+    });
+    expect(r.find((p) => p.box === -1)?.shifted).toEqual([2, 3, 4]);
+  });
+
+  it("les cases d'un autre lot sont sautées", () => {
+    const walkSansCase4 = walk.filter((_, i) => i !== 4); // case 4 prise par un autre lot
+    const r = insertWithShift(ps, extra, cell(1), walkSansCase4)!;
+    expect(where(r)[4]).toBe(slotLabel(cell(5)));
+    expect(where(r)[5]).toBe(slotLabel(cell(6)));
+  });
+
+  it("le retirer remet les cartons comme avant", () => {
+    const r = insertWithShift(ps, extra, cell(1), walk)!;
+    expect(where(removeAndClose(r, -1, walk))).toEqual(where(ps));
+  });
+
+  it("un carton posé sur une case vide se retire sans rien décaler", () => {
+    const r = [...ps, { ...extra, slot: cell(4) }];
+    expect(where(removeAndClose(r, -1, walk))).toEqual(where(ps));
+  });
+
+  it("plus de case libre : impossible", () => {
+    expect(insertWithShift(ps, extra, cell(1), walk.slice(0, 4))).toBeNull();
   });
 });

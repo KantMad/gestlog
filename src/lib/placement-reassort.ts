@@ -328,3 +328,52 @@ export function computeWithReassort(
   });
   return { ...r, placements: [...reassort.placements, ...r.placements], depot2, reassort, alreadyInShelf };
 }
+
+// ─── Carton en plus glissé au milieu des autres ─────────────────────────────────
+//
+// Poser un carton sur une case déjà prise par ce placement l'insère à cet endroit : les
+// cartons suivants avancent d'une case chacun, dans l'ordre de rangement, jusqu'à la
+// première case vide (les cases des autres lots et celles saisies à la main sont sautées).
+// Le retirer ensuite fait l'inverse : les cartons qu'il avait poussés reculent d'une case.
+
+/**
+ * Insère `carton` en `slot` et décale les suivants. `walk` : les places du dépôt dans
+ * l'ordre de rangement, sans les cases occupées par d'autres. Null si la fin du dépôt est
+ * atteinte sans case vide.
+ */
+export function insertWithShift(placements: Placement[], carton: Placement, slot: Slot, walk: Slot[]): Placement[] | null {
+  const at = new Map(placements.map((p) => [slotLabel(p.slot), p]));
+  const start = walk.findIndex((s) => slotLabel(s) === slotLabel(slot));
+  if (start < 0) return null;
+  const next = new Map<number, Slot>();
+  let carry: Placement = carton;
+  for (let i = start; i < walk.length; i++) {
+    next.set(carry.box, walk[i]);
+    const here = at.get(slotLabel(walk[i]));
+    if (!here) {
+      const moved = placements.map((p) => (next.has(p.box) ? { ...p, slot: next.get(p.box)! } : p));
+      const shifted = [...next.keys()].filter((b) => b !== carton.box);
+      return [...moved, { ...carton, slot: next.get(carton.box)!, shifted }];
+    }
+    carry = here;
+  }
+  return null;
+}
+
+/** Retire un carton. S'il avait été inséré au milieu, les suivants reculent d'une case. */
+export function removeAndClose(placements: Placement[], box: number, walk: Slot[]): Placement[] {
+  const gone = placements.find((p) => p.box === box);
+  const rest = placements.filter((p) => p.box !== box);
+  const pushed = new Set(gone?.shifted ?? []);
+  if (!gone || !pushed.size) return rest;
+  const at = new Map(rest.map((p) => [slotLabel(p.slot), p]));
+  const start = walk.findIndex((s) => slotLabel(s) === slotLabel(gone.slot));
+  if (start < 0) return rest;
+  const back = new Map<number, Slot>();
+  for (let i = start + 1; i < walk.length; i++) {
+    const here = at.get(slotLabel(walk[i]));
+    if (!here || !pushed.has(here.box)) break;
+    back.set(here.box, walk[i - 1]);
+  }
+  return rest.map((p) => (back.has(p.box) ? { ...p, slot: back.get(p.box)! } : p));
+}

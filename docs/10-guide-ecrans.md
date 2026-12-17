@@ -933,8 +933,10 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   **dépôt 2** : carte « Dépôt 2 » (une ligne par taille), casier `DÉPÔT 2` dans la feuille de
   manutention + onglet « Dépôt 2 ». Pas dans l'EmpStk Texas.
 - **Réassort — anciens cartons** (17/12/2026) : grille « Stock restant au dépôt » (référence-couleur
-  × taille, nombre de cartons restants) et puce **« Carton en plus »** à glisser sur une case vide
-  de la vue Étagères. Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant
+  × taille, **seulement ce qui est en stock dans GestLog**, nombre de cartons restants) et puce
+  **« Carton en plus »** à glisser sur une case de la vue Étagères : sur une case vide il s'y pose,
+  sur un carton il s'insère et les suivants avancent d'une case. Croix pour le retirer (les
+  cartons poussés reculent). Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant
   les nouveaux, onglet « Anciens cartons » dans la feuille de manutention.
 - **Réassort de produits déjà rangés par l'outil** : carte « Réassort » — pour chaque produit,
   « Faire de la place au milieu » (décaler les cartons suivants) ou « Déplacer le groupe », avec

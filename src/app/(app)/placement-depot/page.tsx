@@ -26,6 +26,7 @@ import {
   Map as MapIcon,
   PackageCheck,
   PackagePlus,
+  X,
   MoveRight,
   Trash2,
   Undo2,
@@ -36,6 +37,9 @@ import { EMPSTK_FILE_NAME, isTexasSeason, toEmpStkCsv } from "@/lib/emplacement-
 import { sizeRank } from "@/lib/size-order";
 import {
   computeWithReassort,
+  fullWalk,
+  insertWithShift,
+  removeAndClose,
   type CarryMove,
   type ExistingCarton,
   type ReassortGroup,
@@ -177,6 +181,8 @@ export default function PlacementDepotPage() {
   const [control, setControl] = useState<PackingListControl | null>(null);
   // Grilles de tailles du catalogue GestLog : elles décident lettres ou chiffres, pas l'équipe.
   const [grids, setGrids] = useState<CatalogueGrids | null>(null);
+  // Stock GestLog (synchro TIO) des produits de l'arrivage : « REF|COULEUR » → taille → pièces.
+  const [stockLevels, setStockLevels] = useState<Record<string, Record<string, number>> | null>(null);
   const [sizeInfo, setSizeInfo] = useState<{ numeric: string[]; uncatalogued: string[] }>({ numeric: [], uncatalogued: [] });
   const [depot, setDepot] = useState("000");
   const [season, setSeason] = useState("000");
@@ -355,6 +361,7 @@ export default function PlacementDepotPage() {
     setExcluded([]);
     setControl(null);
     setGrids(null);
+    setStockLevels(null);
     setSizeInfo({ numeric: [], uncatalogued: [] });
     clearResult();
   };
@@ -367,7 +374,9 @@ export default function PlacementDepotPage() {
       body: JSON.stringify({ references }),
     });
     if (!res.ok) throw new Error("Catalogue GestLog injoignable : impossible de vérifier les tailles. Réessayez.");
-    return (await res.json()).grids as CatalogueGrids;
+    const json = (await res.json()) as { grids: CatalogueGrids; stock?: Record<string, Record<string, number>> };
+    setStockLevels(json.stock ?? null);
+    return json.grids;
   };
 
   const onFile = async (file: File) => {
@@ -471,13 +480,26 @@ export default function PlacementDepotPage() {
       for (const sz of c.sizes) if (!e.sizes.includes(sz)) e.sizes.push(sz);
       m.set(k, e);
     }
-    // Grille du catalogue si on la connaît, sinon les tailles de la packing list.
-    return [...m.entries()].map(([key, e]) => ({
-      key,
-      ...e,
-      sizes: grids?.[e.reference]?.length ? grids[e.reference] : [...e.sizes].sort((a, b) => sizeRank(a) - sizeRank(b)),
-    }));
-  }, [plCartons, grids]);
+    // Anciens cartons déjà saisis : leur taille reste proposée (pour pouvoir les retirer).
+    const typed = new Set(cartons.filter((c) => c.stock).map((c) => `${c.reference}|${c.colorCode}|${c.sizes[0]}`));
+    // Grille du catalogue si on la connaît, sinon les tailles de la packing list. Seuls les
+    // produits et tailles en stock dans GestLog sont proposés (tous si le stock est inconnu).
+    return [...m.entries()]
+      .map(([key, e]) => {
+        const grid = grids?.[e.reference]?.length ? grids[e.reference] : [...e.sizes].sort((a, b) => sizeRank(a) - sizeRank(b));
+        const inStock = stockLevels?.[key] ?? {};
+        return {
+          key,
+          ...e,
+          inStock,
+          sizes: stockLevels ? grid.filter((sz) => (inStock[sz] ?? 0) > 0 || typed.has(`${key}|${sz}`)) : grid,
+        };
+      })
+      .filter((g) => g.sizes.length > 0);
+  }, [plCartons, cartons, grids, stockLevels]);
+  // Places du dépôt dans l'ordre de rangement, sans les cases des autres lots : pour insérer
+  // un carton au milieu en décalant les suivants.
+  const freeWalk = useMemo(() => fullWalk(plan, stack).filter((s) => !occupiedBy.has(positionKey(s))), [plan, stack, occupiedBy]);
   const stockCount = useMemo(() => {
     const m = new Map<string, number>();
     for (const c of cartons) if (c.stock) m.set(`${c.reference}|${c.colorCode}|${c.sizes[0]}`, (m.get(`${c.reference}|${c.colorCode}|${c.sizes[0]}`) ?? 0) + 1);
@@ -496,16 +518,18 @@ export default function PlacementDepotPage() {
       for (let i = same.length; i < want; i++) added.push(stockCarton(box--, reference, colorCode, size, majorityHeight(cartons)));
       setCartons((cs) => [...cs, ...added]);
     } else {
-      const gone = new Set(same.slice(want).map((c) => c.box));
-      setCartons((cs) => cs.filter((c) => !gone.has(c.box)));
-      setPlacements((ps) => ps.filter((p) => !gone.has(p.box)));
+      const gone = same.slice(want).map((c) => c.box);
+      setCartons((cs) => cs.filter((c) => !gone.includes(c.box)));
+      setPlacements((ps) => gone.reduce((acc, b) => removeAndClose(acc, b, freeWalk), ps));
     }
   };
 
+  // Retire un ancien carton (erreur de saisie) ; s'il avait été glissé au milieu, les suivants reculent.
   const removeStock = (box: number) => {
     setCartons((cs) => cs.filter((c) => c.box !== box));
-    setPlacements((ps) => ps.filter((p) => p.box !== box));
+    setPlacements((ps) => removeAndClose(ps, box, freeWalk));
     setSelected(null);
+    toast.success(`${boxLabel(box)} retiré.`);
   };
 
   // Pose le carton en plus de la palette sur une case libre.
@@ -513,12 +537,20 @@ export default function PlacementDepotPage() {
     const g = stockGroups.find((x) => x.key === extra.key);
     if (!g || !extra.size) return void toast.error("Choisis d'abord la référence-couleur et la taille du carton en plus.");
     const label = slotLabel(slot);
-    if (placements.some((p) => slotLabel(p.slot) === label) || occupiedBy.get(positionKey(slot))) return void toast.error(`${label} est déjà prise : choisis une case vide.`);
+    if (occupiedBy.get(positionKey(slot))) return void toast.error(`${label} est occupée par un autre lot : choisis une autre case.`);
     const c = stockCarton(nextStockBox(cartons), g.reference, g.colorCode, extra.size, majorityHeight(cartons));
+    const placed: Placement = { box: c.box, reference: c.reference, colorCode: c.colorCode, sizes: c.sizes, pieces: 0, slot, stock: true };
+    const taken = placements.some((p) => slotLabel(p.slot) === label);
+    // Case prise par ce placement : on insère et les cartons suivants avancent d'une case.
+    const next = taken ? insertWithShift(placements, placed, slot, freeWalk) : [...placements, placed];
+    if (!next) return void toast.error("Plus de case libre après celle-ci dans le dépôt : impossible de décaler les cartons.");
+    const shifted = taken ? next.filter((p) => p.box !== c.box && placements.find((q) => q.box === p.box)?.slot !== p.slot).length : 0;
     setCartons((cs) => [...cs, c]);
-    setPlacements((ps) => [...ps, { box: c.box, reference: c.reference, colorCode: c.colorCode, sizes: c.sizes, pieces: 0, slot, stock: true }]);
+    setPlacements(next);
     setExtra((x) => ({ ...x, armed: false }));
-    toast.success(`${boxLabel(c.box)} (${g.reference}/${g.colorCode} · ${extra.size}) posé en ${label}.`);
+    toast.success(
+      `${boxLabel(c.box)} (${g.reference}/${g.colorCode} · ${extra.size}) posé en ${label}${shifted ? ` : ${shifted} carton(s) décalé(s) d'une case` : ""}.`
+    );
   };
 
   // ── Corrections ──
@@ -538,7 +570,7 @@ export default function PlacementDepotPage() {
   };
 
   const onCellClick = (label: string, occupant: Placement | undefined, slot: Slot) => {
-    if (extra.armed && !occupant) return dropExtra(slot);
+    if (extra.armed) return dropExtra(slot);
     if (selected === null) {
       if (occupant) setSelected(occupant.box);
       return;
@@ -724,6 +756,7 @@ export default function PlacementDepotPage() {
       const saved = (await res.json()).lot as LotPayload;
       // Tailles remises dans la grille du catalogue (placements enregistrés avant la règle).
       const refs = [...new Set(saved.data.cartons.map((c) => c.reference))];
+      setStockLevels(null);
       const catalogue = await fetchGrids(refs).catch(() => null);
       const aligned = catalogue ? alignSizesToCatalogue(saved.data, catalogue) : null;
       const lot = aligned ? { ...saved, data: { ...saved.data, ...aligned } } : saved;
@@ -904,8 +937,9 @@ export default function PlacementDepotPage() {
                 </summary>
                 <div className="mt-2 space-y-2">
                   <p className="text-xs text-muted-foreground">
-                    Pour chaque produit de cet arrivage, tape le nombre de cartons qui restent au dépôt, taille par taille (un carton
-                    entamé compte pour un carton). GestLog les range avec les nouveaux, au milieu de leur référence, et les garde en
+                    Seuls les produits et tailles <strong>en stock dans GestLog</strong> sont listés (le chiffre gris = pièces en
+                    stock). Tape le nombre de cartons qui restent au dépôt, taille par taille (un carton entamé compte pour un
+                    carton). GestLog les range avec les nouveaux, au milieu de leur référence, et les garde en
                     rayon en premier : les nouveaux cartons en trop partent au dépôt 2. Après une modification, clique sur{" "}
                     <strong>Recalculer</strong>.
                   </p>
@@ -921,7 +955,10 @@ export default function PlacementDepotPage() {
                               const n = stockCount.get(`${g.key}|${sz}`) ?? 0;
                               return (
                                 <td key={sz} className="py-1.5 pr-1">
-                                  <span className="block text-[10px] text-center text-muted-foreground">{sz}</span>
+                                  <span className="block text-[10px] text-center text-muted-foreground">
+                                    {sz}
+                                    {g.inStock[sz] ? <span className="block">{g.inStock[sz]} pc</span> : null}
+                                  </span>
                                   <Input
                                     type="number"
                                     min={0}
@@ -1260,11 +1297,15 @@ export default function PlacementDepotPage() {
                         className="h-8 rounded-md border bg-background px-2 text-sm"
                       >
                         <option value="">Taille…</option>
-                        {(stockGroups.find((g) => g.key === extra.key)?.sizes ?? []).map((sz) => (
-                          <option key={sz} value={sz}>
-                            {sz}
-                          </option>
-                        ))}
+                        {(() => {
+                          const g = stockGroups.find((x) => x.key === extra.key);
+                          return (g?.sizes ?? []).map((sz) => (
+                            <option key={sz} value={sz}>
+                              {sz}
+                              {g?.inStock[sz] ? ` (${g.inStock[sz]} pièces en stock)` : ""}
+                            </option>
+                          ));
+                        })()}
                       </select>
                       <button
                         type="button"
@@ -1278,10 +1319,11 @@ export default function PlacementDepotPage() {
                         } ${extra.armed ? "ring-2 ring-primary ring-offset-1" : ""}`}
                       >
                         <PackagePlus className="h-4 w-4" />
-                        {extra.armed ? "Touche une case vide…" : "Glisse-moi sur une case vide"}
+                        {extra.armed ? "Touche une case…" : "Glisse-moi sur une case"}
                       </button>
                       <span className="text-xs text-muted-foreground">
-                        Un ancien carton déjà au dépôt, à ranger avec cet arrivage.
+                        Un ancien carton déjà au dépôt. Sur une case vide, il s&apos;y pose ; sur un carton, il prend sa place et les
+                        cartons suivants avancent d&apos;une case. La croix sur un carton en pointillé le retire.
                       </span>
                     </div>
                   )}
@@ -1341,10 +1383,8 @@ export default function PlacementDepotPage() {
                                       onDragOver={(e) => e.preventDefault()}
                                       onDrop={(e) => {
                                         e.preventDefault();
-                                        if (dragged === "new") {
-                                          if (p) toast.error(`${label} est déjà prise : dépose le carton en plus sur une case vide.`);
-                                          else dropExtra(slot);
-                                        } else if (dragged !== null && dragged !== p?.box) move(dragged, label);
+                                        if (dragged === "new") dropExtra(slot);
+                                        else if (dragged !== null && dragged !== p?.box) move(dragged, label);
                                         setDragged(null);
                                       }}
                                       onClick={() => onCellClick(label, p, slot)}
@@ -1363,6 +1403,26 @@ export default function PlacementDepotPage() {
                                     >
                                       {p ? (
                                         <>
+                                          {p.stock && (
+                                            <span
+                                              role="button"
+                                              tabIndex={0}
+                                              title="Retirer ce carton en plus"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                removeStock(p.box);
+                                              }}
+                                              onKeyDown={(e) => {
+                                                if (e.key === "Enter") {
+                                                  e.stopPropagation();
+                                                  removeStock(p.box);
+                                                }
+                                              }}
+                                              className="float-right -mr-1 rounded p-0.5 text-foreground/60 hover:bg-red-100 hover:text-red-600"
+                                            >
+                                              <X className="h-3.5 w-3.5" />
+                                            </span>
+                                          )}
                                           <span className={`block text-xs font-semibold ${p.stock ? "italic" : ""}`}>{boxLabel(p.box)}</span>
                                           <span className="block text-xs truncate">{p.sizes.join("/")}</span>
                                         </>

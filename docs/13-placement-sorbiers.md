@@ -159,8 +159,12 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
    - `splitDepot2` / `MAX_CARTONS_PER_SKU = 2` (option `maxPerSku` du calcul).
 8. **Réassort : anciens cartons** (décidé le 17/12/2026). Personne ne sait ce qui reste au
    dépôt avant l'arrivage : l'équipe le compte et le saisit à l'écran, dans la grille **« Stock
-   restant au dépôt »** (une ligne par référence-couleur de la packing list, une case par taille
-   de la grille du catalogue ; un carton entamé compte pour un carton). Le stock d'avant l'outil
+   restant au dépôt »** (une ligne par référence-couleur de la packing list **en stock dans
+   GestLog**, une case par taille **en stock**, avec les pièces en stock ; un carton entamé compte
+   pour un carton). Le stock vient de `StockEntry` (synchro TIO), renvoyé par
+   `/api/placement-depot/grilles` avec les grilles (`stock: { "REF|COULEUR": { taille: pièces } }`) ;
+   stock injoignable → toutes les références sont proposées. Décidé le 17/12/2026 : « seulement
+   ceux où il y a effectivement du stock ». Le stock d'avant l'outil
    est **déplacé** pour rejoindre l'arrivage : on ne saisit pas où il est, l'outil lui donne une
    case.
    - Un ancien carton = `Carton` avec `stock: true`, n° négatif (« Stock 1 »), une seule
@@ -169,8 +173,16 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
    - **Dépôt 2** : les anciens sont gardés en rayon **en premier** (`boxOrder` : Stock 1, 2…
      puis les colis) ; ce sont les nouveaux cartons en trop qui partent au dépôt 2.
    - **Carton en plus** (glisser-déposer) : dans la vue Étagères, choisir référence-couleur et
-     taille, puis glisser la puce sur une case vide (ou la toucher, puis toucher la case). Pour
-     ajouter un seul carton sans tout recalculer. Un ancien carton sélectionné peut être retiré.
+     taille (mêmes produits et tailles que la grille), puis glisser la puce sur une case (ou la
+     toucher, puis toucher la case). Pour ajouter un seul carton sans tout recalculer.
+     - case vide : il s'y pose ;
+     - case prise par ce placement : il **s'insère** et les cartons suivants avancent d'une case
+       chacun, dans l'ordre de rangement, jusqu'à la première case vide (cases des autres lots
+       et cases manuelles sautées) — `insertWithShift`. Le carton inséré garde la liste des
+       cartons poussés (`Placement.shifted`) ;
+     - **retrait** : croix sur le carton en pointillé (vue Étagères), corbeille (vue Liste), ou
+       baisse du nombre dans la grille. S'il avait été inséré, les cartons qu'il avait poussés
+       reculent d'une case (`removeAndClose`) : le placement revient comme avant.
    - Le contrôle ne les compte ni dans les colis ni dans les pièces de la packing list ; un
      ancien carton sans casier est une erreur (« clique sur Recalculer, ou glisse-les »).
    - Feuille de manutention : onglet **« Anciens cartons »** (référence, couleur, taille, case
