@@ -10,8 +10,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <MobileNavProvider>
         <div className="flex min-h-screen">
           <Sidebar />
-          {/* Marge gauche réservée à la sidebar fixe sur desktop uniquement */}
-          <main className="flex-1 min-w-0 lg:ml-64">
+          {/* Marge gauche réservée à la sidebar fixe sur desktop uniquement ; elle suit
+              la largeur réglée par l'utilisateur (variable --sidebar-w, voir sidebar.tsx). */}
+          <main className="flex-1 min-w-0 lg:ml-[var(--sidebar-w,16rem)]">
             <AccessGuard>{children}</AccessGuard>
           </main>
           {/* Bulle « ? » : montée ici, elle est donc présente sur TOUS les écrans de

@@ -27,6 +27,14 @@ par étape du flux métier**, pas à plat : 26 entrées alignées devenaient ill
 jamais coûter un clic de plus. Le bas de menu (aide + compte) est séparé car accessible à
 tout utilisateur connecté, quelles que soient ses permissions.
 
+**Largeur du menu (ordinateur)** : le bord droit du menu se tire à la souris (200 à 480 px)
+pour lire les noms en entier. Double-clic sur ce bord = retour à la largeur normale (256 px) ;
+au clavier, flèches gauche/droite (Maj = grand pas), Début = largeur normale. La largeur est
+**mémorisée par utilisateur** dans le navigateur (`localStorage`, clé `gestlog.nav.width.<id
+utilisateur>`) : elle suit la personne connectée sur ce poste, mais pas d'un ordinateur à
+l'autre. Elle passe par la variable CSS `--sidebar-w`, que la marge du contenu
+(`app/(app)/layout.tsx`) suit aussi. Sur mobile, le menu reste un tiroir de largeur fixe.
+
 ⚠️ **« À vendre » est dans Répartition & expédition**, pas dans Analyse : l'écran sert à
 écouler du stock, il appartient au parcours de la marchandise, pas au reporting.
 

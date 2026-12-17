@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, LogOut, Package, Shield, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
@@ -25,6 +25,40 @@ function readOpen(): string[] | null {
   } catch {
     return null;
   }
+}
+
+// Largeur du menu sur ordinateur, réglable en tirant son bord droit. Mémorisée par
+// utilisateur (clé suffixée par son id) : deux personnes sur le même poste gardent
+// chacune leur réglage. Sur mobile, le menu est un tiroir de largeur fixe.
+const WIDTH_KEY = "gestlog.nav.width";
+const DEFAULT_WIDTH = 256; // = w-64, la largeur historique
+const MIN_WIDTH = 200;
+const MAX_WIDTH = 480;
+
+const clampWidth = (w: number) => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)));
+
+function readWidth(userId: string): number | null {
+  try {
+    const raw = window.localStorage.getItem(`${WIDTH_KEY}.${userId}`);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) ? clampWidth(n) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveWidth(userId: string, width: number) {
+  try {
+    window.localStorage.setItem(`${WIDTH_KEY}.${userId}`, String(width));
+  } catch {
+    /* navigation en privé : la largeur vaut pour la visite seulement */
+  }
+}
+
+// La largeur passe par une variable CSS posée sur <html> : la marge du contenu
+// (layout `(app)`) la suit sans que le layout serveur ait besoin d'un état client.
+function applyWidth(width: number) {
+  document.documentElement.style.setProperty("--sidebar-w", `${width}px`);
 }
 
 function NavLink({
@@ -85,6 +119,66 @@ export function Sidebar() {
       }
       return next;
     });
+
+  // --- Largeur réglable (ordinateur) ---
+  // Pas d'état React pour la largeur : elle vit dans la variable CSS (rendu sans
+  // re-render pendant le glisser) et dans un ref ; la poignée reçoit son aria-valuenow à la main.
+  const [resizing, setResizing] = useState(false);
+  const widthRef = useRef(DEFAULT_WIDTH);
+  const handleRef = useRef<HTMLDivElement>(null);
+  const userId = user?.id;
+
+  const updateWidth = useCallback((w: number) => {
+    const next = clampWidth(w);
+    widthRef.current = next;
+    applyWidth(next);
+    handleRef.current?.setAttribute("aria-valuenow", String(next));
+  }, []);
+
+  // Recharge la largeur de l'utilisateur connecté (et revient au défaut sans session).
+  useEffect(() => {
+    updateWidth((userId && readWidth(userId)) || DEFAULT_WIDTH);
+  }, [userId, updateWidth]);
+
+  const persist = () => {
+    if (userId) saveWidth(userId, widthRef.current);
+  };
+
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setResizing(true);
+    const startX = e.clientX;
+    const startW = widthRef.current;
+    const onMove = (ev: PointerEvent) => updateWidth(startW + ev.clientX - startX);
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.removeProperty("user-select");
+      document.body.style.removeProperty("cursor");
+      setResizing(false);
+      persist();
+    };
+    // Pendant le glisser, pas de sélection de texte et curseur constant même hors poignée.
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const onResizeKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 48 : 16;
+    if (e.key === "ArrowRight") updateWidth(widthRef.current + step);
+    else if (e.key === "ArrowLeft") updateWidth(widthRef.current - step);
+    else if (e.key === "Home") updateWidth(DEFAULT_WIDTH);
+    else return;
+    e.preventDefault();
+    persist();
+  };
+
+  const resetWidth = () => {
+    updateWidth(DEFAULT_WIDTH);
+    persist();
+  };
 
   const isOpen = (id: string) => (openGroups ?? []).includes(id) || currentGroup === id;
   const close = () => setOpen(false);
@@ -148,7 +242,7 @@ export function Sidebar() {
       />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-card",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-card lg:w-[var(--sidebar-w,16rem)]",
           "transform transition-transform duration-200 ease-in-out lg:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full"
         )}
@@ -173,6 +267,29 @@ export function Sidebar() {
             ))}
           </div>
         </nav>
+
+        {/* Poignée de redimensionnement (ordinateur seulement) : glisser pour élargir,
+            double-clic pour revenir à la largeur par défaut, flèches au clavier. */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Largeur du menu"
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={MAX_WIDTH}
+          aria-valuenow={DEFAULT_WIDTH}
+          ref={handleRef}
+          tabIndex={0}
+          title="Glisser pour élargir le menu · double-clic pour revenir à la largeur normale"
+          onPointerDown={startResize}
+          onDoubleClick={resetWidth}
+          onKeyDown={onResizeKey}
+          className={cn(
+            "absolute inset-y-0 -right-1.5 z-10 hidden w-3 cursor-col-resize lg:block",
+            "after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors",
+            "hover:after:bg-primary/40 focus-visible:outline-none focus-visible:after:bg-primary",
+            resizing && "after:bg-primary"
+          )}
+        />
 
         {user && (
           <div className="shrink-0 border-t border-border p-3">
