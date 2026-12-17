@@ -483,7 +483,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
                             className={cn("whitespace-nowrap text-xs", STATUS_STYLE[worst(...l.prices.map((p) => p.status))])}
                             title={l.prices.map((p) => p.note).filter(Boolean).join("\n") || undefined}
                           >
-                            {l.prices.map((p) => `${p.tarif} : ${p.value || "—"}`).join(" · ") || "—"}
+                            {l.prices.map((p) => `${p.tarif} : ${p.split ?? (p.value || "—")}`).join(" · ") || "—"}
                           </TableCell>
                           <TableCell
                             className={cn(

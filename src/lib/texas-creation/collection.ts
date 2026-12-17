@@ -29,6 +29,22 @@ export interface CollectionProduct {
   descriptionEn: string;
   /** Toutes les cellules de la 1re ligne de la référence, par en-tête normalisé (prix…). */
   values: Record<string, string>;
+  /**
+   * Lignes QUI SE SUIVENT de la référence portant leurs propres TAILLES (couleur non barrée),
+   * la 1re comprise : un même produit-couleur sur deux lignes quand le prix d'achat change
+   * selon les tailles (« S au XL » à 20 €, « 2XL au 4XL » à 23 €). Une seule = cas habituel.
+   */
+  sizeRows: SizeRow[];
+  /** Lignes de la sheet où la référence revient PLUS LOIN (non consécutive) : ignorées. */
+  ignoredRows: number[];
+}
+
+export interface SizeRow {
+  /** Ligne Excel (1-based). */
+  row: number;
+  sizes: string;
+  /** Cellules de cette ligne, par en-tête normalisé (prix…). */
+  values: Record<string, string>;
 }
 
 // UNE seule structure acceptée : celle de la sheet « Collection MCS HIVER 27 » (déc. 2026).
@@ -154,14 +170,25 @@ export function parseCollection(rows: unknown[][], struck: Set<string> = new Set
   const c = findColumns(headers, info.brand);
   const get = (r: unknown[], k: ColumnKey | "supplierReference") => (c[k] >= 0 ? cell(r[c[k]]) : "");
 
+  // `reverse` : en cas d'en-tête en double, la PREMIÈRE colonne l'emporte.
+  const valuesOf = (r: unknown[]) =>
+    Object.fromEntries(
+      headers
+        .map((h, j) => [h, cell(r[j])] as const)
+        .filter(([h, v]) => h && v)
+        .reverse()
+    );
+
   const out: CollectionProduct[] = [];
   let cur: CollectionProduct | null = null;
   for (let i = hi + 1; i < rows.length; i++) {
     const r = rows[i] ?? [];
     const ref = get(r, "reference");
     const color = get(r, "color");
+    let first = false;
 
     if (ref && (!cur || ref !== cur.reference)) {
+      first = true;
       cur = {
         row: i + 1,
         category: cell(r[0]),
@@ -177,13 +204,9 @@ export function parseCollection(rows: unknown[][], struck: Set<string> = new Set
         supplier: get(r, "supplier"),
         descriptionFr: get(r, "descriptionFr"),
         descriptionEn: get(r, "descriptionEn"),
-        // `reverse` : en cas d'en-tête en double, la PREMIÈRE colonne l'emporte.
-        values: Object.fromEntries(
-          headers
-            .map((h, j) => [h, cell(r[j])] as const)
-            .filter(([h, v]) => h && v)
-            .reverse()
-        ),
+        values: valuesOf(r),
+        sizeRows: [],
+        ignoredRows: [],
       };
       out.push(cur);
     } else if (!ref && !color) {
@@ -192,13 +215,42 @@ export function parseCollection(rows: unknown[][], struck: Set<string> = new Set
       cur = null;
       continue;
     }
-    if (!cur || !color) continue;
-    if (c.color >= 0 && struck.has(`${i},${c.color}`)) {
+    if (!cur) continue;
+    const struckRow = !!color && c.color >= 0 && struck.has(`${i},${c.color}`);
+    // Tailles (et prix) propres à cette ligne : la 1re ligne, puis toute ligne suivante qui
+    // remplit « TAILLES » — sauf si sa couleur est barrée (variante abandonnée).
+    const sizes = get(r, "sizes");
+    if (!struckRow && (first || sizes)) cur.sizeRows.push({ row: i + 1, sizes, values: valuesOf(r) });
+    if (!color) continue;
+    if (struckRow) {
       if (!cur.struckColors.includes(color)) cur.struckColors.push(color);
     } else if (!cur.colors.includes(color)) cur.colors.push(color);
   }
-  for (const p of out) p.removed = p.colors.length === 0 && p.struckColors.length > 0;
-  return out;
+  for (const p of out) {
+    p.removed = p.colors.length === 0 && p.struckColors.length > 0;
+    // 1re ligne barrée : les tailles et prix viennent de la 1re ligne gardée.
+    const [s0] = p.sizeRows;
+    if (s0 && s0.row !== p.row) {
+      p.sizes = s0.sizes;
+      p.values = { ...p.values, ...s0.values };
+    }
+  }
+
+  // Une référence qui revient PLUS LOIN dans la sheet (lignes non consécutives) n'est pas un
+  // 2e produit : on garde la 1re occurrence non supprimée (sinon la 1re), on ignore les autres.
+  const byRef = new Map<string, CollectionProduct[]>();
+  for (const p of out) {
+    const k = p.reference.toUpperCase().replace(/\s+/g, "");
+    byRef.set(k, [...(byRef.get(k) ?? []), p]);
+  }
+  const drop = new Set<CollectionProduct>();
+  for (const ps of byRef.values()) {
+    if (ps.length < 2) continue;
+    const keep = ps.find((p) => !p.removed) ?? ps[0];
+    for (const p of ps) if (p !== keep) drop.add(p);
+    keep.ignoredRows = ps.filter((p) => p !== keep).map((p) => p.row);
+  }
+  return out.filter((p) => !drop.has(p));
 }
 
 /**

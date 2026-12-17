@@ -177,6 +177,24 @@ const KINDS = {
     why: "La colonne « Description produits FR » est vide : la description française est obligatoire pour créer le produit.",
     todo: "Remplir la description française dans la sheet et redéposer le fichier, ou la saisir dans la fenêtre du produit.",
   },
+  prixTailles: {
+    level: "missing",
+    title: "Deux prix pour une même taille",
+    why: "Le produit-couleur est sur plusieurs lignes qui se suivent dans la sheet, avec des prix différents selon les tailles, mais des tailles se trouvent sur deux lignes avec deux prix différents : GestLog ne sait pas lequel prendre.",
+    todo: "Corriger la colonne « TAILLES » de ces lignes dans la sheet pour qu'elles ne se chevauchent pas (ex. « S au XL » puis « 2XL au 4XL »), ou saisir le prix dans la fenêtre du produit.",
+  },
+  prixParTaille: {
+    level: "info",
+    title: "Prix différents selon les tailles",
+    why: "Le produit-couleur est sur plusieurs lignes qui se suivent dans la sheet, chacune avec ses tailles et son prix : un seul produit est créé dans Texas, avec le bon prix sur chaque taille.",
+    todo: "Rien à faire. Vérifier les prix par taille dans la fenêtre du produit.",
+  },
+  refRepetee: {
+    level: "info",
+    title: "Référence répétée plus bas dans la sheet",
+    why: "La référence revient plus loin dans la sheet, sur des lignes qui ne suivent pas. Seule la première occurrence (non barrée) est reprise ; les autres lignes sont ignorées.",
+    todo: "Vérifier que c'est la bonne ligne qui est reprise ; supprimer le doublon dans la sheet s'il s'agit d'une erreur.",
+  },
   sansAnglais: {
     level: "info",
     title: "Description anglaise vide",
@@ -239,6 +257,7 @@ const ORDER: KindId[] = [
   "poids",
   "libelle",
   "sansFrancais",
+  "prixTailles",
   "codeInconnu",
   "autre",
   "compoSheet",
@@ -249,6 +268,8 @@ const ORDER: KindId[] = [
   "softInconnu",
   "refFormat",
   "aRelire",
+  "refRepetee",
+  "prixParTaille",
   "sansAnglais",
   "sansPrix",
 ];
@@ -301,6 +322,15 @@ export function explainProblems(lines: TexasLine[]): ProblemGroup[] {
       const id: KindId = note.includes("non chargée") ? "listeManquante" : note.includes("pas de code") ? "couleurSansCode" : "couleurInconnue";
       add(id, l, c.raw, id === "couleurSansCode" ? c.raw : undefined);
     }
+    for (const p of l.prices) {
+      if (!p.split) continue;
+      if (p.status === "missing") {
+        red = true;
+        add("prixTailles", l, `${p.tarif} : ${p.note?.replace(/^.*— /, "")}`);
+      } else add("prixParTaille", l, `${p.tarif} : ${p.split}`);
+    }
+    if (l.source.ignoredRows?.length)
+      add("refRepetee", l, `ligne${l.source.ignoredRows.length > 1 ? "s" : ""} ignorée${l.source.ignoredRows.length > 1 ? "s" : ""} : ${l.source.ignoredRows.join(", ")} (reprise : ligne ${l.source.row})`);
     const orange =
       Object.values(l.fields).some((f) => f.status === "guess") || l.colors.some((c) => c.status === "guess");
     if (l.fields.code.status === "guess" && l.fields.code.note?.includes("format inhabituel")) add("refFormat", l);

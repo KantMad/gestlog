@@ -357,6 +357,73 @@ describe("déduction d'une collection", () => {
   });
 });
 
+describe("même produit sur plusieurs lignes", () => {
+  const ctx = context();
+  const tpl = parseTexasFile("PFTarif", TAR_ROWS);
+  if (!tpl || tpl.kind !== "TEMPLATE") throw new Error();
+  const row = (ref: string | null, color: string, sizes: string | null, eur: string | null, desig: string | null = null) =>
+    ["Knitwear", ref, desig, color, desig && "80% laine 20% polyamide", sizes, null, desig && "ARETEX", desig && "Pull.", null, "36", "109", null, null, null, eur, null];
+  const sheet = (...rows: unknown[][]) => [SHEET[0], ...rows];
+  const ach = (l: { prices: { tarif: string }[] }) => l.prices.find((x) => x.tarif === "ACH") as Record<string, unknown>;
+
+  it("deux lignes qui se suivent : un produit, un prix d'achat par taille", () => {
+    const ps = parseCollection(sheet(row("TMPULL_W001", "Marine 752", "S au XL", "20", "Pull col rond"), row("TMPULL_W001", "Marine 752", "2XL au 4XL", "23")));
+    expect(ps).toHaveLength(1);
+    expect(ps[0].sizeRows.map((r) => r.sizes)).toEqual(["S au XL", "2XL au 4XL"]);
+    const [l] = deduceAll(ps, ctx);
+    expect([l.fields.gamme.value, l.fields.tailleDebut.value, l.fields.tailleFin.value]).toEqual(["HAU", "1", "7"]);
+    expect(ach(l)).toMatchObject({ status: "ok", split: "S–XL 20 · 2XL–4XL 23" });
+    // Même prix de vente sur les deux lignes : un seul prix, comme d'habitude.
+    expect(l.prices.find((x) => x.tarif === "000")).toEqual({ tarif: "000", value: "36", status: "ok" });
+    expect(explainProblems([l]).map((g) => g.id)).toContain("prixParTaille");
+    const rows = buildProductRows([l], tpl, "W27", "000");
+    const iTarif = TAR_HEADERS.indexOf("Tarif-Saison tarif");
+    const achRow = rows.find((r) => r[iTarif] === "ACH-W27")!;
+    const prix = (n: number) => achRow[TAR_HEADERS.indexOf(`Prix ${n}${n === 1 ? "ère" : "ème"} taille`)];
+    expect([1, 4, 5, 7].map(prix)).toEqual(["20", "20", "23", "23"]);
+  });
+
+  it("deux prix pour une même taille : bloque et l'explique", () => {
+    const ps = parseCollection(sheet(row("TMPULL_W001", "Marine 752", "S au 4XL", "72", "Pull col rond"), row("TMPULL_W001", "Marine 752", "S au 2XL", "87,78")));
+    const [l] = deduceAll(ps, ctx);
+    expect(ach(l).status).toBe("missing");
+    expect(l.status).toBe("missing");
+    expect(explainProblems([l]).find((g) => g.id === "prixTailles")?.refs[0].detail).toContain("S : 72 (ligne 2) et 87.78 (ligne 3)");
+  });
+
+  it("ignore les tailles d'une ligne dont la couleur est barrée, et une ligne sans tailles", () => {
+    const ps = parseCollection(
+      sheet(row("TMPULL_W001", "Marine 752", "S au 4XL", "20", "Pull col rond"), row(null, "Noir 900", "2XL au 4XL", "99"), row(null, "Chocolat 213", null, "0")),
+      new Set(["2,3"])
+    );
+    expect(ps[0].sizeRows).toHaveLength(1);
+    expect(ach(deduceAll(ps, ctx)[0])).toMatchObject({ value: "20", status: "ok" });
+    expect(ach(deduceAll(ps, ctx)[0]).split).toBeUndefined();
+  });
+
+  it("référence répétée plus bas (lignes qui ne se suivent pas) : garde la 1re non barrée", () => {
+    const rows = sheet(
+      row("TMPULL_W001", "Marine 752", "S au 4XL", "72", "Pull ancien"),
+      row("TMPARK_C001", "Marine 752", "S au 2XL", "50", "Parka"),
+      row("TMPULL_W001", "Marine 752", "S au 2XL", "87", "Pull nouveau")
+    );
+    const ps = parseCollection(rows);
+    expect(ps.map((p) => [p.reference, p.designation, p.ignoredRows])).toEqual([
+      ["TMPULL_W001", "Pull ancien", [4]],
+      ["TMPARK_C001", "Parka", []],
+    ]);
+    const lines = deduceAll(ps, ctx);
+    expect(lines[0].fields.code.status).not.toBe("missing");
+    expect(explainProblems(lines).find((g) => g.id === "refRepetee")?.refs[0].detail).toBe("ligne ignorée : 4 (reprise : ligne 2)");
+    // 1re occurrence entièrement barrée : c'est la suivante qui est reprise.
+    const struck = parseCollection(rows, new Set(["1,3"]));
+    expect(struck.map((p) => [p.reference, p.designation, p.ignoredRows])).toEqual([
+      ["TMPARK_C001", "Parka", []],
+      ["TMPULL_W001", "Pull nouveau", [2]],
+    ]);
+  });
+});
+
 describe("génération des trames", () => {
   const ctx = context();
   const tpl = parseTexasFile("PFTarif", TAR_ROWS);

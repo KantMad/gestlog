@@ -227,6 +227,12 @@ export function LineEditor({
                     onChange={(e) => setPrices((x) => ({ ...x, [p.tarif]: e.target.value }))}
                     className="h-8 w-28"
                   />
+                  {p.split && prices[p.tarif] === initialPrices[p.tarif] && (
+                    <p className={cn("max-w-56 text-[11px] leading-snug", p.status === "missing" ? "text-red-600" : "text-muted-foreground")}>
+                      Par taille : {p.split}
+                      {p.status === "missing" && <> — {p.note}</>}. Un prix saisi ici remplace celui de toutes les tailles.
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

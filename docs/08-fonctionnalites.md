@@ -769,6 +769,18 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
     Un réglage enregistré qui a gardé une ancienne valeur proposée de ACH suit
     automatiquement la nouvelle (`tarifsOf`) ; `ACD` Achat dollars ← « PA HT dollars FOB » ;
   - `003` Prix de vente Monde : pas de colonne dans la sheet.
+  - **Prix par taille** (demande du 17/12/2026) : un même produit-couleur peut être sur
+    **plusieurs lignes qui se suivent** de la sheet, chacune avec ses « TAILLES » et son prix
+    (prix d'achat qui change selon les tailles : « S au XL » à 20 €, « 2XL au 4XL » à 23 €).
+    `CollectionProduct.sizeRows` garde ces lignes (couleur barrée → ignorée) ; une ligne
+    suivante ne compte que si elle a au moins un prix (les lignes de couleur recopient souvent
+    les tailles avec des prix vides ou à 0). Un **seul produit** Texas : la gamme doit
+    contenir les tailles de toutes les lignes, tailles début / fin = la plus petite et la
+    plus grande ; chaque tarif reçoit son prix **taille par taille** (`PriceLine.bySize`,
+    colonnes « Prix n-ième taille » de la trame). Même prix partout → prix unique comme
+    d'habitude. Deux prix pour une même taille (lignes qui se chevauchent) → **rouge**
+    « Deux prix pour une même taille » ; taille sans prix → à relire. Un prix saisi à la
+    main dans la fenêtre du produit remplace celui de toutes les tailles.
 
   Sans prix → une seule ligne, sans tarif (orange) ;
 - **trame descriptions** = colonnes de **ExpPFComplements** (feuille `ComplémentsPF`) :
@@ -852,7 +864,11 @@ bloque la génération).
   dans Texas) → orange. Un libellé saisi à la main de plus de 40 caractères (espaces compris) → rouge.
 - Code **déjà présent dans Texas** (produits permanents `AM…`, `RM…` de la saison `000`,
   connus par ExpPFComplements) → **décoché** par défaut. Case en tête du tableau : **tout cocher / tout décocher**
-  (lignes affichées par le filtre, hors lignes rouges). Référence en double dans la sheet → rouge.
+  (lignes affichées par le filtre, hors lignes rouges).
+- **Référence répétée plus bas** dans la sheet (lignes **non consécutives**, demande du
+  17/12/2026) : ce n'est pas un 2e produit. Seule la **1re occurrence non supprimée** (toutes
+  couleurs barrées = supprimée) est reprise, sinon la 1re ; les autres sont ignorées
+  (`ignoredRows`) et signalées pour information « Référence répétée plus bas dans la sheet ».
 
 **Colonnes non déduites** : valeur prise par ≥ 90 % des lignes de l'export Texas déposé
 (`Gestion du stock = 1`, `Code département CEE = 075`…), sinon « » (l'écriture Texas d'une

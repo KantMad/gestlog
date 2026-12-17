@@ -68,7 +68,7 @@ function productRow(
   t: TemplateDef,
   season: string,
   brand: string,
-  price: { tarif: string; value: string } | null,
+  price: { tarif: string; value: string; bySize?: string[] } | null,
   collection = season
 ): string[] {
   const row = baseRow(t);
@@ -100,7 +100,9 @@ function productRow(
   const debut = Number(f.tailleDebut.value) || 1;
   const fin = Number(f.tailleFin.value) || debut;
   for (let n = 1; n <= 16; n++) {
-    set(`Prix ${n}${n === 1 ? "ère" : "ème"} taille`, price && n >= debut && n <= fin ? price.value : "");
+    // Prix par taille quand le produit-couleur est sur plusieurs lignes de la sheet.
+    const v = price ? (price.bySize ? (price.bySize[n - 1] ?? "") : price.value) : "";
+    set(`Prix ${n}${n === 1 ? "ère" : "ème"} taille`, n >= debut && n <= fin ? v : "");
   }
   return row;
 }

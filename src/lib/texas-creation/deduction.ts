@@ -12,7 +12,7 @@
 // (introuvable : bloque la génération, sauf pour les champs NON BLOQUANTS ci-dessous). Le moteur est PUR (aucun accès base) : il tourne
 // dans le navigateur pour que chaque correction se répercute instantanément.
 
-import type { CollectionProduct } from "./collection";
+import type { CollectionProduct, SizeRow } from "./collection";
 import { norm, type RefItem, type RefList } from "./referentiels";
 
 export type Status = "ok" | "guess" | "missing";
@@ -137,6 +137,45 @@ export interface PriceLine {
   value: string;
   status: Status;
   note?: string;
+  /**
+   * Prix PAR TAILLE (index 0 = 1re taille de la gamme), quand le produit-couleur est sur
+   * plusieurs lignes de la sheet aux prix différents selon les tailles. Absent = `value`
+   * vaut pour toutes les tailles.
+   */
+  bySize?: string[];
+  /** Le même, lisible : « S–XL 20 · 2XL–4XL 23 ». */
+  split?: string;
+}
+
+/** Première colonne remplie parmi une colonne de prix et ses colonnes de secours. */
+function firstPrice(values: Record<string, string> | undefined, cols: string[]) {
+  for (const [i, col] of cols.entries()) {
+    const value = priceValue(values?.[col]);
+    if (value) return { value, col, fallback: i > 0 };
+  }
+  return null;
+}
+
+/**
+ * Lignes de tailles UTILES d'un produit (cf. `CollectionProduct.sizeRows`). Une ligne suivante
+ * ne compte que si elle a au moins un prix (les lignes de couleur recopient souvent les
+ * tailles avec des prix vides ou à 0). Si toutes ont les mêmes tailles et des prix qui ne se
+ * contredisent pas, c'est le cas habituel : une seule ligne. Moins de 2 = cas habituel.
+ */
+export function distinctSizeRows(p: CollectionProduct, tarifs: Record<string, string>): SizeRow[] {
+  const priceOf = (r: SizeRow) => Object.values(tarifs).map((c) => firstPrice(r.values, tarifColumns(c))?.value ?? "");
+  const [first, ...rest] = p.sizeRows ?? [];
+  if (!first) return [];
+  const rows = [first, ...rest.filter((r) => priceOf(r).some(Boolean))];
+  if (rows.length < 2) return rows;
+  const sameSizes = rows.every((r) => norm(r.sizes) === norm(first.sizes));
+  const p0 = priceOf(first);
+  // Chaque prix trouvé sur une ligne est le même partout… et déjà sur la 1re ligne.
+  const agree = Object.keys(tarifs).every((_, i) => {
+    const found = new Set(rows.map((r) => priceOf(r)[i]).filter(Boolean));
+    return found.size === 0 || (found.size === 1 && found.has(p0[i]));
+  });
+  return sameSizes && agree ? [first] : rows;
 }
 
 export interface TexasContext {
@@ -682,7 +721,38 @@ export function deduceLine(
   }
   const ncee = R.typeField("ncee", type, word) ?? missing("code douane (NCEE) introuvable pour ce type");
 
-  const sizes = R.sizes(p, type, word);
+  // Produit-couleur sur plusieurs lignes aux tailles différentes : la gamme doit contenir
+  // les tailles de toutes les lignes ; le produit va de la plus petite à la plus grande.
+  const tarifs = tarifsOf(ctx);
+  const segs = distinctSizeRows(p, tarifs);
+  const segResults = segs.length > 1 ? segs.map((s) => R.sizes({ ...p, sizes: s.sizes }, type, word)) : [];
+  const segPos = (gamme: string) => {
+    const g = R.items("GTAILLE").find((x) => x.code === gamme);
+    return segs.map((s, i) => {
+      const r = segResults[i];
+      if (r?.gamme.value === gamme && r.debut.status !== "missing" && r.fin.status !== "missing")
+        return { debut: Number(r.debut.value), fin: Number(r.fin.value) };
+      const spec = parseSizeSpec(s.sizes);
+      return spec && g ? sizePositions(spec, g.sizes ?? []) : null;
+    });
+  };
+  let sizes = R.sizes(p, type, word);
+  if (segs.length > 1) {
+    const where = segs.map((s) => `« ${s.sizes || "?"} » ligne ${s.row}`).join(" + ");
+    const codes = [...new Set(segResults.filter((r) => r.gamme.value && r.gamme.status !== "missing").map((r) => r.gamme.value))];
+    const chosen = codes.map((c) => ({ c, pos: segPos(c) })).find((x) => x.pos.every(Boolean));
+    if (chosen) {
+      const pos = chosen.pos as { debut: number; fin: number }[];
+      sizes = {
+        gamme: { ...segResults.find((r) => r.gamme.value === chosen.c)!.gamme },
+        debut: ok(String(Math.min(...pos.map((x) => x.debut))), where),
+        fin: ok(String(Math.max(...pos.map((x) => x.fin))), where),
+      };
+    } else {
+      const note = `tailles sur plusieurs lignes (${where}) : aucune gamme Texas ne les contient toutes`;
+      sizes = { gamme: segResults[0]?.gamme ?? missing(note), debut: missing(note), fin: missing(note) };
+    }
+  }
 
   let poids: Field;
   if (p.weightGrams) poids = ok(String(Math.round(p.weightGrams) / 1000), `${p.weightGrams} g dans la sheet`);
@@ -726,19 +796,73 @@ export function deduceLine(
   const colors = p.colors.map((c) => R.color(c));
   const existsIn = ctx.existing[code] ?? [];
 
-  const prices: PriceLine[] = Object.entries(tarifsOf(ctx)).map(([tarif, column]) => {
+  // Positions des lignes de tailles dans la gamme RETENUE (saisie à la main comprise).
+  const finalGamme = fields.gamme.value;
+  const gammeSizes = R.items("GTAILLE").find((x) => x.code === finalGamme)?.sizes ?? [];
+  const segsPos = segs.length > 1 ? segPos(finalGamme) : [];
+  const sizeName = (n: number) => gammeSizes[n - 1] ?? `taille ${n}`;
+  const span = (a: number, b: number) => (a === b ? sizeName(a) : `${sizeName(a)}–${sizeName(b)}`);
+
+  const prices: PriceLine[] = Object.entries(tarifs).map(([tarif, column]): PriceLine => {
     const manual = overrides.prices?.[tarif];
     if (manual !== undefined) {
       const v = priceValue(manual);
       return v ? { tarif, value: v, status: "ok", note: "saisi à la main" } : { tarif, value: "", status: "guess", note: `pas de prix : pas de ligne pour le tarif ${tarif}` };
     }
-    // Première colonne remplie parmi la colonne et ses colonnes de secours.
     const cols = tarifColumns(column);
-    for (const [i, col] of cols.entries()) {
-      const value = priceValue(p.values?.[col]);
-      if (value) return i === 0 ? { tarif, value, status: "ok" } : { tarif, value, status: "ok", note: `pris dans « ${col} » (« ${cols[0]} » vide)` };
+    const none: PriceLine = { tarif, value: "", status: "guess", note: `pas de prix dans ${cols.map((c) => `« ${c} »`).join(" ni ")} : pas de ligne pour le tarif ${tarif}` };
+
+    if (segs.length > 1 && segsPos.every(Boolean)) {
+      const per = segs.map((s, i) => ({ s, pos: segsPos[i]!, price: firstPrice(s.values, cols) }));
+      const values = [...new Set(per.map((x) => x.price?.value).filter(Boolean))] as string[];
+      if (!values.length) return none;
+      const bySize: string[] = Array(16).fill("");
+      const from: number[] = Array(16).fill(0);
+      const conflicts: string[] = [];
+      for (const x of per) {
+        if (!x.price) continue;
+        for (let n = x.pos.debut; n <= x.pos.fin && n <= 16; n++) {
+          if (bySize[n - 1] && bySize[n - 1] !== x.price.value)
+            conflicts.push(`${sizeName(n)} : ${bySize[n - 1]} (ligne ${from[n - 1]}) et ${x.price.value} (ligne ${x.s.row})`);
+          else {
+            bySize[n - 1] = x.price.value;
+            from[n - 1] = x.s.row;
+          }
+        }
+      }
+      const debut = Number(fields.tailleDebut.value) || 1;
+      const fin = Number(fields.tailleFin.value) || debut;
+      const range = bySize.slice(debut - 1, fin);
+      // Même prix partout : un seul prix, comme d'habitude.
+      if (!conflicts.length && values.length === 1 && range.every((v) => v === values[0])) return { tarif, value: values[0], status: "ok" };
+      const parts: string[] = [];
+      for (let n = debut; n <= fin; n++) {
+        const v = bySize[n - 1];
+        let m = n;
+        while (m < fin && bySize[m] === v) m++;
+        parts.push(`${span(n, m)} ${v || "sans prix"}`);
+        n = m;
+      }
+      const split = parts.join(" · ");
+      const holes = range.some((v) => !v);
+      return {
+        tarif,
+        value: per.find((x) => x.price)!.price!.value,
+        bySize,
+        split,
+        status: conflicts.length ? "missing" : holes ? "guess" : "ok",
+        note: conflicts.length
+          ? `deux prix pour la même taille — ${conflicts.join(" ; ")}`
+          : holes
+            ? `prix par taille (${split}) : des tailles n'ont pas de prix`
+            : `prix par taille : ${split}`,
+      };
     }
-    return { tarif, value: "", status: "guess", note: `pas de prix dans ${cols.map((c) => `« ${c} »`).join(" ni ")} : pas de ligne pour le tarif ${tarif}` };
+
+    // Première colonne remplie parmi la colonne et ses colonnes de secours.
+    const f = firstPrice(p.values, cols);
+    if (!f) return none;
+    return f.fallback ? { tarif, value: f.value, status: "ok", note: `pris dans « ${f.col} » (« ${cols[0]} » vide)` } : { tarif, value: f.value, status: "ok" };
   });
 
   const descriptionFr = overrides.descriptionFr ?? p.descriptionFr;
