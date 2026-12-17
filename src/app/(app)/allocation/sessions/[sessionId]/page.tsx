@@ -60,10 +60,15 @@ interface SessionMeta {
   status: string;
   notes: string | null;
   sessionDate: string;
+  kind?: string;
+  productionForecastId?: string | null;
+  productionForecastName?: string | null;
+  basedOnSessionId?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
   VALIDATED: "Validé",
+  PREVISIONNEL: "Prévisionnel (prod)",
   SIMULATION: "Simulation",
   CANCELLED: "Annulé",
   LIVRABLE: "Livrable",
@@ -251,7 +256,13 @@ export default function AllocationSessionDetailPage({
       sessionStorage.setItem(
         "gestlog:allocation:reopen",
         // sessionId : la revalidation mettra à jour CETTE session (pas de doublon).
-        JSON.stringify({ seasonId: session.seasonId, sessionId: session.id, rows })
+        // productionForecastId : une répartition PROD se reprend sur son fichier de prod.
+        JSON.stringify({
+          seasonId: session.seasonId,
+          sessionId: session.id,
+          rows,
+          productionForecastId: session.status === "PREVISIONNEL" ? session.productionForecastId ?? null : null,
+        })
       );
     } catch {
       toast.error("Impossible de préparer la reprise (stockage indisponible).");
@@ -404,11 +415,27 @@ export default function AllocationSessionDetailPage({
                       "text-xs",
                       session?.status === "VALIDATED" && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100",
                       session?.status === "SIMULATION" && "bg-blue-100 text-blue-700 hover:bg-blue-100",
-                      session?.status === "CANCELLED" && "bg-zinc-100 text-zinc-500 hover:bg-zinc-100"
+                      session?.status === "CANCELLED" && "bg-zinc-100 text-zinc-500 hover:bg-zinc-100",
+                      session?.status === "PREVISIONNEL" && "bg-amber-100 text-amber-800 hover:bg-amber-100"
                     )}
                   >
                     {STATUS_LABEL[session?.status || ""] || session?.status}
                   </Badge>
+                  {session?.status === "PREVISIONNEL" && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Sur la production prévue{session.productionForecastName ? ` (${session.productionForecastName})` : ""} :
+                      aucune livraison. À reprendre sur la réception depuis l&apos;écran Répartition.
+                    </p>
+                  )}
+                  {session?.basedOnSessionId && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Reprend le travail de la{" "}
+                      <Link href={`/allocation/sessions/${session.basedOnSessionId}`} className="underline">
+                        répartition prod
+                      </Link>
+                      .
+                    </p>
+                  )}
                 </CardContent>
               </Card>
               <Card>

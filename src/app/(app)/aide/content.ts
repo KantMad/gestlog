@@ -678,6 +678,36 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
+        id: "repartition-production",
+        icon: "🏭",
+        title: "Répartir sur la production prévue, puis reprendre à la réception",
+        keywords: "production prévue prod quantités produites fichier fournisseur prévisionnel reprise réception écart en plus en moins fortius",
+        screen: "/allocation",
+        sections: [
+          {
+            h: "1. Avant la réception : répartir sur la prod",
+            lines: [
+              "En haut de l'écran Répartition, choisis **Répartir sur : Production prévue**.",
+              "Clique **Importer un fichier de prod** et choisis le fichier des quantités produites (colonnes Référence, Coloris, une colonne par taille, Total). Le fournisseur est retrouvé tout seul.",
+              "Lance la simulation, ajuste comme d'habitude, puis **Enregistrer la répartition prod**.",
+            ],
+            tip: "Cette répartition est **provisoire** (« Prévisionnel (prod) ») : elle ne bloque aucun stock et ne crée **aucune livraison**. Elle reste intacte quoi qu'il arrive ensuite.",
+          },
+          {
+            h: "2. À la réception : reprendre le travail",
+            lines: [
+              "Choisis **Répartir sur : Réception fournisseur**, puis dans **Reprendre le travail d'une répartition prod**, choisis la répartition prod. Filtre sur le fournisseur et lance la simulation.",
+              "Chaque produit reprend ce qui avait été fait sur la prod, ajustements compris. Le tableau **Écarts production ↔ réception** montre ce qui a changé :",
+              "**Identique** : rien à faire. **En plus** : le bouton **+N à répartir** place les pièces en trop (d'abord chez les boutiques coupées). **En moins** : les pièces manquantes ont été reprises aux boutiques les mieux servies (colonne *Repris aux boutiques*).",
+              "Décoche **Reprendre la prod** sur un produit pour le recalculer entièrement à partir de la réception.",
+              "Sous chaque boutique, *prod : 8 (−2)* rappelle ce que la prod lui donnait quand ça a changé.",
+              "**Valide** : c'est cette nouvelle répartition qui sert aux livraisons. Elle est liée à la répartition prod, qui n'est pas modifiée.",
+            ],
+            tip: "Si une boutique a baissé sa commande depuis la prod, on ne lui laisse pas plus que sa nouvelle commande. Les pièces en trop qu'elle avait reçues volontairement (« Répartir surplus ») sont gardées.",
+          },
+        ],
+      },
+      {
         id: "reste-a-repartir",
         icon: "🧮",
         title: "Ce qui reste vraiment à répartir",

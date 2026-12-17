@@ -68,6 +68,14 @@ export const allocationSimulateSchema = z.object({
   // déduirait elle-même et le stock qu'elle a réparti paraîtrait indisponible).
   excludeSessionId: z.string().optional(),
   orderType: z.enum(["COMMANDE", "VSS", "ALL"]).optional(), // default COMMANDE
+  // Base PRODUCTION : on répartit sur le fichier des quantités produites (ProductionForecast)
+  // au lieu des réceptions. Rien n'est consommé, la répartition sera PREVISIONNEL.
+  productionForecastId: z.string().optional(),
+  // Base RÉCEPTION en REPRISE d'une répartition PRODUCTION (session PREVISIONNEL) : son
+  // travail est rejoué produit par produit, ajusté au reçu réel.
+  fromProductionSessionId: z.string().optional(),
+  // Produits que l'utilisateur ne veut PAS reprendre de la prod → recalculés normalement.
+  productionTakeoverExcludedIds: z.array(z.string()).max(5000).optional(),
   // Reprise d'une répartition depuis son fichier EAN : si présent, l'alloué VIENT DU
   // FICHIER (aucun recalcul) et le reste de la réponse est construit normalement.
   // Borné à 50 000 lignes (le plus gros export observé : ~1 500).
@@ -138,4 +146,20 @@ export const pullSamplesSchema = z.object({
 export const allocationAdjustSchema = z.object({
   lineId: z.string().min(1),
   newAllocatedBySize: z.record(z.string(), z.number().int().min(0)),
+});
+
+// Import du fichier des QUANTITÉS PRODUITES (lu côté écran, cf. lib/allocation/production).
+export const productionForecastImportSchema = z.object({
+  seasonId: z.string().min(1),
+  name: z.string().min(1).max(200),
+  lines: z
+    .array(
+      z.object({
+        reference: z.string().min(1).max(100),
+        color: z.string().max(50),
+        quantities: z.record(z.string().max(20), z.number().int().min(0).max(1000000)),
+      })
+    )
+    .min(1)
+    .max(20000),
 });

@@ -5,6 +5,12 @@ import { allocationSimulateSchema } from "@/lib/validators";
 import { runAllocation } from "@/lib/allocation/engine";
 import { applyImportedAllocation, restrictDemandsToImported } from "@/lib/allocation/imported";
 import { resolveOrderSource } from "@/lib/order-source";
+import { loadForecastQuantities } from "@/lib/allocation/production-db";
+import {
+  reconcileProductionTakeover,
+  classifyProductionGap,
+  type ProductionGapKind,
+} from "@/lib/allocation/production";
 import {
   parseSizeQuantities,
   parseSizeScale,
@@ -31,7 +37,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { seasonId, catalogId, clientIds, supplierIds, productReferences, orderType, importedAllocation, addProductIds, excludeSessionId } = parsed.data;
+    const {
+      seasonId,
+      catalogId,
+      clientIds,
+      supplierIds,
+      productReferences,
+      orderType,
+      importedAllocation,
+      addProductIds,
+      excludeSessionId,
+      productionForecastId,
+      fromProductionSessionId,
+      productionTakeoverExcludedIds,
+    } = parsed.data;
+
+    // Base PRODUCTION : le « disponible » vient du fichier des quantités produites, pas des
+    // réceptions. Rien n'est réellement reçu → pas d'échantillons, et la répartition qui en
+    // sortira sera PREVISIONNEL (jamais de livraison).
+    const production = productionForecastId ? await loadForecastQuantities(productionForecastId) : null;
+    if (productionForecastId && (!production || production.forecast.seasonId !== seasonId)) {
+      return NextResponse.json({ error: "Fichier de production introuvable pour cette saison" }, { status: 400 });
+    }
 
     // Source B2B active pour la saison (Texas prioritaire, repli TIO).
     const orderSource = await resolveOrderSource(seasonId);
@@ -98,7 +125,8 @@ export async function POST(request: NextRequest) {
         supplierProductFilter?.add(line.productId);
         noteSupplier(line.productId, so.supplierId);
       }
-      for (const reception of so.receptions) {
+      // En base PRODUCTION, les réceptions sont ignorées : c'est le fichier qui fait foi.
+      for (const reception of production ? [] : so.receptions) {
         for (const rl of reception.lines) {
           supplierProductFilter?.add(rl.productId);
           noteSupplier(rl.productId, so.supplierId);
@@ -109,10 +137,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (production) {
+      for (const [productId, qty] of production.qty) {
+        receivedByProduct.set(productId, { ...qty });
+        if (production.forecast.supplierId) noteSupplier(productId, production.forecast.supplierId);
+      }
+    }
+
     // Échantillons « shipment sample » : pièces prélevées sur ces réceptions pour le contrôle
     // qualité du siège. Elles ne seront JAMAIS livrées → on les retire du DISPONIBLE, sans
     // toucher au reçu (qui reste le fait physique affiché en « Reçu fourn. »).
-    const receptionIds = supplierOrders.flatMap((so) => so.receptions.map((r) => r.id));
+    const receptionIds = production ? [] : supplierOrders.flatMap((so) => so.receptions.map((r) => r.id));
     const samples = receptionIds.length
       ? await prisma.shipmentSample.findMany({
           where: { supplierReceptionId: { in: receptionIds } },
@@ -197,6 +232,8 @@ export async function POST(request: NextRequest) {
         if (refFilter && !refFilter.has(line.product.reference)) continue;
         // Skip products not supplied by the selected supplier(s)
         if (supplierProductFilter && !supplierProductFilter.has(line.productId)) continue;
+        // Base PRODUCTION : seuls les produits du fichier de prod sont répartis.
+        if (production && !production.qty.has(line.productId)) continue;
 
         const ordered = parseSizeQuantities(line.quantitiesBySize);
         const pool = deliveredPool[`${order.clientId}__${line.productId}`];
@@ -289,6 +326,26 @@ export async function POST(request: NextRequest) {
       colorLabel: string | null;
       totalReceived: number;
     }[] = [];
+    // Reprise d'une répartition PROD (cf. plus bas) : comparaison prod ↔ réception par produit.
+    let productionComparison: {
+      productId: string;
+      reference: string;
+      color: string;
+      colorLabel: string | null;
+      sizeScale: string[];
+      planned: SizeQuantities;
+      received: SizeQuantities;
+      prodAllocated: SizeQuantities;
+      inProduction: boolean;
+      takenOver: boolean;
+      excludedByUser: boolean;
+      hasDemand: boolean;
+      gap: ProductionGapKind;
+      removed: number;
+      capped: number;
+    }[] | null = null;
+    let productionSessionInfo: { id: string; sessionDate: Date; forecastName: string | null } | null = null;
+    let prodAllocatedByLine: Map<string, SizeQuantities> | null = null;
     let result: AllocationResult;
     if (importedAllocation && importedAllocation.length > 0) {
       // Résolution boutique (par CODE) et produit (référence + couleur, avec équivalences).
@@ -378,12 +435,124 @@ export async function POST(request: NextRequest) {
           };
         })
         .sort((a, b) => `${a.reference}${a.color}`.localeCompare(`${b.reference}${b.color}`));
+    } else if (fromProductionSessionId && !production) {
+      // ── REPRISE d'une répartition PRODUCTION sur la réception ──────────────────────
+      // La répartition prod (PREVISIONNEL) n'est que LUE : on rejoue son alloué sur les
+      // produits repris, ajusté au reçu réel ; les autres produits sont calculés normalement.
+      const prodSession = await prisma.allocationSession.findFirst({
+        where: { id: fromProductionSessionId, seasonId, status: "PREVISIONNEL" },
+        include: { lines: { select: { clientId: true, productId: true, allocatedBySize: true, originalBySize: true, isManualAdjustment: true } } },
+      });
+      if (!prodSession) {
+        return NextResponse.json({ error: "Répartition prod introuvable pour cette saison" }, { status: 400 });
+      }
+      const prodAllocByKey = new Map<string, SizeQuantities>();
+      const prodOriginalByKey = new Map<string, SizeQuantities>();
+      const prodManualKeys = new Set<string>();
+      const prodProducts = new Set<string>();
+      for (const l of prodSession.lines) {
+        if (!l.clientId) continue;
+        const key = `${l.clientId}__${l.productId}`;
+        prodProducts.add(l.productId);
+        prodAllocByKey.set(key, addQuantities(prodAllocByKey.get(key) || {}, parseSizeQuantities(l.allocatedBySize)));
+        prodOriginalByKey.set(key, addQuantities(prodOriginalByKey.get(key) || {}, parseSizeQuantities(l.originalBySize)));
+        if (l.isManualAdjustment) prodManualKeys.add(key);
+      }
+      const excludedTakeover = new Set(productionTakeoverExcludedIds || []);
+      // Repris = présent dans la prod, reçu, et non décoché par l'utilisateur. Un produit
+      // prévu mais pas (encore) reçu n'est pas repris : il n'y a rien à livrer.
+      const takeover = new Set(
+        [...prodProducts].filter(
+          (pid) => !excludedTakeover.has(pid) && sumQuantities(receivedByProduct.get(pid) || {}) > 0
+        )
+      );
+      const takeoverDemands = demands.filter((d) => takeover.has(d.productId));
+      const otherDemands = demands.filter((d) => !takeover.has(d.productId));
+      const rec = reconcileProductionTakeover({
+        demands: takeoverDemands,
+        prodAllocByKey,
+        prodOriginalByKey,
+        prodManualKeys,
+        available,
+        clientConfigs,
+      });
+      const rest = runAllocation({ ...input, demands: otherDemands });
+      result = { lines: [...rec.lines, ...rest.lines], warnings: rest.warnings };
+
+      // Comparaison prod ↔ réception, par produit : ce qui était prévu, ce qui est reçu.
+      const planned = new Map<string, SizeQuantities>();
+      const plannedFromFile = prodSession.productionForecastId
+        ? await loadForecastQuantities(prodSession.productionForecastId)
+        : null;
+      if (plannedFromFile) for (const [pid, q] of plannedFromFile.qty) planned.set(pid, q);
+      const prodAllocByProduct = new Map<string, SizeQuantities>();
+      for (const [key, q] of prodAllocByKey) {
+        const pid = key.split("__")[1];
+        prodAllocByProduct.set(pid, addQuantities(prodAllocByProduct.get(pid) || {}, q));
+      }
+      // Fichier de prod supprimé depuis : on compare à ce que la répartition prod a réparti.
+      if (!plannedFromFile) for (const [pid, q] of prodAllocByProduct) planned.set(pid, q);
+
+      const demandProducts = new Set(demands.map((d) => d.productId));
+      const compareIds = new Set<string>([...prodProducts]);
+      for (const pid of demandProducts) if (sumQuantities(receivedByProduct.get(pid) || {}) > 0) compareIds.add(pid);
+      const missingMeta = [...compareIds].filter((pid) => !productMap.has(pid));
+      const extraMeta = missingMeta.length
+        ? await prisma.product.findMany({
+            where: { id: { in: missingMeta } },
+            select: { id: true, reference: true, color: true, colorLabel: true, sizeScale: true },
+          })
+        : [];
+      const meta = new Map(productMap);
+      for (const p of extraMeta) meta.set(p.id, { reference: p.reference, color: p.color, colorLabel: p.colorLabel, sizeScale: p.sizeScale });
+
+      productionComparison = [...compareIds]
+        .filter((pid) => meta.has(pid))
+        .map((pid) => {
+          const m = meta.get(pid)!;
+          const plan = planned.get(pid) || {};
+          const received = receivedByProduct.get(pid) || {};
+          const st = rec.stats.get(pid);
+          return {
+            productId: pid,
+            reference: m.reference,
+            color: m.color,
+            colorLabel: m.colorLabel,
+            sizeScale: parseSizeScale(m.sizeScale),
+            planned: plan,
+            received,
+            prodAllocated: prodAllocByProduct.get(pid) || {},
+            inProduction: prodProducts.has(pid),
+            takenOver: takeover.has(pid),
+            excludedByUser: excludedTakeover.has(pid),
+            hasDemand: demandProducts.has(pid),
+            gap: classifyProductionGap(plan, received),
+            removed: st ? sumQuantities(st.removed) : 0,
+            capped: st?.capped ?? 0,
+          };
+        })
+        .sort((a, b) => `${a.reference}${a.color}`.localeCompare(`${b.reference}${b.color}`));
+      productionSessionInfo = {
+        id: prodSession.id,
+        sessionDate: prodSession.sessionDate,
+        forecastName: plannedFromFile?.forecast.name ?? null,
+      };
+      const totalCapped = [...rec.stats.values()].reduce((s, x) => s + x.capped, 0);
+      if (totalCapped > 0)
+        importWarnings.push(
+          `Reprise prod : ${totalCapped} pièce(s) de la répartition prod non reprises car les commandes des boutiques ont baissé depuis.`
+        );
+      prodAllocatedByLine = new Map(rec.lines.map((l) => [`${l.clientOrderId}__${l.productId}`, l.prodAllocated]));
     } else {
       result = runAllocation(input);
     }
 
     const enrichedLines = result.lines.map((line) => ({
       ...line,
+      // Reprise prod : ce que la répartition prod donnait à cette ligne (affiché en regard).
+      ...(prodAllocatedByLine
+        ? { prodAllocated: prodAllocatedByLine.get(`${line.clientOrderId}__${line.productId}`) }
+        : {}),
       clientName: clientNames.get(line.clientId) || line.clientId,
       clientCode: clientCodes.get(line.clientId) || "",
       productReference: productMap.get(line.productId)?.reference || "",
@@ -505,6 +674,11 @@ export async function POST(request: NextRequest) {
       supplierIdsByProduct,
       addableProducts,
       catalogIdByOrder,
+      // Base du calcul : PRODUCTION (fichier de prod) ou RECEPTION (réceptions fournisseur).
+      base: production ? "PRODUCTION" : "RECEPTION",
+      productionForecast: production ? { id: production.forecast.id, name: production.forecast.name } : null,
+      productionComparison,
+      productionSession: productionSessionInfo,
       summary: {
         totalDemands: demands.length,
         totalProducts: new Set(demands.map((d) => d.productId)).size,

@@ -23,6 +23,7 @@ model Season {
   catalogs           Catalog[]
   allocationSessions AllocationSession[]
   imports            ImportLog[]
+  productionForecasts ProductionForecast[]
 
   @@unique([year, type])
 }
@@ -82,6 +83,7 @@ model Supplier {
   supplierOrders      SupplierOrder[]
   receptions          SupplierReception[]
   supplierProductRefs SupplierProductRef[]
+  productionForecasts ProductionForecast[]
 }
 
 model Product {
@@ -117,6 +119,7 @@ model Product {
   deliveryLines      DeliveryLine[]
   shipmentSamples    ShipmentSample[]
   conditionalLines   ConditionalMovementLine[]
+  productionForecastLines ProductionForecastLine[]
 
   @@unique([reference, color])
   @@index([reference])
@@ -376,17 +379,61 @@ model AllocationSession {
   id          String   @id @default(cuid())
   seasonId    String
   sessionDate DateTime @default(now())
-  status      String   @default("SIMULATION") // SIMULATION, VALIDATED, CANCELLED
+  status      String   @default("SIMULATION") // SIMULATION, VALIDATED, CANCELLED, PREVISIONNEL
   notes       String?
+  // Base de la répartition : "RECEPTION" (réceptions fournisseur, cas historique) ou
+  // "PRODUCTION" (fichier des quantités produites, avant réception). Une répartition
+  // PRODUCTION est enregistrée en statut PREVISIONNEL : elle ne consomme aucun stock et ne
+  // crée jamais de livraison (le générateur n'accepte que VALIDATED).
+  kind                 String  @default("RECEPTION")
+  productionForecastId String?
+  // Répartition sur réception construite en REPRENANT une répartition PRODUCTION : lien de
+  // traçabilité (la répartition prod reste intacte, elle n'est jamais écrasée).
+  basedOnSessionId     String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   season     Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   lines      AllocationLine[]
   deliveries Delivery[]
+  productionForecast ProductionForecast? @relation(fields: [productionForecastId], references: [id], onDelete: SetNull)
 
   @@index([seasonId])
   @@index([status])
+}
+
+// PRODUCTION PRÉVUE : fichier des quantités produites par le fournisseur (ex. « QUANTITES
+// PROD COUNTRY S27 FORTIUS »), importé AVANT la réception pour commencer la répartition.
+// Gardé À PART des réceptions : ce n'est pas du stock reçu (la comparaison commande /
+// réception et le stock n'en tiennent jamais compte).
+model ProductionForecast {
+  id         String   @id @default(cuid())
+  seasonId   String
+  supplierId String? // déduit des commandes fournisseur des produits du fichier
+  name       String // nom du fichier importé
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  season   Season                   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  supplier Supplier?                @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  lines    ProductionForecastLine[]
+  sessions AllocationSession[]
+
+  @@index([seasonId])
+}
+
+model ProductionForecastLine {
+  id               String @id @default(cuid())
+  forecastId       String
+  productId        String
+  quantitiesBySize String // JSON
+  totalQuantity    Int
+
+  forecast ProductionForecast @relation(fields: [forecastId], references: [id], onDelete: Cascade)
+  product  Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([forecastId])
 }
 
 model AllocationLine {

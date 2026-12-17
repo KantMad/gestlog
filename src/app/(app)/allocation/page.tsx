@@ -46,12 +46,15 @@ import {
   Store,
   Search,
   PackagePlus,
+  Factory,
+  Trash2,
 } from "lucide-react";
 import { cn, sumQuantities, formatNumber, type SizeQuantities } from "@/lib/utils";
 import { distributeSurplus as distributeSurplusRule } from "@/lib/allocation/surplus";
 import Link from "next/link";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
+import { parseProductionSheet } from "@/lib/allocation/production";
 
 // Ligne d'un fichier EAN à rejouer (cf. bouton « Importer une répartition »).
 interface ImportedRow {
@@ -87,6 +90,83 @@ interface SimulationLine {
   reductionReason: string;
   status: "LIVRABLE" | "EN_ATTENTE" | "ANNULE";
   isManualAdjustment: boolean;
+  /** Reprise d'une répartition prod : ce que la prod donnait à cette ligne. */
+  prodAllocated?: SizeQuantities;
+}
+
+// Fichier des quantités produites importé (base « Production prévue »).
+interface ForecastEntry {
+  id: string;
+  name: string;
+  supplierName: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  productCount: number;
+  totalPieces: number;
+  sessionCount: number;
+}
+
+// Écart prod ↔ réception d'un produit, quand on reprend une répartition prod.
+interface ProductionComparisonItem {
+  productId: string;
+  reference: string;
+  color: string;
+  colorLabel: string | null;
+  sizeScale: string[];
+  planned: SizeQuantities;
+  received: SizeQuantities;
+  prodAllocated: SizeQuantities;
+  inProduction: boolean;
+  takenOver: boolean;
+  excludedByUser: boolean;
+  hasDemand: boolean;
+  gap: "IDENTIQUE" | "PLUS" | "MOINS" | "MIXTE" | "NOUVEAU" | "NON_RECU";
+  removed: number;
+  capped: number;
+}
+
+interface ProductionSessionInfo {
+  id: string;
+  sessionDate: string;
+  forecastName: string | null;
+}
+
+const GAP_LABEL: Record<ProductionComparisonItem["gap"], { label: string; cls: string }> = {
+  IDENTIQUE: { label: "Identique", cls: "bg-emerald-100 text-emerald-700" },
+  PLUS: { label: "En plus", cls: "bg-sky-100 text-sky-700" },
+  MOINS: { label: "En moins", cls: "bg-red-100 text-red-700" },
+  MIXTE: { label: "Plus et moins", cls: "bg-amber-100 text-amber-700" },
+  NOUVEAU: { label: "Pas dans la prod", cls: "bg-violet-100 text-violet-700" },
+  NON_RECU: { label: "Pas encore reçu", cls: "bg-zinc-100 text-zinc-600" },
+};
+
+// Écart taille par taille « reçu − prévu », ex. « +2 M · −1 L ».
+function sizeGapText(planned: SizeQuantities, received: SizeQuantities, scale: string[]): string {
+  const sizes = [...scale, ...Object.keys({ ...planned, ...received }).filter((x) => !scale.includes(x))];
+  const parts: string[] = [];
+  for (const sz of sizes) {
+    const d = (received[sz] || 0) - (planned[sz] || 0);
+    if (d !== 0) parts.push(`${d > 0 ? "+" : "−"}${Math.abs(d)} ${sz}`);
+  }
+  return parts.join(" · ");
+}
+
+// Sous le nom d'une ligne reprise de la prod : ce que la prod lui donnait, si ça a changé.
+function ProdDeltaHint({ line }: { line: SimulationLine }) {
+  if (!line.prodAllocated) return null;
+  const prod = sumQuantities(line.prodAllocated);
+  const now = sumQuantities(line.allocated);
+  if (prod === now) return null;
+  const d = now - prod;
+  return (
+    <span
+      className={cn("block text-[10px] font-normal", d < 0 ? "text-red-600" : "text-sky-700")}
+      title="Quantité que la répartition prod donnait à cette ligne, et l'écart avec la répartition actuelle"
+    >
+      prod : {prod} ({d > 0 ? "+" : "−"}
+      {Math.abs(d)})
+    </span>
+  );
 }
 
 interface ClientImpact {
@@ -118,6 +198,11 @@ interface SessionEntry {
   suppliers?: string[];
   /** Marques réparties (TH → TDH, CC → Country Classic, sinon MCS). */
   brands?: string[];
+  /** PRODUCTION = répartie sur le fichier de prod (statut PREVISIONNEL). */
+  kind?: string;
+  productionForecast?: { name: string } | null;
+  /** Répartition sur réception construite en reprenant cette répartition prod. */
+  basedOnSessionId?: string | null;
 }
 
 interface CatalogEntry {
@@ -363,6 +448,7 @@ function ClientGroup({
                     >
                       <TableCell className="font-mono text-sm font-medium">
                         {line.productReference}
+                        <ProdDeltaHint line={line} />
                       </TableCell>
                       <TableCell className="text-sm">{line.productColor}</TableCell>
                       {sizes.map((size) => {
@@ -470,10 +556,13 @@ function ProductGroup({
   onToggleExclude,
   onLineChange,
   onDistributeSurplus,
+  isProductionBase = false,
 }: {
   reference: string;
   color: string;
   lines: SimulationLine[];
+  /** Base PRODUCTION : « reçu » = quantité prévue au fichier de prod. */
+  isProductionBase?: boolean;
   received?: SizeQuantities;
   /** Pièces mises de côté (échantillons contrôle qualité) → retirées du disponible. */
   sampled?: SizeQuantities;
@@ -572,13 +661,17 @@ function ProductGroup({
             <span className="block font-medium">{formatNumber(totalOriginal)}</span>
           </div>
           <div className="text-right">
-            <span className="text-xs text-muted-foreground">Reçu fourn.</span>
+            <span className="text-xs text-muted-foreground">{isProductionBase ? "Prévu prod" : "Reçu fourn."}</span>
             <span
               className={cn(
                 "block font-medium",
                 demandGap < 0 ? "text-red-600" : "text-foreground"
               )}
-              title="Total reçu (réceptions fournisseur) pour ce produit"
+              title={
+                isProductionBase
+                  ? "Total prévu au fichier de production pour ce produit"
+                  : "Total reçu (réceptions fournisseur) pour ce produit"
+              }
             >
               {formatNumber(totalReceived)}
             </span>
@@ -701,6 +794,7 @@ function ProductGroup({
                     >
                       <TableCell className="font-medium text-sm">
                         {line.clientName}
+                        <ProdDeltaHint line={line} />
                       </TableCell>
                       {sizes.map((size) => {
                         const orig = line.original[size] || 0;
@@ -787,7 +881,7 @@ function ProductGroup({
                   <td colSpan={2} />
                 </tr>
                 <tr>
-                  <td className="px-3 py-1.5 font-semibold">Reçu fourn.</td>
+                  <td className="px-3 py-1.5 font-semibold">{isProductionBase ? "Prévu prod" : "Reçu fourn."}</td>
                   {sizes.map((s) => (
                     <td key={s} className="px-1 py-1.5 text-center tabular-nums">
                       {received?.[s] ?? 0}
@@ -1139,6 +1233,25 @@ export default function AllocationPage() {
   // au lieu de créer un doublon. Persisté avec la simulation (survit à la navigation).
   const [reopenSourceId, setReopenSourceId] = useState<string | null>(null);
 
+  // ── Base de la répartition ────────────────────────────────────────────────────
+  // RECEPTION (réceptions fournisseur, cas habituel) ou PRODUCTION (fichier des quantités
+  // produites, avant réception → répartition « Prévisionnel », sans livraison).
+  const [base, setBase] = useState<"RECEPTION" | "PRODUCTION">("RECEPTION");
+  const [forecasts, setForecasts] = useState<ForecastEntry[]>([]);
+  const [selectedForecastId, setSelectedForecastId] = useState<string>("");
+  const forecastInputRef = useRef<HTMLInputElement>(null);
+  const [importingForecast, setImportingForecast] = useState(false);
+  // Base RECEPTION : répartition prod dont on REPREND le travail ("" = calcul normal), et
+  // produits que l'utilisateur choisit de ne pas reprendre (recalculés normalement).
+  const [prodSourceId, setProdSourceId] = useState<string>("");
+  const [takeoverExcluded, setTakeoverExcluded] = useState<string[]>([]);
+  // Base des RÉSULTATS affichés (celle de la dernière simulation, pas celle du sélecteur) :
+  // c'est elle qui décide comment la validation enregistre la répartition.
+  const [simBase, setSimBase] = useState<"RECEPTION" | "PRODUCTION">("RECEPTION");
+  const [simForecast, setSimForecast] = useState<{ id: string; name: string } | null>(null);
+  const [productionComparison, setProductionComparison] = useState<ProductionComparisonItem[] | null>(null);
+  const [productionSession, setProductionSession] = useState<ProductionSessionInfo | null>(null);
+
   useEffect(() => {
     if (restoredRef.current || !activeSeason) return;
 
@@ -1159,7 +1272,13 @@ export default function AllocationPage() {
           seasonIdRef.current = activeSeason.id;
           const srcId = typeof h.sessionId === "string" ? h.sessionId : null;
           setReopenSourceId(srcId);
-          runSimulation(h.rows as ImportedRow[], [], srcId);
+          // Reprise d'une répartition PROD : on recalcule sur son fichier de production.
+          const fcId = typeof h.productionForecastId === "string" ? h.productionForecastId : null;
+          if (fcId) {
+            setBase("PRODUCTION");
+            setSelectedForecastId(fcId);
+          }
+          runSimulation(h.rows as ImportedRow[], [], srcId, { forecastId: fcId });
           return;
         }
         sessionStorage.removeItem(REOPEN_KEY);
@@ -1194,6 +1313,10 @@ export default function AllocationPage() {
       setImportedRows(s.importedRows ?? null);
       setAddedProductIds(s.addedProductIds ?? []);
       setAddableProducts(s.addableProducts ?? []);
+      setSimBase(s.simBase ?? "RECEPTION");
+      setSimForecast(s.simForecast ?? null);
+      setProductionComparison(s.productionComparison ?? null);
+      setProductionSession(s.productionSession ?? null);
       const f = s.filters || {};
       setSelectedCatalog(f.selectedCatalog ?? "ALL");
       setSelectedClients(f.selectedClients ?? []);
@@ -1206,6 +1329,10 @@ export default function AllocationPage() {
       setValidateCatalogs(f.validateCatalogs ?? []);
       setExportSuppliers(f.exportSuppliers ?? []);
       setExportClients(f.exportClients ?? []);
+      setBase(f.base ?? "RECEPTION");
+      setSelectedForecastId(f.selectedForecastId ?? "");
+      setProdSourceId(f.prodSourceId ?? "");
+      setTakeoverExcluded(f.takeoverExcluded ?? []);
     } catch {
       /* stockage indisponible/corrompu → on ignore */
     }
@@ -1238,6 +1365,13 @@ export default function AllocationPage() {
     setAddedProductIds([]);
     setAddableProducts([]);
     setManualEdits(0);
+    setSelectedForecastId("");
+    setProdSourceId("");
+    setTakeoverExcluded([]);
+    setSimBase("RECEPTION");
+    setSimForecast(null);
+    setProductionComparison(null);
+    setProductionSession(null);
     try {
       sessionStorage.removeItem(STORE_KEY);
     } catch {
@@ -1276,6 +1410,10 @@ export default function AllocationPage() {
           importedRows,
           addedProductIds,
           addableProducts,
+          simBase,
+          simForecast,
+          productionComparison,
+          productionSession,
           filters: {
             selectedCatalog,
             selectedClients,
@@ -1288,6 +1426,10 @@ export default function AllocationPage() {
             validateCatalogs,
             exportSuppliers,
             exportClients,
+            base,
+            selectedForecastId,
+            prodSourceId,
+            takeoverExcluded,
           },
         })
       );
@@ -1326,6 +1468,14 @@ export default function AllocationPage() {
     validateCatalogs,
     exportSuppliers,
     exportClients,
+    simBase,
+    simForecast,
+    productionComparison,
+    productionSession,
+    base,
+    selectedForecastId,
+    prodSourceId,
+    takeoverExcluded,
   ]);
 
   const loadSessions = useCallback(async () => {
@@ -1361,6 +1511,15 @@ export default function AllocationPage() {
     } catch {}
   }, [activeSeason]);
 
+  const loadForecasts = useCallback(async () => {
+    if (!activeSeason) return;
+    try {
+      const res = await fetch(`/api/allocation/production?seasonId=${activeSeason.id}`);
+      const data = await res.json();
+      setForecasts(data.data || []);
+    } catch {}
+  }, [activeSeason]);
+
   const loadSuppliers = useCallback(async () => {
     try {
       const res = await fetch("/api/suppliers");
@@ -1390,7 +1549,8 @@ export default function AllocationPage() {
     loadCatalogs();
     loadClients();
     loadSuppliers();
-  }, [activeSeason, loadSessions, loadCatalogs, loadClients, loadSuppliers]);
+    loadForecasts();
+  }, [activeSeason, loadSessions, loadCatalogs, loadClients, loadSuppliers, loadForecasts]);
 
   // `imported` = lignes d'un fichier EAN à rejouer. Dans ce cas les filtres de l'écran ne
   // sont PAS appliqués : ils restreindraient la demande et écarteraient des lignes du
@@ -1398,12 +1558,21 @@ export default function AllocationPage() {
   // `sourceSessionId` : session rejouée en reprise — à exclure du stock déjà consommé.
   // Passé EXPLICITEMENT (et non lu depuis `reopenSourceId`) car l'état n'est pas encore
   // à jour quand la reprise déclenche la simulation dans le même rendu.
+  // `opts.forecastId` : reprise d'une répartition PROD (fichier de prod à rejouer).
+  // `opts.excluded` : produits à ne pas reprendre de la prod (valeur fraîche, l'état n'étant
+  // pas encore à jour dans le même rendu).
   const runSimulation = async (
     imported?: ImportedRow[],
     addIds?: string[],
-    sourceSessionId?: string | null
+    sourceSessionId?: string | null,
+    opts?: { forecastId?: string | null; excluded?: string[] }
   ) => {
     if (!activeSeason) return;
+    // Base PRODUCTION lancée à la main : il faut un fichier de prod choisi.
+    if (!imported && base === "PRODUCTION" && !selectedForecastId) {
+      toast.error("Choisis d'abord un fichier de production (ou importe-le).");
+      return;
+    }
     setSimulating(true);
     setManualEdits(0);
     // Une simulation lancée à la main (pas une reprise) repart sur une nouvelle session.
@@ -1427,7 +1596,18 @@ export default function AllocationPage() {
         if (addIds && addIds.length > 0) payload.addProductIds = addIds;
         const src = sourceSessionId ?? reopenSourceId;
         if (src) payload.excludeSessionId = src;
+        // Reprise d'une répartition prod : même base (le fichier de prod), pour que le
+        // disponible et la validation restent « production ».
+        const fc = opts && "forecastId" in opts ? opts.forecastId : simBase === "PRODUCTION" ? simForecast?.id : null;
+        if (fc) payload.productionForecastId = fc;
       } else {
+        if (base === "PRODUCTION") {
+          payload.productionForecastId = selectedForecastId;
+        } else if (prodSourceId) {
+          payload.fromProductionSessionId = prodSourceId;
+          const ex = opts?.excluded ?? takeoverExcluded;
+          if (ex.length > 0) payload.productionTakeoverExcludedIds = ex;
+        }
         if (selectedCatalog !== "ALL") payload.catalogId = selectedCatalog;
         if (selectedClients.length > 0) payload.clientIds = selectedClients;
         if (selectedSuppliers.length > 0) payload.supplierIds = selectedSuppliers;
@@ -1463,6 +1643,10 @@ export default function AllocationPage() {
       setRankingByClient(data.rankingByClient || {});
       setExcludedSizesByClient(data.excludedSizesByClient || {});
       setSampledByProduct(data.sampledByProduct || {});
+      setSimBase(data.base === "PRODUCTION" ? "PRODUCTION" : "RECEPTION");
+      setSimForecast(data.productionForecast || null);
+      setProductionComparison(data.productionComparison || null);
+      setProductionSession(data.productionSession || null);
       toast.success(imported ? "Répartition reprise du fichier" : "Simulation terminée", {
         description: imported
           ? `${data.lines?.length || 0} ligne(s) — l'alloué vient du fichier, aucun recalcul`
@@ -1490,7 +1674,9 @@ export default function AllocationPage() {
     )
       return;
     setAddSearch("");
-    runSimulation(importedRows, [...addedProductIds, productId], reopenSourceId);
+    runSimulation(importedRows, [...addedProductIds, productId], reopenSourceId, {
+      forecastId: simBase === "PRODUCTION" ? simForecast?.id ?? null : null,
+    });
   };
 
   // Libellé lisible d'un produit ajoutable (sert de valeur au champ de recherche/datalist).
@@ -1544,6 +1730,79 @@ export default function AllocationPage() {
       toast.error("Import impossible", { description: String(e instanceof Error ? e.message : e) });
     }
   };
+
+  // Import du fichier des QUANTITÉS PRODUITES (« QUANTITES PROD … »). Lu ici, enregistré
+  // côté serveur (produits reconnus par référence + coloris, fournisseur déduit).
+  const importForecastFile = async (file: File) => {
+    if (!activeSeason) return;
+    setImportingForecast(true);
+    try {
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      if (!ws) throw new Error("Fichier vide");
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: null, raw: true });
+      const parsed = parseProductionSheet(rows);
+      if (parsed.errors.length > 0) throw new Error(parsed.errors.join(" · "));
+      const res = await fetch("/api/allocation/production", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          seasonId: activeSeason.id,
+          name: file.name.replace(/\.xlsx?$/i, ""),
+          lines: parsed.lines.map((l) => ({ reference: l.reference, color: l.color, quantities: l.quantities })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error([data.error, ...(data.warnings || [])].filter(Boolean).join(" · "));
+      await loadForecasts();
+      setBase("PRODUCTION");
+      setSelectedForecastId(data.id);
+      toast.success("Fichier de production importé", {
+        description: `${data.productCount} produit(s) · ${formatNumber(data.totalPieces)} pièces${data.supplierName ? ` · ${data.supplierName}` : ""}`,
+      });
+      for (const w of data.warnings || []) toast.warning(w);
+    } catch (e) {
+      toast.error("Import du fichier de production impossible", {
+        description: String(e instanceof Error ? e.message : e),
+      });
+    } finally {
+      setImportingForecast(false);
+    }
+  };
+
+  const deleteForecast = async (id: string) => {
+    const f = forecasts.find((x) => x.id === id);
+    if (!f || !window.confirm(`Supprimer le fichier de production « ${f.name} » ?`)) return;
+    try {
+      const res = await fetch(`/api/allocation/production?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erreur");
+      if (selectedForecastId === id) setSelectedForecastId("");
+      loadForecasts();
+      toast.success("Fichier de production supprimé");
+    } catch (e) {
+      toast.error("Suppression impossible", { description: String(e instanceof Error ? e.message : e) });
+    }
+  };
+
+  // Reprise prod : cocher / décocher « Reprendre » sur un produit relance le calcul.
+  const toggleTakeover = (productId: string) => {
+    if (
+      manualEdits > 0 &&
+      !window.confirm("Changer les produits repris relance la répartition et annule les ajustements manuels faits depuis. Continuer ?")
+    )
+      return;
+    const next = takeoverExcluded.includes(productId)
+      ? takeoverExcluded.filter((x) => x !== productId)
+      : [...takeoverExcluded, productId];
+    setTakeoverExcluded(next);
+    runSimulation(undefined, undefined, undefined, { excluded: next });
+  };
+
+  // Répartitions prod enregistrées (PREVISIONNEL) : sources possibles d'une reprise.
+  const prodSessions = sessions.filter((x) => x.status === "PREVISIONNEL");
+  const prodSessionLabel = (x: SessionEntry) =>
+    `${new Date(x.sessionDate).toLocaleDateString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${x.productionForecast?.name ? ` · ${x.productionForecast.name}` : ""}${x.suppliers && x.suppliers.length ? ` · ${x.suppliers.join(", ")}` : ""}`;
 
   const handleLineChange = (lineKey: string, size: string, value: number) => {
     setLines((prev) =>
@@ -1694,6 +1953,10 @@ export default function AllocationPage() {
         body: JSON.stringify({
           seasonId: activeSeason.id,
           ...(reopenSourceId ? { sourceSessionId: reopenSourceId } : {}),
+          // Base production → enregistrée « Prévisionnel » (aucune livraison possible).
+          ...(simBase === "PRODUCTION" && simForecast ? { productionForecastId: simForecast.id } : {}),
+          // Reprise d'une répartition prod → lien de traçabilité (la prod reste intacte).
+          ...(simBase === "RECEPTION" && productionSession ? { basedOnSessionId: productionSession.id } : {}),
           lines: linesToValidate.map((l) => ({
             clientId: l.clientId,
             clientOrderId: l.clientOrderId,
@@ -1713,7 +1976,7 @@ export default function AllocationPage() {
       // l'écran pour pouvoir enchaîner sur un autre fournisseur / catalogue.
       const validated = new Set(linesToValidate.map((l) => `${l.clientOrderId}__${l.productId}`));
       const rest = lines.filter((l) => !validated.has(`${l.clientOrderId}__${l.productId}`));
-      toast.success("Répartition validée", {
+      toast.success(simBase === "PRODUCTION" ? "Répartition prod enregistrée (prévisionnel)" : "Répartition validée", {
         description:
           rest.length > 0
             ? `Session créée avec ${data.lineCount} lignes · ${rest.length} ligne(s) restent à valider`
@@ -1730,8 +1993,11 @@ export default function AllocationPage() {
         setClientImpacts([]);
         setSummary(null);
         setManualEdits(0);
+        setProductionComparison(null);
+        setProductionSession(null);
       }
       loadSessions();
+      loadForecasts();
     } catch (e) {
       toast.error("Erreur lors de la validation", {
         description: String(e),
@@ -2003,9 +2269,13 @@ export default function AllocationPage() {
                     <CheckCircle className="h-4 w-4" />
                     {validating
                       ? "Validation..."
-                      : linesToValidate.length < lines.length
-                        ? `Valider ${formatNumber(linesToValidate.length)} ligne(s)`
-                        : "Valider la répartition"}
+                      : simBase === "PRODUCTION"
+                        ? linesToValidate.length < lines.length
+                          ? `Enregistrer ${formatNumber(linesToValidate.length)} ligne(s) (prod)`
+                          : "Enregistrer la répartition prod"
+                        : linesToValidate.length < lines.length
+                          ? `Valider ${formatNumber(linesToValidate.length)} ligne(s)`
+                          : "Valider la répartition"}
                   </Button>
                 </>
               )}
@@ -2053,10 +2323,17 @@ export default function AllocationPage() {
                             "text-xs",
                             session.status === "VALIDATED" && "bg-emerald-100 text-emerald-700 hover:bg-emerald-100",
                             session.status === "SIMULATION" && "bg-blue-100 text-blue-700 hover:bg-blue-100",
-                            session.status === "CANCELLED" && "bg-zinc-100 text-zinc-500 hover:bg-zinc-100"
+                            session.status === "CANCELLED" && "bg-zinc-100 text-zinc-500 hover:bg-zinc-100",
+                            session.status === "PREVISIONNEL" && "bg-amber-100 text-amber-800 hover:bg-amber-100"
                           )}
                         >
-                          {session.status === "VALIDATED" ? "Validé" : session.status === "SIMULATION" ? "Simulation" : "Annulé"}
+                          {session.status === "VALIDATED"
+                            ? "Validé"
+                            : session.status === "SIMULATION"
+                              ? "Simulation"
+                              : session.status === "PREVISIONNEL"
+                                ? "Prévisionnel (prod)"
+                                : "Annulé"}
                         </Badge>
                         <div>
                           <span className="text-sm font-medium">
@@ -2071,6 +2348,20 @@ export default function AllocationPage() {
                           <span className="text-xs text-muted-foreground ml-2">
                             {session._count.lines} lignes
                           </span>
+                          {session.productionForecast?.name && (
+                            <span className="ml-2 inline-flex items-center gap-1 text-xs text-amber-800">
+                              <Factory className="h-3 w-3" />
+                              {session.productionForecast.name}
+                            </span>
+                          )}
+                          {/* Lien prod ↔ réception, dans les deux sens. */}
+                          {session.status === "PREVISIONNEL" &&
+                            sessions.some((o) => o.basedOnSessionId === session.id) && (
+                              <span className="ml-2 text-xs text-emerald-700">· reprise sur réception</span>
+                            )}
+                          {session.basedOnSessionId && (
+                            <span className="ml-2 text-xs text-amber-800">· reprend une répartition prod</span>
+                          )}
                           {/* Fournisseur(s) concerné(s) : repère principal pour retrouver
                               une session (une saison en compte vite plusieurs). */}
                           {session.suppliers && session.suppliers.length > 0 && (
@@ -2126,6 +2417,138 @@ export default function AllocationPage() {
           </div>
         ) : (
           <>
+            {/* Base de la répartition : réception (habituel) ou production prévue. */}
+            <Card>
+              <CardContent className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm font-medium">Répartir sur</span>
+                  <div className="inline-flex rounded-lg border bg-muted p-0.5 text-sm">
+                    {(
+                      [
+                        ["RECEPTION", "Réception fournisseur", Truck],
+                        ["PRODUCTION", "Production prévue", Factory],
+                      ] as const
+                    ).map(([val, label, Icon]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setBase(val)}
+                        className={cn(
+                          "flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors",
+                          base === val ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {base === "PRODUCTION" ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select value={selectedForecastId || "__none__"} onValueChange={(v: string | null) => v && setSelectedForecastId(v === "__none__" ? "" : v)}>
+                        <SelectTrigger className="w-[420px] text-sm">
+                          <span className="truncate text-sm">
+                            {(() => {
+                              const f = forecasts.find((x) => x.id === selectedForecastId);
+                              return f
+                                ? `${f.name} · ${formatNumber(f.totalPieces)} pcs${f.supplierName ? ` · ${f.supplierName}` : ""}`
+                                : forecasts.length > 0
+                                  ? "Choisir un fichier de production…"
+                                  : "Aucun fichier importé pour cette saison";
+                            })()}
+                          </span>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {forecasts.map((f) => (
+                            <SelectItem key={f.id} value={f.id}>
+                              {f.name} · {f.productCount} produits · {formatNumber(f.totalPieces)} pcs
+                              {f.supplierName ? ` · ${f.supplierName}` : ""} · importé le{" "}
+                              {new Date(f.createdAt).toLocaleDateString("fr-FR")}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <input
+                        ref={forecastInputRef}
+                        type="file"
+                        accept=".xlsx,.xls"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) importForecastFile(f);
+                          e.target.value = "";
+                        }}
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-2"
+                        disabled={importingForecast}
+                        onClick={() => forecastInputRef.current?.click()}
+                        title="Fichier des quantités produites : Référence, Coloris, une colonne par taille, Total"
+                      >
+                        <Upload className="h-4 w-4" />
+                        {importingForecast ? "Import…" : "Importer un fichier de prod"}
+                      </Button>
+                      {selectedForecastId && forecasts.find((x) => x.id === selectedForecastId)?.sessionCount === 0 && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="gap-1 text-muted-foreground hover:text-red-600"
+                          onClick={() => deleteForecast(selectedForecastId)}
+                          title="Supprimer ce fichier (possible tant qu'aucune répartition prod ne s'en sert)"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Répartition provisoire : elle s&apos;enregistre en « Prévisionnel (prod) », ne bloque aucun stock et
+                      ne crée aucune livraison. À la réception, choisis « Réception fournisseur » puis reprends-la.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm text-muted-foreground">Reprendre le travail d&apos;une répartition prod :</span>
+                      <Select value={prodSourceId || "__none__"} onValueChange={(v: string | null) => {
+                        if (!v) return;
+                        setProdSourceId(v === "__none__" ? "" : v);
+                        setTakeoverExcluded([]);
+                      }}>
+                        <SelectTrigger className="w-[420px] text-sm">
+                          <span className="truncate text-sm">
+                            {(() => {
+                              const x = prodSessions.find((p) => p.id === prodSourceId);
+                              return x ? prodSessionLabel(x) : prodSessions.length > 0 ? "Non (calcul normal)" : "Aucune répartition prod enregistrée";
+                            })()}
+                          </span>
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">Non (calcul normal)</SelectItem>
+                          {prodSessions.map((x) => (
+                            <SelectItem key={x.id} value={x.id}>
+                              {prodSessionLabel(x)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {prodSourceId && (
+                      <p className="text-xs text-muted-foreground">
+                        Le travail fait sur la prod est repris produit par produit et ajusté au reçu réel. La répartition prod
+                        n&apos;est pas modifiée : la répartition validée ici sera une nouvelle répartition, liée à elle.
+                        Pense à filtrer sur le fournisseur.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
             {/* Filters + launch */}
             <FilterPanel
               clients={clients}
@@ -2483,6 +2906,132 @@ export default function AllocationPage() {
                   </Card>
                 )}
 
+                {/* Résultat affiché = base production : rappel du statut provisoire. */}
+                {simBase === "PRODUCTION" && (
+                  <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm text-amber-800">
+                    <Factory className="h-4 w-4" />
+                    Répartition sur la production prévue{simForecast ? ` (${simForecast.name})` : ""} — elle sera enregistrée en
+                    « Prévisionnel (prod) », sans livraison.
+                  </div>
+                )}
+
+                {/* Reprise d'une répartition prod : écarts prod ↔ réception, par produit. */}
+                {productionComparison && productionComparison.length > 0 && (() => {
+                  const count = (g: ProductionComparisonItem["gap"]) => productionComparison.filter((x) => x.gap === g).length;
+                  const toDistribute = (pid: string) => {
+                    const r = remainingByProduct[pid] || {};
+                    // Pièces libres sur les tailles commandées par au moins une boutique.
+                    const ordered = new Set(lines.filter((l) => l.productId === pid).flatMap((l) => Object.keys(l.original)));
+                    return Object.entries(r).reduce((t, [sz, n]) => t + (ordered.has(sz) ? n : 0), 0);
+                  };
+                  return (
+                    <Card className="border-amber-200">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-sm flex flex-wrap items-center gap-2">
+                          <Factory className="h-4 w-4 text-amber-700" />
+                          Écarts production ↔ réception
+                          {productionSession && (
+                            <span className="text-xs font-normal text-muted-foreground">
+                              — reprise de la répartition prod du{" "}
+                              {new Date(productionSession.sessionDate).toLocaleDateString("fr-FR")}
+                              {productionSession.forecastName ? ` (${productionSession.forecastName})` : ""}
+                            </span>
+                          )}
+                        </CardTitle>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {(["IDENTIQUE", "PLUS", "MOINS", "MIXTE", "NOUVEAU", "NON_RECU"] as const).map((g) =>
+                            count(g) > 0 ? (
+                              <Badge key={g} className={cn("text-[11px] font-normal hover:opacity-100", GAP_LABEL[g].cls)}>
+                                {GAP_LABEL[g].label} : {count(g)}
+                              </Badge>
+                            ) : null
+                          )}
+                        </div>
+                      </CardHeader>
+                      <CardContent>
+                        <ScrollArea className="max-h-96">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Produit</TableHead>
+                                <TableHead className="text-right">Prévu prod</TableHead>
+                                <TableHead className="text-right">Reçu</TableHead>
+                                <TableHead>Écart par taille</TableHead>
+                                <TableHead className="text-right" title="Pièces de la prod reprises aux boutiques faute de réception suffisante">
+                                  Repris aux boutiques
+                                </TableHead>
+                                <TableHead className="text-right" title="Pièces reçues pas encore réparties">À répartir</TableHead>
+                                <TableHead className="text-center">Reprendre la prod</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {productionComparison.map((c) => {
+                                const planned = sumQuantities(c.planned);
+                                const received = sumQuantities(c.received);
+                                const left = toDistribute(c.productId);
+                                const canTake = c.inProduction && received > 0;
+                                return (
+                                  <TableRow key={c.productId}>
+                                    <TableCell className="text-sm">
+                                      <span className="font-mono font-medium">{c.reference}</span>{" "}
+                                      <span className="text-muted-foreground">
+                                        {c.color}
+                                        {c.colorLabel ? ` ${c.colorLabel}` : ""}
+                                      </span>
+                                      <Badge className={cn("ml-2 text-[10px] font-normal hover:opacity-100", GAP_LABEL[c.gap].cls)}>
+                                        {GAP_LABEL[c.gap].label}
+                                      </Badge>
+                                    </TableCell>
+                                    <TableCell className="text-right tabular-nums">{formatNumber(planned)}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{formatNumber(received)}</TableCell>
+                                    <TableCell className="text-xs text-muted-foreground">
+                                      {sizeGapText(c.planned, c.received, c.sizeScale) || "—"}
+                                    </TableCell>
+                                    <TableCell className="text-right tabular-nums">
+                                      {c.removed > 0 ? <span className="text-red-600">−{formatNumber(c.removed)}</span> : "—"}
+                                    </TableCell>
+                                    <TableCell className="text-right">
+                                      {left > 0 && c.hasDemand ? (
+                                        <Button
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-7 gap-1 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                                          onClick={() => distributeSurplus(c.productId)}
+                                          title="Répartir les pièces en plus (d'abord les boutiques coupées)"
+                                        >
+                                          +{formatNumber(left)} à répartir
+                                        </Button>
+                                      ) : (
+                                        <span className="text-muted-foreground">—</span>
+                                      )}
+                                    </TableCell>
+                                    <TableCell className="text-center">
+                                      {canTake ? (
+                                        <input
+                                          type="checkbox"
+                                          className="h-4 w-4 cursor-pointer"
+                                          checked={!c.excludedByUser}
+                                          disabled={simulating}
+                                          onChange={() => toggleTakeover(c.productId)}
+                                          title="Décoché : ce produit est recalculé à partir de la réception, sans reprendre la prod"
+                                        />
+                                      ) : (
+                                        <span className="text-xs text-muted-foreground">
+                                          {c.inProduction ? "rien reçu" : "calcul normal"}
+                                        </span>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                );
+                              })}
+                            </TableBody>
+                          </Table>
+                        </ScrollArea>
+                      </CardContent>
+                    </Card>
+                  );
+                })()}
+
                 {/* View toggle + search */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -2547,8 +3096,8 @@ export default function AllocationPage() {
                       {(
                         [
                           ["all", "Tout"],
-                          ["received", "Réceptionné"],
-                          ["not_received", "Non réceptionné"],
+                          ["received", simBase === "PRODUCTION" ? "En production" : "Réceptionné"],
+                          ["not_received", simBase === "PRODUCTION" ? "Pas en production" : "Non réceptionné"],
                         ] as ["all" | "received" | "not_received", string][]
                       ).map(([val, label]) => (
                         <button
@@ -2683,6 +3232,7 @@ export default function AllocationPage() {
                           }
                           onLineChange={handleLineChange}
                           onDistributeSurplus={() => distributeSurplus(productId)}
+                          isProductionBase={simBase === "PRODUCTION"}
                         />
                       ))
                     )}

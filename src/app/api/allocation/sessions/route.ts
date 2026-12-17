@@ -15,6 +15,8 @@ export async function GET(request: NextRequest) {
       where: { seasonId },
       include: {
         _count: { select: { lines: true } },
+        // Répartition prod : nom du fichier de production qui lui sert de base.
+        productionForecast: { select: { name: true } },
       },
       orderBy: { sessionDate: "desc" },
     });

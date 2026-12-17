@@ -10,6 +10,16 @@ export async function POST(request: NextRequest) {
     // modifier »). On met alors à jour CETTE session (date rafraîchie, lignes remplacées)
     // au lieu de créer un doublon.
     const { seasonId, lines, notes, sourceSessionId } = body;
+    // Répartition sur la PRODUCTION PRÉVUE → enregistrée PREVISIONNEL : elle ne consomme
+    // aucun stock (la simulation ne déduit que les VALIDATED) et ne peut pas générer de
+    // livraison (le générateur exige VALIDATED). `basedOnSessionId` : répartition sur
+    // réception construite en reprenant une répartition prod (lien de traçabilité).
+    const productionForecastId: string | null =
+      typeof body.productionForecastId === "string" && body.productionForecastId ? body.productionForecastId : null;
+    const basedOnSessionId: string | null =
+      typeof body.basedOnSessionId === "string" && body.basedOnSessionId ? body.basedOnSessionId : null;
+    const isProduction = productionForecastId !== null;
+    const status = isProduction ? "PREVISIONNEL" : "VALIDATED";
 
     if (!seasonId || !lines || !Array.isArray(lines)) {
       return NextResponse.json(
@@ -44,7 +54,8 @@ export async function POST(request: NextRequest) {
     // Reprise → mise à jour EN PLACE de la session d'origine (pas de doublon).
     const existing = sourceSessionId
       ? await prisma.allocationSession.findFirst({
-          where: { id: sourceSessionId, seasonId, status: "VALIDATED" },
+          // Même nature que la répartition reprise : une prod reste une prod.
+          where: { id: sourceSessionId, seasonId, status },
           select: { id: true },
         })
       : null;
@@ -63,13 +74,25 @@ export async function POST(request: NextRequest) {
           });
         })
       : await prisma.allocationSession.create({
-          data: { seasonId, status: "VALIDATED", notes: notes || null, lines: { create: lineData } },
+          data: {
+            seasonId,
+            status,
+            kind: isProduction ? "PRODUCTION" : "RECEPTION",
+            productionForecastId,
+            basedOnSessionId: isProduction ? null : basedOnSessionId,
+            notes: notes || null,
+            lines: { create: lineData },
+          },
           include: { lines: true },
         });
 
-    const clientSeasons = await prisma.clientSeason.findMany({
-      where: { seasonId },
-    });
+    // Une répartition prod n'est qu'une prévision : elle ne compte pas dans la rotation des
+    // boutiques (sinon la même coupe serait comptée deux fois, à la prod puis à la réception).
+    const clientSeasons = isProduction
+      ? []
+      : await prisma.clientSeason.findMany({
+          where: { seasonId },
+        });
 
     const impactedClients = new Set(lines.map((l: { clientId: string }) => l.clientId));
     const nonImpactedClients = new Set<string>();

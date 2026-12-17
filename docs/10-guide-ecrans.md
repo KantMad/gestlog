@@ -205,6 +205,35 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   `resolveOrderSource`) ; **stock = réceptions live** (`SupplierOrder.receptions.lines`
   agrégées par produit) ; config = `ClientSeason` (rang, plafonds, seuil, rotation) ;
   EAN = `ProductSizeEan`. Validation → `AllocationSession` + lignes.
+- **Base « Production prévue »** (GESTLOG-25, 17/12/2026) : sélecteur **Répartir sur** en haut
+  de l'écran. *Production prévue* = on répartit sur un **fichier des quantités produites**
+  (ex. « QUANTITES PROD COUNTRY S27 FORTIUS » : Référence | Libellé | Catégorie | Coloris |
+  Libellé coloris | tailles… | Total) importé via **Importer un fichier de prod**
+  (`POST /api/allocation/production`, lu côté écran par `parseProductionSheet`). Les produits
+  sont reconnus par **référence + coloris** ; les tailles sont lues **par nom d'en-tête** et
+  rapprochées de `Product.sizeScale` (XXL ↔ 2XL…) ; la colonne Total du fichier est **ignorée**
+  (le fichier réel avait une ligne fausse : CH04/752 Total 121 pour 128 pièces). Le fournisseur
+  est **déduit** des commandes fournisseur de la saison (le fichier porte le nom de l'usine,
+  pas celui de GestLog : Fortius → APPARELSTUDIO).
+  - La simulation remplace les réceptions par le fichier (`productionForecastId`), restreint la
+    demande aux produits du fichier, sans échantillons ; elle déduit quand même le déjà-validé.
+  - Validation → session **`PREVISIONNEL`**, `kind = PRODUCTION` : jamais déduite du
+    disponible (seules les `VALIDATED` le sont), **jamais de livraison** (`generator` exige
+    `VALIDATED`), **pas de +1 de rotation**. « Reprendre pour modifier » la rejoue sur son
+    fichier et la met à jour en place.
+- **Reprise prod → réception** : base *Réception fournisseur* + **Reprendre le travail d'une
+  répartition prod** (`fromProductionSessionId`). Pour chaque produit **présent dans la prod ET
+  reçu** (et non décoché, `productionTakeoverExcludedIds`), `reconcileProductionTakeover`
+  (`src/lib/allocation/production.ts`, testé) rejoue l'alloué prod : plafonné à la commande
+  actuelle **+ le surplus volontaire de la prod** (alloué − commandé prod) ; manque de réception
+  → pièces reprises une à une à la boutique **la mieux servie en %**, en évitant de créer un
+  trou de taille, puis rang/rotation ; trou inévitable → règle `enforceNoSizeGaps`. Pièces en
+  plus → **rien d'office**, proposées en « +N à répartir » (même `distributeSurplus`). Les autres
+  produits passent par le moteur normal. La réponse porte `productionComparison` (prévu / reçu /
+  écart par taille, statut IDENTIQUE / PLUS / MOINS / MIXTE / NOUVEAU / NON_RECU, repris aux
+  boutiques, plafonné) et chaque ligne reprise porte `prodAllocated` (affiché « prod : X (±N) »).
+  À la validation, la nouvelle session porte `basedOnSessionId` → la répartition prod n'est
+  **jamais écrasée**.
 - **Moteur** (`src/lib/allocation/engine.ts`, 8 règles) : si reçu ≥ demande → tout alloué ;
   sinon pro-rata par taille + arrondis aux mieux classés, **cap réduction ligne/commande borné
   au stock réellement reçu** (pas de pièce « fantôme »), pas de trous de taille, chacun reçoit

@@ -17,6 +17,7 @@ export async function GET(
           include: { product: true },
         },
         season: true,
+        productionForecast: { select: { name: true } },
       },
     });
 
@@ -104,6 +105,10 @@ export async function GET(
         seasonId: session.seasonId,
         seasonName: session.season.name,
         status: session.status,
+        kind: session.kind,
+        productionForecastId: session.productionForecastId,
+        productionForecastName: session.productionForecast?.name ?? null,
+        basedOnSessionId: session.basedOnSessionId,
         notes: session.notes,
         sessionDate: session.sessionDate,
         createdAt: session.createdAt,

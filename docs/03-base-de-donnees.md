@@ -81,7 +81,13 @@ colonne.
 - **`StockEntry`** — mouvements / état de stock.
 
 ### Répartition (allocation)
-- **`AllocationSession`** — session de répartition (statut Simulation/Validé/Annulé).
+- **`AllocationSession`** — session de répartition (statut Simulation/Validé/Annulé/**Prévisionnel**).
+  `kind` = `RECEPTION` (défaut) ou `PRODUCTION` (répartie sur un fichier de prod → statut
+  `PREVISIONNEL`, sans livraison) ; `productionForecastId` ; `basedOnSessionId` = répartition prod
+  dont une répartition sur réception a repris le travail.
+- **`ProductionForecast`** / **`ProductionForecastLine`** — fichier des **quantités produites**
+  importé avant réception (par produit, JSON par taille). Gardé à part des réceptions : jamais
+  compté comme stock reçu. Suppression refusée tant qu'une répartition prod s'en sert.
 - **`AllocationLine`** — lignes de répartition (qui reçoit quoi).
 
 ### Préparation & livraisons
