@@ -950,14 +950,22 @@ export default function PlacementDepotPage() {
                           <tr key={g.key} className="border-t align-bottom">
                             <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
                               {g.reference} · {g.colorCode}
+                              {stockLevels && g.sizes.some((sz) => !g.inStock[sz]) && (
+                                <span className="block font-sans text-[11px] text-amber-700">
+                                  {Object.keys(g.inStock).length ? "taille sans stock dans GestLog" : "pas de stock dans GestLog"} : à
+                                  vérifier
+                                </span>
+                              )}
                             </td>
                             {g.sizes.map((sz) => {
                               const n = stockCount.get(`${g.key}|${sz}`) ?? 0;
+                              // Carton saisi sur une taille sans stock GestLog : gardé pour pouvoir le retirer, signalé en orange.
+                              const noStock = !!stockLevels && !g.inStock[sz];
                               return (
                                 <td key={sz} className="py-1.5 pr-1">
-                                  <span className="block text-[10px] text-center text-muted-foreground">
+                                  <span className={`block text-[10px] text-center ${noStock ? "text-amber-700" : "text-muted-foreground"}`}>
                                     {sz}
-                                    {g.inStock[sz] ? <span className="block">{g.inStock[sz]} pc</span> : null}
+                                    {g.inStock[sz] ? <span className="block">{g.inStock[sz]} pc</span> : noStock ? <span className="block">0 pc</span> : null}
                                   </span>
                                   <Input
                                     type="number"
@@ -966,7 +974,10 @@ export default function PlacementDepotPage() {
                                     value={n || ""}
                                     placeholder="0"
                                     onChange={(e) => setStockCount(g.reference, g.colorCode, sz, Number(e.target.value))}
-                                    className={`h-8 w-12 px-1 text-center ${n ? "font-semibold border-primary" : ""}`}
+                                    title={noStock ? "Pas de stock dans GestLog pour cette taille : vérifie ce carton, ou remets 0." : undefined}
+                                    className={`h-8 w-12 px-1 text-center ${n ? "font-semibold" : ""} ${
+                                      noStock ? "border-amber-500 bg-amber-50 text-amber-800" : n ? "border-primary" : ""
+                                    }`}
                                   />
                                 </td>
                               );
@@ -1302,7 +1313,7 @@ export default function PlacementDepotPage() {
                           return (g?.sizes ?? []).map((sz) => (
                             <option key={sz} value={sz}>
                               {sz}
-                              {g?.inStock[sz] ? ` (${g.inStock[sz]} pièces en stock)` : ""}
+                              {g?.inStock[sz] ? ` (${g.inStock[sz]} pièces en stock)` : stockLevels ? " (pas de stock GestLog)" : ""}
                             </option>
                           ));
                         })()}

@@ -163,7 +163,9 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
    GestLog**, une case par taille **en stock**, avec les pièces en stock ; un carton entamé compte
    pour un carton). Le stock vient de `StockEntry` (synchro TIO), renvoyé par
    `/api/placement-depot/grilles` avec les grilles (`stock: { "REF|COULEUR": { taille: pièces } }`) ;
-   stock injoignable → toutes les références sont proposées. Décidé le 17/12/2026 : « seulement
+   stock injoignable → toutes les références sont proposées. Une taille sans stock où un ancien
+   carton est déjà saisi reste affichée, **en orange** (« pas de stock dans GestLog : à
+   vérifier »), pour pouvoir le retirer. Décidé le 17/12/2026 : « seulement
    ceux où il y a effectivement du stock ». Le stock d'avant l'outil
    est **déplacé** pour rejoindre l'arrivage : on ne saisit pas où il est, l'outil lui donne une
    case.

@@ -1485,7 +1485,7 @@ export const HELP_THEMES: HelpTheme[] = [
             lines: [
               "Cette grille sert au stock rangé **avant l'outil**. Un produit déjà rangé **avec l'outil** n'a rien à saisir : GestLog le retrouve tout seul (voir ci-dessous).",
               "Avant de calculer, ouvre **Stock restant au dépôt** et tape, taille par taille, le nombre de cartons de chaque produit qui restent au dépôt. Un carton entamé compte pour un carton.",
-              "Seuls les produits et les tailles **en stock dans GestLog** sont proposés, avec le nombre de pièces en stock en gris. Un produit sans stock n'apparaît pas : il n'a pas d'ancien carton.",
+              "Seuls les produits et les tailles **en stock dans GestLog** sont proposés, avec le nombre de pièces en stock en gris. Un produit sans stock n'apparaît pas : il n'a pas d'ancien carton. Exception : une taille où un carton a déjà été saisi reste affichée **en orange** (« pas de stock dans GestLog : à vérifier ») pour que tu puisses le corriger ou remettre 0.",
               "GestLog range ces **anciens cartons** (« Stock 1 », « Stock 2 »… en pointillé) au milieu des nouveaux, dans l'ordre des tailles. Ils restent en rayon en premier : ce sont les nouveaux cartons en trop qui partent au **dépôt 2**.",
               "Va chercher les anciens cartons et range-les avec l'arrivage : la feuille de manutention a un onglet **Anciens cartons** (produit, taille, case).",
               "**Carton en plus** : dans la vue Étagères, choisis la référence-couleur et la taille, puis **glisse** la puce sur une case (sur téléphone : touche-la, puis touche la case). Pratique pour ajouter un seul carton sans tout recalculer.",
