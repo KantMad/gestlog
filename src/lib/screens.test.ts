@@ -126,12 +126,25 @@ describe("écran « À vendre » — accès", () => {
 });
 
 describe("isLongSessionAccount", () => {
-  it("connexion longue seulement pour un compte limité à Emplacement stock", () => {
-    expect(isLongSessionAccount("USER", ["/emplacement-stock"])).toBe(true);
-    expect(isLongSessionAccount("USER", ["/emplacement-stock", "/export"])).toBe(false);
-    expect(isLongSessionAccount("USER", ["/emplacement-stock", "/placement-depot"])).toBe(true);
+  it("connexion longue seulement pour un compte limité à Placement dépôt", () => {
+    expect(isLongSessionAccount("USER", ["/placement-depot"])).toBe(true);
+    expect(isLongSessionAccount("USER", ["/placement-depot", "/export"])).toBe(false);
     expect(isLongSessionAccount("USER", null)).toBe(false);
     expect(isLongSessionAccount("USER", [])).toBe(false);
-    expect(isLongSessionAccount("ADMIN", ["/emplacement-stock"])).toBe(false);
+    expect(isLongSessionAccount("ADMIN", ["/placement-depot"])).toBe(false);
+  });
+});
+
+describe("écran retiré Emplacement stock", () => {
+  it("un ancien droit Emplacement stock donne Placement dépôt", () => {
+    expect(parseScreenAccess('["/emplacement-stock","/export"]')).toEqual(["/placement-depot", "/export"]);
+    expect(parseScreenAccess(["/emplacement-stock", "/placement-depot"])).toEqual(["/placement-depot"]);
+    expect(isLongSessionAccount("USER", parseScreenAccess('["/emplacement-stock"]'))).toBe(true);
+    // Jeton de session émis avant le retrait (porte encore l'ancienne clé)
+    expect(canAccessScreen("USER", ["/emplacement-stock"], "/placement-depot")).toBe(true);
+  });
+  it("n'est plus un écran", () => {
+    expect(screensForPath("/emplacement-stock")).toBeNull();
+    expect(screensForPath("/api/emplacement-stock/lots")).toBeNull();
   });
 });

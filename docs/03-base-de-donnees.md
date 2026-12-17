@@ -147,7 +147,7 @@ colonne.
 - **`TexasRule`** — corrections mémorisées `(kind, key)` → `value` JSON, `updatedBy`.
 
 ### Emplacements de stock
-- **`StockLocationBatch`** — lot de feuilles d'emplacements lues (écran Emplacement stock) :
+- **`StockLocationBatch`** — lot de feuilles d'emplacements lues par l'**ancien** écran Emplacement stock (retiré le 17/12/2026 ; table gardée, plus lue par l'appli) :
   `depot`, `season`, `sheets` JSON (`[{fileName, rows:[{reference, colorCode, locations[]}]}]`),
   compteurs `sheetCount` / `lineCount`, `createdBy`. Permet de reprendre un lot sur un autre appareil.
 - **`PlacementBatch`** — un placement de cartons (écran Placement dépôt) : `fileName`, `depot`,

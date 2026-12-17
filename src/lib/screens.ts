@@ -29,7 +29,6 @@ export const APP_SCREENS: { key: string; label: string }[] = [
   { key: "/texas-creation", label: "Création produits Texas" },
   { key: "/lancement-commande", label: "Lancement de commande" },
   { key: "/a-vendre", label: "À vendre" },
-  { key: "/emplacement-stock", label: "Emplacement stock" },
   { key: "/placement-depot", label: "Placement dépôt" },
   { key: "/conditionnelle", label: "Vente en conditionnelle" },
   { key: "/controle-commandes", label: "Contrôle commandes" },
@@ -45,16 +44,28 @@ export const APP_SCREEN_KEYS = APP_SCREENS.map((s) => s.key);
 // Returns null when the user has access to ALL screens (no restriction).
 export function parseScreenAccess(raw: unknown): string[] | null {
   if (raw == null || raw === "") return null;
-  if (Array.isArray(raw)) return raw as string[];
+  if (Array.isArray(raw)) return renameRetiredScreens(raw as string[]);
   if (typeof raw === "string") {
     try {
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : null;
+      return Array.isArray(parsed) ? renameRetiredScreens(parsed) : null;
     } catch {
       return null;
     }
   }
   return null;
+}
+
+// Écrans retirés → écran qui les remplace. Un droit enregistré sur un ancien écran donne
+// accès au nouveau (sinon le compte perdrait l'écran sans que personne ne le voie).
+// « Emplacement stock » (feuilles photographiées → EmpStk.csv) a été remplacé par
+// « Placement dépôt », qui produit aussi EmpStk.csv.
+const RETIRED_SCREENS: Record<string, string> = {
+  "/emplacement-stock": "/placement-depot",
+};
+
+function renameRetiredScreens(keys: string[]): string[] {
+  return [...new Set(keys.map((k) => RETIRED_SCREENS[k] ?? k))];
 }
 
 // Correspondance préfixe de route API → écran requis. Les préfixes ABSENTS de
@@ -91,7 +102,6 @@ const API_SCREEN_MAP: [string, string[]][] = [
   ["/api/product-info", ["/product-info"]],
   ["/api/recherche-ean", ["/recherche-ean"]],
   ["/api/photos-etiquettes", ["/photos-etiquettes"]],
-  ["/api/emplacement-stock", ["/emplacement-stock"]],
   ["/api/placement-depot", ["/placement-depot"]],
   ["/api/reassort", ["/reassort"]],
   ["/api/recap", ["/recap"]],
@@ -143,7 +153,8 @@ export function canAccessScreen(
   if (pathname === "/aide" || pathname.startsWith("/aide/")) return true;
   // null/undefined access = all screens allowed
   if (!screenAccess) return true;
-  return screenAccess.some(
+  // Jeton émis avant le retrait d'un écran : il peut encore porter l'ancienne clé.
+  return renameRetiredScreens(screenAccess).some(
     (key) => pathname === key || pathname.startsWith(key + "/")
   );
 }
@@ -151,7 +162,7 @@ export function canAccessScreen(
 // Comptes « entrepôt » : connexion longue (30 jours, sans déconnexion sur inactivité),
 // pour ne pas retaper le code chaque jour sur le téléphone. Réservé aux comptes NON admin
 // dont TOUS les écrans autorisés sont dans cette liste (écrans sans données sensibles).
-const LONG_SESSION_SCREENS = new Set(["/emplacement-stock", "/placement-depot"]);
+const LONG_SESSION_SCREENS = new Set(["/placement-depot"]);
 export const LONG_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 jours
 
 export function isLongSessionAccount(role: string, screenAccess: string[] | null): boolean {

@@ -1476,38 +1476,6 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
-        id: "emplacement-stock",
-        icon: "\ud83d\udccd",
-        title: "Emplacement stock (EmpStk.csv)",
-        keywords: "emplacement emplacements stock depot dépôt empstk csv texas feuille inventaire photo rangement",
-        screen: "/emplacement-stock",
-        sections: [
-          {
-            lines: [
-              "**Répartition & expédition → Emplacement stock** : transforme les feuilles d'emplacements remplies à la main en fichier **EmpStk.csv** pour Texas.",
-              "Photographie chaque feuille bien à plat, dépose les photos, clique **Lire les feuilles**, vérifie les emplacements, puis **Télécharger EmpStk.csv**.",
-              "Dans Texas : écran **Emplacements de stock** → **Import emplacement via EmpStk.csv**.",
-            ],
-            tip: "Vérifie le **code dépôt** (000 par défaut) et la **saison** (000 par défaut) avant de télécharger. \ud83d\udccd",
-          },
-          {
-            h: "Vérifier avant de télécharger",
-            lines: [
-              "Seules les lignes avec un emplacement écrit vont dans le fichier. L'interrupteur **Afficher les lignes sans emplacement** permet de contrôler les autres.",
-              "Corrige un emplacement mal lu directement dans sa case. Plusieurs emplacements : sépare-les par une virgule.",
-            ],
-          },
-          {
-            h: "Reprendre sur un autre appareil",
-            lines: [
-              "Chaque lecture est **enregistrée automatiquement** (avec tes corrections). Tu peux donc photographier et lire les feuilles sur ton téléphone, puis retrouver le lot sur l'ordinateur.",
-              "Carte **Lots enregistrés** en bas de l'écran : **Ouvrir** pour vérifier ou corriger, ou télécharge directement **EmpStk.csv**.",
-              "**Nouveau lot** repart d'un écran vide ; les lots déjà enregistrés restent dans la liste.",
-            ],
-          },
-        ],
-      },
-      {
         id: "placement-depot",
         icon: "\ud83e\udde9",
         title: "Placement dépôt (ranger les cartons d'une packing list)",

@@ -222,7 +222,7 @@ de test de référence : le plan Lizay du §9** — l'algorithme doit faire au m
 
 ## 6. Écran GestLog
 
-Écran prévu : **Placement dépôt** (menu Répartition & expédition, à côté d'Emplacement stock),
+Écran prévu : **Placement dépôt** (menu Répartition & expédition ; il a remplacé l'ancien écran Emplacement stock, retiré le 17/12/2026),
 accessible au compte entrepôt.
 
 1. **Importer** une packing list (xlsx) → aperçu des cartons lus, cartons clients mis à part.
@@ -237,7 +237,7 @@ accessible au compte entrepôt.
      **casier modifiable** (champ texte, ex. `H12G`).
 4. **Enregistrer** (sauvegarde en base, reprise possible sur un autre poste).
 5. **Exports** (§7).
-6. **Historique** des imports précédents (comme « Lots enregistrés » de l'écran Emplacement stock).
+6. **Historique** des imports précédents (comme les « Lots enregistrés » de l'ancien écran Emplacement stock).
 
 ## 7. Les deux exports
 
@@ -257,8 +257,8 @@ accessible au compte entrepôt.
   étagère séparé par `/`** : `H01/H02/H03` (et non la notation abrégée `H1/2/3` ou `EE22/23` que
   l'équipe utilise à la main). ❓ Avec ou sans le zéro (`H01` ou `H1`) dans Texas : regarder
   comment les emplacements actuels y sont écrits (l'exemple Texas connu est `AA16`).
-- **Réutiliser l'export `EmpStk.csv` existant** (`src/lib/emplacement-stock.ts`, écran
-  Emplacement stock) : `Code dépôt;Saison+Code produit;Coloris;Emplacement`.
+- **Réutiliser l'export `EmpStk.csv` existant** (`src/lib/emplacement-stock.ts`, ancien écran
+  Emplacement stock, retiré) : `Code dépôt;Saison+Code produit;Coloris;Emplacement`.
   - ⚠️ Aujourd'hui `cleanCode()` **supprime le `/`** et l'export écrit **une ligne par
     emplacement**. À trancher en testant Texas : (a) une seule ligne `…;H01/H02/H03` (il faudra
     garder le `/`), ou (b) plusieurs lignes pour la même référence-couleur — **vérifier que Texas

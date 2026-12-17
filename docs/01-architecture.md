@@ -115,4 +115,4 @@ layout racine, donc aussi sur `/login`) affiche sur téléphone, hors appli déj
 un bandeau « Installer GestLog sur ce téléphone » : bouton **Installer** sur Android/Chrome
 (`beforeinstallprompt`), explication Partager → « Sur l'écran d'accueil » sur iPhone. Fermé
 une fois, il ne revient plus (`localStorage`). L'appli installée s'ouvre sur `/dashboard`,
-qui renvoie vers le premier écran autorisé (ex. Emplacement stock pour l'entrepôt).
+qui renvoie vers le premier écran autorisé (ex. Placement dépôt pour l'entrepôt).

@@ -48,7 +48,7 @@
   inactivité »).
 - **Comptes entrepôt : 30 jours, sans déconnexion sur inactivité.** Un compte non admin
   dont **tous** les écrans autorisés sont dans `LONG_SESSION_SCREENS` (aujourd'hui
-  `/emplacement-stock` et `/placement-depot`) — `isLongSessionAccount()` dans `src/lib/screens.ts` — reçoit un jeton
+  `/placement-depot` ; un ancien droit `/emplacement-stock` compte comme lui) — `isLongSessionAccount()` dans `src/lib/screens.ts` — reçoit un jeton
   et un cookie de 30 jours (`setSessionCookie`, `src/lib/auth.ts`), et l'`AuthProvider` ne
   le déconnecte pas pour inactivité. But : l'appli installée sur le téléphone reste connectée.
   Donner un écran de plus à ce compte le fait repasser en 24 h / 4 h à la reconnexion.
