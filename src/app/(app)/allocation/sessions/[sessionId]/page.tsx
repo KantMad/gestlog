@@ -323,9 +323,9 @@ export default function AllocationSessionDetailPage({
   };
 
   // Export PAR BOUTIQUE : un onglet récapitulatif + un onglet par boutique avec ce qui lui
-  // a été réparti (taille par taille, EAN). Périmètre d'export (fournisseurs / boutiques) appliqué.
+  // a été réparti (une ligne par référence × couleur, tailles en colonnes). Périmètre d'export (fournisseurs / boutiques) appliqué.
   const exportByStoreFile = () => {
-    const { sheets, storeCount, total, missingEans } = buildByStoreSheets(exportLines, eansByProduct);
+    const { sheets, storeCount, total } = buildByStoreSheets(exportLines);
     if (storeCount === 0) {
       toast.error("Aucune quantité allouée à exporter", {
         description:
@@ -336,13 +336,10 @@ export default function AllocationSessionDetailPage({
       return;
     }
     const wb = XLSX.utils.book_new();
-    for (const sh of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sh.rows), sh.name);
+    for (const sh of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh.aoa), sh.name);
     const jour = session ? new Date(session.sessionDate).toISOString().slice(0, 10) : "";
     XLSX.writeFile(wb, `repartition_par_boutique_${session?.seasonName || ""}_${jour}.xlsx`);
     toast.success(`${storeCount} boutique(s), ${formatNumber(total)} pièce(s) exportée(s)`);
-    if (missingEans > 0) {
-      toast.warning(`${missingEans} ligne(s) sans EAN au référentiel (marquées « MANQUANT_… »)`);
-    }
   };
 
   // Pièces NON RÉPARTIES (laissées au fournisseur) de cette répartition — calculées par le
@@ -452,7 +449,7 @@ export default function AllocationSessionDetailPage({
                     size="sm"
                     onClick={exportByStoreFile}
                     className="gap-2"
-                    title="Excel avec un onglet par boutique : ce qui lui a été réparti (référence, couleur, taille, EAN, quantité), plus un récapitulatif"
+                    title="Excel avec un onglet par boutique : ce qui lui a été réparti, tailles en colonnes, plus un récapitulatif"
                   >
                     <Store className="h-4 w-4" />
                     Export par boutique

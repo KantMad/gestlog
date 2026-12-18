@@ -340,9 +340,11 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
   sans EAN sort en `MANQUANT_…` avec un avertissement. L'export xlsx classique reste dispo.
 - **Répartition — « Export par boutique »** (18/12/2026) : sur le détail d'une répartition
   enregistrée (Historique), xlsx avec un onglet **Récapitulatif** (boutique, code, nb
-  références × couleurs, pièces, total) puis **un onglet par boutique** (Référence, Couleur,
-  Libellé, Taille, EAN, Quantité, ligne TOTAL). Lignes ANNULE et à zéro exclues ; périmètre
-  d'export (fournisseurs / boutiques) appliqué ; EAN absent → `MANQUANT_…`. Calcul côté écran
+  références × couleurs, pièces, total) puis **un onglet par boutique** : une ligne par
+  référence × couleur, **tailles en colonnes** (celles réparties à la boutique, ordre
+  d'habillage via `sizeRank`), colonne Total et ligne TOTAL. Pas d'EAN (c'est le rôle de
+  l'Export EAN). Écrit en `aoa_to_sheet` : avec des objets, les clés numériques (« 38 »)
+  passeraient devant Référence. Lignes ANNULE et à zéro exclues ; périmètre d'export appliqué. Calcul côté écran
   sur les lignes de la session : `src/lib/allocation/by-store.ts` (+ tests), noms d'onglet via
   `safeSheetName`.
 - **Répartition — export « Pièces non réparties »** (18/12/2026) : bouton *Pièces non réparties*
