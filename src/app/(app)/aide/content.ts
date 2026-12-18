@@ -664,6 +664,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "Le **filtre réception** (Tout / Réceptionné / Non réceptionné) masque les produits selon leur réception.",
               "Le bloc **Périmètre de l'export EAN** limite le fichier à certains **fournisseurs** et/ou **boutiques**. Il ne touche pas au calcul, et il est **séparé** du périmètre de validation : tu peux exporter une boutique sans pour autant ne valider qu'elle.",
               "Le bouton **Pièces non réparties** sort un Excel de ce que tu **laisses au fournisseur** : pour chaque produit et chaque taille, le disponible (ou le prévu prod), ce qui est réparti et ce qui reste. Deux onglets : une **synthèse par produit** (tailles en colonnes) et le **détail par taille** avec l'EAN. Il tient compte de tes ajustements à la main et du filtre **fournisseurs** du périmètre d'export.",
+              "Le bouton **Export par boutique** sort un Excel avec **un onglet par boutique** (une ligne par référence et couleur, tailles en colonnes, avec les totaux) et un onglet **Récapitulatif**. Il tient compte de tes ajustements à la main et du périmètre d'export (fournisseurs / boutiques).",
             ],
             tip: "La simulation est **conservée quand tu changes de page** : tu la retrouves telle quelle (avec tes ajustements) sans la relancer. 💾",
           },

@@ -338,8 +338,8 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
   ligne par boutique × produit/couleur × taille allouée, quantités hand-éditées incluses).
   Les EAN viennent de `ProductSizeEan` (`eansByProduct` dans la réponse `simulate`) ; une taille
   sans EAN sort en `MANQUANT_…` avec un avertissement. L'export xlsx classique reste dispo.
-- **Répartition — « Export par boutique »** (18/12/2026) : sur le détail d'une répartition
-  enregistrée (Historique), xlsx avec un onglet **Récapitulatif** (boutique, code, nb
+- **Répartition — « Export par boutique »** (18/12/2026) : sur l'écran de simulation
+  (ajustements manuels compris) et sur le détail d'une répartition enregistrée (Historique), xlsx avec un onglet **Récapitulatif** (boutique, code, nb
   références × couleurs, pièces, total) puis **un onglet par boutique** : une ligne par
   référence × couleur, **tailles en colonnes** (celles réparties à la boutique, ordre
   d'habillage via `sizeRank`), colonne Total et ligne TOTAL. Pas d'EAN (c'est le rôle de

@@ -53,6 +53,7 @@ import {
 import { cn, sumQuantities, formatNumber, type SizeQuantities } from "@/lib/utils";
 import { distributeSurplus as distributeSurplusRule } from "@/lib/allocation/surplus";
 import { buildLeftoverRows, leftoverSheets, type LeftoverProductInfo } from "@/lib/allocation/leftover";
+import { buildByStoreSheets } from "@/lib/allocation/by-store";
 import Link from "next/link";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -2118,6 +2119,25 @@ export default function AllocationPage() {
     }
   };
 
+  // Export PAR BOUTIQUE (même fichier que sur une répartition enregistrée) : récapitulatif +
+  // un onglet par boutique, tailles en colonnes. Ajustements manuels et périmètre d'export inclus.
+  const exportByStoreFile = () => {
+    const { sheets, storeCount, total } = buildByStoreSheets(exportLines);
+    if (storeCount === 0) {
+      toast.error("Aucune quantité allouée à exporter", {
+        description:
+          exportSuppliers.length || exportClients.length
+            ? "Le périmètre d'export choisi (fournisseurs / boutiques) ne contient aucune ligne allouée."
+            : undefined,
+      });
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    for (const sh of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sh.aoa), sh.name);
+    XLSX.writeFile(wb, `repartition_par_boutique_${activeSeason?.name || ""}.xlsx`);
+    toast.success(`${storeCount} boutique(s), ${formatNumber(total)} pièce(s) exportée(s)`);
+  };
+
   // Reliquat reçu NON alloué, par produit et par taille. Sert de plafond à la saisie
   // manuelle : on peut ajouter du surplus à la main, mais jamais au-delà du reçu.
   // Recalculé à chaque changement des lignes → suit les ajustements manuels.
@@ -2345,6 +2365,16 @@ export default function AllocationPage() {
                   >
                     <PackageX className="h-4 w-4" />
                     Pièces non réparties
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportByStoreFile}
+                    className="gap-2"
+                    title="Excel avec un onglet par boutique : ce qui lui est réparti, tailles en colonnes, plus un récapitulatif (périmètre d'export appliqué)"
+                  >
+                    <Store className="h-4 w-4" />
+                    Export par boutique
                   </Button>
                   <Button
                     size="sm"
