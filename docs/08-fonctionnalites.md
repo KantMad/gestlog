@@ -346,8 +346,12 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
   Disponible/Prévu prod, Réparti, Non réparti). Filtre **fournisseurs** du périmètre d'export
   appliqué (pas le filtre boutiques). Inclut les produits reçus que **personne n'a commandés** :
   `simulate` renvoie `productInfoById` (fiche de tout produit disponible) et leurs EAN.
-  Logique : `src/lib/allocation/leftover.ts` (+ tests). Écran simulation uniquement (pas sur une
-  session déjà validée).
+  Logique : `src/lib/allocation/leftover.ts` (+ tests), onglets communs (`leftoverSheets`).
+  **Aussi sur une répartition enregistrée** (détail depuis l'Historique, statut Validé ou
+  Prévisionnel) : `GET /api/allocation/sessions/[id]/leftover`. Validée → produits de la
+  répartition, disponible = reçu saison − échantillons − **autres** répartitions validées (donc
+  « ce qui reste chez le fournisseur aujourd'hui ») ; prévisionnel (prod) → tous les produits du
+  fichier de prod, disponible = prévu. Filtre fournisseurs de l'export appliqué.
 - **Saison Réassort (sentinelle)** : les commandes de réassort sont routées vers une saison
   dédiée par `/api/sync/orders` (cf. [`04`](04-sources-et-n8n.md)).
 - **Lien BL/FAC ↔ commande TIO** : via le **nom de fichier** (`IS-xxx`) →

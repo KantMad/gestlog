@@ -52,7 +52,7 @@ import {
 } from "lucide-react";
 import { cn, sumQuantities, formatNumber, type SizeQuantities } from "@/lib/utils";
 import { distributeSurplus as distributeSurplusRule } from "@/lib/allocation/surplus";
-import { buildLeftoverRows, summarizeLeftover, type LeftoverProductInfo } from "@/lib/allocation/leftover";
+import { buildLeftoverRows, leftoverSheets, type LeftoverProductInfo } from "@/lib/allocation/leftover";
 import Link from "next/link";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -2191,33 +2191,10 @@ export default function AllocationPage() {
       });
       return;
     }
-    const availLabel = simBase === "PRODUCTION" ? "Prévu prod" : "Disponible";
-    const detail = rows.map((r) => ({
-      Fournisseur: r.supplier,
-      Référence: r.reference,
-      Couleur: r.color,
-      "Libellé couleur": r.colorLabel,
-      Taille: r.size,
-      EAN: r.ean,
-      [availLabel]: r.available,
-      Réparti: r.allocated,
-      "Non réparti": r.leftover,
-    }));
-    const summary = summarizeLeftover(rows);
-    const allSizes: string[] = [];
-    for (const r of rows) if (!allSizes.includes(r.size)) allSizes.push(r.size);
-    const synth = summary.map((p) => {
-      const row: Record<string, string | number> = {
-        Fournisseur: p.supplier,
-        Référence: p.reference,
-        Couleur: p.color,
-        "Libellé couleur": p.colorLabel,
-      };
-      for (const sz of allSizes) row[sz] = p.bySize[sz] || "";
-      row["Total non réparti"] = p.total;
-      return row;
-    });
-    const total = rows.reduce((a, r) => a + r.leftover, 0);
+    const { synth, detail, total, productCount } = leftoverSheets(
+      rows,
+      simBase === "PRODUCTION" ? "Prévu prod" : "Disponible"
+    );
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(synth), "Synthèse par produit");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detail), "Détail par taille");
@@ -2225,7 +2202,7 @@ export default function AllocationPage() {
       exportSuppliers.length === 1 ? `_${(supplierName.get(exportSuppliers[0]) || "").replace(/[^\w-]+/g, "")}` : "";
     XLSX.writeFile(wb, `pieces_non_reparties_${activeSeason?.name || ""}${supTag}.xlsx`);
     toast.success(`${formatNumber(total)} pièce(s) non répartie(s) exportée(s)`, {
-      description: `${summary.length} produit(s)${simBase === "PRODUCTION" ? " — base : production prévue" : ""}`,
+      description: `${productCount} produit(s)${simBase === "PRODUCTION" ? " — base : production prévue" : ""}`,
     });
   };
 

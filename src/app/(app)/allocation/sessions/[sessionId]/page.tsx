@@ -18,7 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Search, Users, Package, ArrowDown, CheckCircle, Pencil, Barcode, X, Tag } from "lucide-react";
+import { ArrowLeft, Search, Users, Package, ArrowDown, CheckCircle, Pencil, Barcode, X, Tag, PackageX } from "lucide-react";
 import { cn, sumQuantities, formatNumber, type SizeQuantities } from "@/lib/utils";
 import {
   Select,
@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
+import { leftoverSheets, type LeftoverRow } from "@/lib/allocation/leftover";
 
 interface SessionLine {
   id: string;
@@ -131,6 +132,7 @@ export default function AllocationSessionDetailPage({
   const [exportSuppliers, setExportSuppliers] = useState<string[]>([]);
   const [exportClients, setExportClients] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"client" | "product">("client");
+  const [leftoverLoading, setLeftoverLoading] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -319,6 +321,50 @@ export default function AllocationSessionDetailPage({
     }
   };
 
+  // Pièces NON RÉPARTIES (laissées au fournisseur) de cette répartition — calculées par le
+  // serveur (cf. /api/allocation/sessions/[id]/leftover) : sur une répartition validée, c'est
+  // ce qui reste chez le fournisseur AUJOURD'HUI (les autres répartitions validées sont
+  // déduites). Filtre fournisseurs du périmètre d'export appliqué, pas le filtre boutiques.
+  const exportLeftoverFile = async () => {
+    setLeftoverLoading(true);
+    try {
+      const res = await fetch(`/api/allocation/sessions/${sessionId}/leftover`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Erreur serveur");
+      let rows: LeftoverRow[] = data.rows || [];
+      const supMap: Record<string, string[]> = data.supplierIdsByProduct || {};
+      if (exportSuppliers.length > 0) {
+        rows = rows.filter((r) => (supMap[r.productId] || []).some((x) => exportSuppliers.includes(x)));
+      }
+      if (rows.length === 0) {
+        toast.info("Aucune pièce non répartie", {
+          description: exportSuppliers.length
+            ? "Tout le disponible des fournisseurs choisis est réparti."
+            : "Tout le disponible des produits de cette répartition est réparti.",
+        });
+        return;
+      }
+      const isProd = data.base === "PRODUCTION";
+      const { synth, detail, total, productCount } = leftoverSheets(rows, isProd ? "Prévu prod" : "Disponible");
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(synth), "Synthèse par produit");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detail), "Détail par taille");
+      const jour = session ? new Date(session.sessionDate).toISOString().slice(0, 10) : "";
+      const supTag =
+        exportSuppliers.length === 1
+          ? `_${(suppliers.find((x) => x.id === exportSuppliers[0])?.name || "").replace(/[^\w-]+/g, "")}`
+          : "";
+      XLSX.writeFile(wb, `pieces_non_reparties_${session?.seasonName || ""}_${jour}${supTag}.xlsx`);
+      toast.success(`${formatNumber(total)} pièce(s) non répartie(s) exportée(s)`, {
+        description: `${productCount} produit(s)${isProd ? " — base : production prévue" : ""}`,
+      });
+    } catch (e) {
+      toast.error("Export impossible", { description: String(e instanceof Error ? e.message : e) });
+    } finally {
+      setLeftoverLoading(false);
+    }
+  };
+
   return (
     <div>
       <Topbar title="Répartition" />
@@ -377,6 +423,19 @@ export default function AllocationSessionDetailPage({
                       ? `Export EAN (${formatNumber(exportLines.length)})`
                       : "Export EAN"}
                   </Button>
+                  {(session?.status === "VALIDATED" || session?.status === "PREVISIONNEL") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={exportLeftoverFile}
+                      disabled={leftoverLoading}
+                      className="gap-2"
+                      title="Excel des pièces laissées au fournisseur : disponible non réparti, par produit et par taille (filtre fournisseurs appliqué)"
+                    >
+                      <PackageX className="h-4 w-4" />
+                      {leftoverLoading ? "Calcul…" : "Pièces non réparties"}
+                    </Button>
+                  )}
                 </>
               )}
               <Link href="/allocation">

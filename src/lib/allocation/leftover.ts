@@ -13,6 +13,7 @@ export interface LeftoverProductInfo {
 }
 
 export interface LeftoverRow {
+  productId: string;
   supplier: string;
   reference: string;
   color: string;
@@ -52,6 +53,7 @@ export function buildLeftoverRows(input: LeftoverInput): LeftoverRow[] {
       const left = avail - alloc;
       if (left <= 0) continue;
       rows.push({
+        productId: pid,
         supplier: (input.supplierNamesByProduct[pid] || []).join(" / ") || "—",
         reference: info?.reference || pid,
         color: info?.color || "",
@@ -93,4 +95,38 @@ export function summarizeLeftover(rows: LeftoverRow[]): {
     m.set(k, e);
   }
   return [...m.values()].map((e) => ({ ...e, total: sumQuantities(e.bySize) }));
+}
+
+// Contenu des deux onglets de l'Excel (commun à la simulation et à l'historique) :
+// « Synthèse par produit » (tailles en colonnes) et « Détail par taille ».
+export function leftoverSheets(
+  rows: LeftoverRow[],
+  availLabel: string
+): { synth: Record<string, string | number>[]; detail: Record<string, string | number>[]; total: number; productCount: number } {
+  const detail = rows.map((r) => ({
+    Fournisseur: r.supplier,
+    Référence: r.reference,
+    Couleur: r.color,
+    "Libellé couleur": r.colorLabel,
+    Taille: r.size,
+    EAN: r.ean,
+    [availLabel]: r.available,
+    Réparti: r.allocated,
+    "Non réparti": r.leftover,
+  }));
+  const summary = summarizeLeftover(rows);
+  const allSizes: string[] = [];
+  for (const r of rows) if (!allSizes.includes(r.size)) allSizes.push(r.size);
+  const synth = summary.map((p) => {
+    const row: Record<string, string | number> = {
+      Fournisseur: p.supplier,
+      Référence: p.reference,
+      Couleur: p.color,
+      "Libellé couleur": p.colorLabel,
+    };
+    for (const sz of allSizes) row[sz] = p.bySize[sz] || "";
+    row["Total non réparti"] = p.total;
+    return row;
+  });
+  return { synth, detail, total: rows.reduce((a, r) => a + r.leftover, 0), productCount: summary.length };
 }

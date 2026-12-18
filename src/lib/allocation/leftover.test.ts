@@ -58,3 +58,24 @@ describe("pièces non réparties (laissées au fournisseur)", () => {
     ]);
   });
 });
+
+describe("onglets de l'Excel des pièces non réparties", () => {
+  it("synthèse avec tailles en colonnes, détail avec libellé de disponible choisi", async () => {
+    const { leftoverSheets } = await import("./leftover");
+    const rows = buildLeftoverRows({
+      available: { p1: { S: 5, M: 10 }, p2: { L: 2 } },
+      allocatedByProduct: { p1: { S: 4, M: 10 } },
+      products: {
+        p1: { reference: "A", color: "1", colorLabel: null, sizeScale: "S,M" },
+        p2: { reference: "B", color: "2", colorLabel: "Rouge", sizeScale: "L" },
+      },
+      eansByProduct: {},
+      supplierNamesByProduct: {},
+    });
+    const out = leftoverSheets(rows, "Prévu prod");
+    expect(out.total).toBe(3);
+    expect(out.productCount).toBe(2);
+    expect(out.synth[0]).toEqual({ Fournisseur: "—", Référence: "A", Couleur: "1", "Libellé couleur": "", S: 1, L: "", "Total non réparti": 1 });
+    expect(out.detail[0]).toMatchObject({ Taille: "S", "Prévu prod": 5, Réparti: 4, "Non réparti": 1 });
+  });
+});
