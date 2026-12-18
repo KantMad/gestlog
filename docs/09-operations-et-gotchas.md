@@ -433,3 +433,10 @@ répartition **validée deux fois** compte **deux fois** et fait disparaître du
   quantité n'a pu être rangée par taille (message explicite, rien n'est écrit). Les en-têtes
   vides déjà créés restent en base (inoffensifs) : les retirer en supprimant l'import dans
   l'écran Import une fois le bon fichier réimporté.
+  **Cause réelle** : l'export SS27 avait été refait **sans 4 colonnes** que GestLog lit —
+  « Clé Langue+Gamme (Produit fini) » (indispensable pour ranger les quantités par taille),
+  « Montant commandé net total », « Référence commande client » (lien TIO → catalogue) et
+  « Soldé ». `texasClientMissingColumns` (`mcs-format.ts`) les détecte désormais : colonne
+  bloquante absente → import refusé en **nommant** les colonnes à ajouter ; colonne non
+  bloquante absente → import fait, avec un avertissement qui dit l'information perdue.
+  Modèle d'export de référence : celui de FW26 (« FW26 COMMANDES CLIENTS TEXAS GESTLOG »).

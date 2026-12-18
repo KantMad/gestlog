@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as XLSX from "xlsx";
-import { detectMcsFormat, parseMcsPackingList, groupReceptionsByOrder } from "./mcs-format";
+import { detectMcsFormat, parseMcsPackingList, groupReceptionsByOrder, texasClientMissingColumns } from "./mcs-format";
 
 // Construit un classeur xlsx en mémoire à partir d'une matrice (une ligne = un tableau).
 function bufferFromRows(rows: (string | number | null)[][]): ArrayBuffer {
@@ -194,5 +194,38 @@ describe("réception — plusieurs commandes fournisseur dans UN fichier", () =>
     expect(groups).toHaveLength(1);
     expect(groups[0].orderNumber).toBe("");
     expect(groups[0].pieces).toBe(3);
+  });
+});
+
+describe("commande client Texas — colonnes manquantes de l'export", () => {
+  // Cas réel SS27 (17/12/2026) : export refait sans « Clé Langue+Gamme », « Montant… »,
+  // « Référence commande client » ni « Soldé » → 204 commandes vides sans alerte.
+  const base = ["Saison", "Fiche produit fini", "Coloris produit fini", "N° commande client", "Total Q", "Q. 1", "Q. 2"];
+  const tail = ["Taille début(Produit fini)", "Taille fin(Produit fini)", "Code client(Commande client)"];
+  const legend = [" ", " ", " ", " ", "CAL", "S-M", "L-XL"];
+
+  it("liste les colonnes absentes, bloquantes ou non", () => {
+    const buf = bufferFromRows([[...base, ...tail], legend, ["S27", "REF1", "213-Chocolat", "111487", 6, 6, 0, 1, 1, "C1"]]);
+    const r = texasClientMissingColumns(buf)!;
+    expect(r.noLegend).toBe(false);
+    expect(r.missing.map((c) => c.label)).toEqual([
+      "Clé Langue+Gamme (Produit fini)",
+      "Montant commandé net total (Commande client)",
+      "Référence commande client (Commande client)",
+      "Soldé (Commande client)",
+    ]);
+    expect(r.missing.filter((c) => c.blocking).length).toBe(1);
+  });
+
+  it("ne signale rien sur un export complet", () => {
+    const full = [...base, "Clé Langue+Gamme(Produit fini)", ...tail, "Montant commandé net total(Commande client)",
+      "Référence commande client(Commande client)", "Soldé(Commande client)"];
+    const buf = bufferFromRows([full, legend, ["S27", "REF1", "213", "111487", 6, 6, 0, "FRACAL", 1, 1, "C1", 100, "PO-1", "N"]]);
+    expect(texasClientMissingColumns(buf)).toEqual({ missing: [], noLegend: false });
+  });
+
+  it("repère l'absence du tableau des gammes", () => {
+    const buf = bufferFromRows([[...base, ...tail], ["S27", "REF1", "213", "111487", 6, 6, 0, 1, 1, "C1"]]);
+    expect(texasClientMissingColumns(buf)!.noLegend).toBe(true);
   });
 });

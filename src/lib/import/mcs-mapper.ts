@@ -8,6 +8,7 @@ import {
   pickReceptionSizes,
   parseMcsClientOrders,
   parseTexasClientOrders,
+  texasClientMissingColumns,
 } from "./mcs-format";
 import {
   loadColorEquivalences,
@@ -632,16 +633,33 @@ export async function importTexasClientOrders(
   // Garde-fou : AUCUNE quantité lue → on n'écrit rien. Sinon on créait des en-têtes de
   // commande vides, et la saison basculait sur une source Texas sans contenu (cas réel PE27,
   // 17/12/2026 : 204 commandes à 0 ligne, la répartition ne trouvait plus rien).
+  // Colonnes de l'export Texas absentes (cas réel SS27, 17/12/2026 : export refait sans
+  // « Clé Langue+Gamme », « Montant… », « Référence commande client », « Soldé »).
+  const cols = texasClientMissingColumns(buffer);
+  const missingCols = cols?.missing ?? [];
+  const colList = (list: typeof missingCols) => list.map((c) => `« ${c.label} »`).join(", ");
   if (!lines.some((l) => Object.values(l.sizes || {}).some((q) => q > 0))) {
     const anyQ = lines.some((l) => l.quantities.some((q) => q > 0));
-    return {
-      imported,
-      errors: [
-        anyQ
-          ? "Les quantités n'ont pas pu être rangées par taille : la légende des gammes (en tête du fichier) ou les colonnes « Langue+Gamme », « Taille début », « Taille fin » sont absentes ou ne correspondent pas. Rien n'a été importé."
-          : "Aucune quantité dans les colonnes Q.1, Q.2… du fichier. Rien n'a été importé.",
-      ],
-    };
+    let msg: string;
+    if (!anyQ) {
+      msg = "Aucune quantité dans les colonnes Q.1, Q.2… du fichier.";
+    } else if (missingCols.length > 0) {
+      msg =
+        `Il manque ${missingCols.length > 1 ? "des colonnes" : "une colonne"} dans l'export Texas : ${colList(missingCols)}. ` +
+        "Refais l'export en les ajoutant (le plus simple : reprendre le modèle d'export qui avait servi pour FW26).";
+    } else if (cols?.noLegend) {
+      msg = "Le tableau des gammes de tailles (lignes en tête du fichier, sous « Total Q ») est absent de l'export Texas.";
+    } else {
+      msg = "Les quantités n'ont pas pu être rangées par taille : les gammes du fichier ne correspondent pas au tableau des gammes en tête.";
+    }
+    return { imported, errors: [`${msg} Rien n'a été importé.`] };
+  }
+  // Import possible, mais des informations seront perdues : on le dit.
+  const softMissing = missingCols.filter((c) => !c.blocking);
+  if (softMissing.length > 0) {
+    errors.push(
+      `Attention, colonnes absentes de l'export Texas : ${softMissing.map((c) => `« ${c.label} » (${c.role})`).join(", ")}. Les commandes sont importées sans ces informations.`
+    );
   }
 
   // Préchargement produits (réf|couleur).

@@ -317,6 +317,47 @@ const isTexasClientHeader = (cells: string[]): boolean =>
   cells.some((c) => c.includes("N° COMMANDE CLIENT") || c === "N° COMMANDE CLIENT") &&
   cells.some((c) => c.includes("CODE CLIENT") && c.includes("COMMANDE"));
 
+// Colonnes d'un export Texas « commande client » dont GestLog a besoin, au-delà de l'en-tête
+// minimal (réf, n° commande, code client). Libellés = ceux de l'export Texas, pour que
+// l'utilisateur sache exactement quoi cocher. `blocking` : sans elle, aucune quantité n'est
+// lisible (l'import est refusé) ; sinon l'import passe mais perd une information.
+export const TEXAS_CLIENT_COLUMNS: { label: string; match: (h: string) => boolean; blocking: boolean; role: string }[] = [
+  { label: "Coloris produit fini", match: (h) => h.includes("COLORIS"), blocking: true, role: "le coloris" },
+  { label: "Clé Langue+Gamme (Produit fini)", match: (h) => h.includes("LANGUE+GAMME"), blocking: true, role: "ranger les quantités par taille" },
+  { label: "Taille début (Produit fini)", match: (h) => h.includes("TAILLE DÉBUT") || h.includes("TAILLE DEBUT"), blocking: true, role: "ranger les quantités par taille" },
+  { label: "Taille fin (Produit fini)", match: (h) => h.includes("TAILLE FIN"), blocking: true, role: "ranger les quantités par taille" },
+  { label: "Montant commandé net total (Commande client)", match: (h) => h.includes("MONTANT COMMANDÉ NET TOTAL"), blocking: false, role: "le montant des commandes" },
+  { label: "Référence commande client (Commande client)", match: (h) => h.startsWith("RÉFÉRENCE COMMANDE CLIENT") || h.startsWith("REFERENCE COMMANDE CLIENT"), blocking: false, role: "le lien avec la commande TIO (catalogue)" },
+  { label: "Soldé (Commande client)", match: (h) => h.includes("SOLDÉ") && h.includes("COMMANDE CLIENT"), blocking: false, role: "savoir si la commande est soldée" },
+];
+
+// Colonnes attendues absentes de l'export Texas (vide si l'en-tête Texas n'est pas trouvé :
+// ce cas est déjà couvert par « Aucune ligne détectée »). `noLegend` : le tableau des gammes
+// en tête (code dans « Total Q », tailles dans Q.1…) est absent.
+export function texasClientMissingColumns(buffer: ArrayBuffer): {
+  missing: typeof TEXAS_CLIENT_COLUMNS;
+  noLegend: boolean;
+} | null {
+  for (const { grid } of eachSheet(buffer)) {
+    for (let r = 0; r < Math.min(grid.length, 10); r++) {
+      const header = (grid[r] || []).map(up);
+      if (!isTexasClientHeader(header)) continue;
+      const missing = TEXAS_CLIENT_COLUMNS.filter((c) => !header.some((h) => c.match(h)));
+      const cRef = header.indexOf("FICHE PRODUIT FINI");
+      const cLegend = header.indexOf("TOTAL Q");
+      let noLegend = true;
+      if (cLegend >= 0) {
+        for (let k = r + 1; k < grid.length; k++) {
+          if (norm(grid[k]?.[cRef])) break;
+          if (up(grid[k]?.[cLegend])) { noLegend = false; break; }
+        }
+      }
+      return { missing, noLegend };
+    }
+  }
+  return null;
+}
+
 export function parseTexasClientOrders(buffer: ArrayBuffer): TexasClientLine[] {
   for (const { grid } of eachSheet(buffer)) {
     let h = -1;
