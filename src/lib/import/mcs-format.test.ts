@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as XLSX from "xlsx";
-import { detectMcsFormat, parseMcsPackingList, groupReceptionsByOrder, texasClientMissingColumns } from "./mcs-format";
+import { detectMcsFormat, parseMcsPackingList, groupReceptionsByOrder, texasClientMissingColumns, decodeTexasSizesByGrid, parseTexasClientFile } from "./mcs-format";
 
 // Construit un classeur xlsx en mémoire à partir d'une matrice (une ligne = un tableau).
 function bufferFromRows(rows: (string | number | null)[][]): ArrayBuffer {
@@ -214,7 +214,8 @@ describe("commande client Texas — colonnes manquantes de l'export", () => {
       "Référence commande client (Commande client)",
       "Soldé (Commande client)",
     ]);
-    expect(r.missing.filter((c) => c.blocking).length).toBe(1);
+    // Format réduit : aucune n'est bloquante (tailles via la grille produit).
+    expect(r.missing.filter((c) => c.blocking).length).toBe(0);
   });
 
   it("ne signale rien sur un export complet", () => {
@@ -227,5 +228,47 @@ describe("commande client Texas — colonnes manquantes de l'export", () => {
   it("repère l'absence du tableau des gammes", () => {
     const buf = bufferFromRows([[...base, ...tail], ["S27", "REF1", "213", "111487", 6, 6, 0, 1, 1, "C1"]]);
     expect(texasClientMissingColumns(buf)!.noLegend).toBe(true);
+  });
+});
+
+describe("commande client Texas — format réduit : tailles via la grille produit", () => {
+  const legend = [
+    ["S", "M", "L", "XL", "2XL", "3XL", "4XL"],
+    ["44", "46", "48", "50", "52", "54", "56", "58", "60", "62"],
+    ["38", "40", "42", "44", "46", "48", "50", "52", "54"],
+    ["28", "29", "30", "31", "32", "33", "34", "36", "38", "40", "42", "44", "46"],
+  ];
+  const q = (vals: Record<number, number>) => Array.from({ length: 16 }, (_, i) => vals[i + 1] || 0);
+
+  it("grille produit confirmée par une gamme : lecture position par position", () => {
+    expect(decodeTexasSizesByGrid(q({ 2: 3, 4: 1 }), 1, 7, legend, ["S", "M", "L", "XL", "2XL", "3XL", "4XL"])).toEqual({ M: 3, XL: 1 });
+  });
+
+  it("plage décalée (Taille début = 2)", () => {
+    // Gamme VES 44…62, produit 46…62 : Q.2 = 46.
+    expect(decodeTexasSizesByGrid(q({ 2: 1, 3: 2 }), 2, 10, legend, ["46", "48", "50", "52", "54", "56", "58", "60", "62"])).toEqual({ "46": 1, "48": 2 });
+  });
+
+  it("grille GestLog incomplète (sans le 46) : gamme du fichier dont les tailles commandées sont connues", () => {
+    // Cas réel THSBLAZ_903/206 : Texas 2-10 (46…62), GestLog 48…62. Seule la gamme VES colle.
+    expect(decodeTexasSizesByGrid(q({ 3: 2, 4: 5, 10: 1 }), 2, 10, legend, ["48", "50", "52", "54", "56", "58", "60", "62"])).toEqual({ "48": 2, "50": 5, "62": 1 });
+  });
+
+  it("ambigu ou incompatible → null (ligne signalée, rien d'inventé)", () => {
+    expect(decodeTexasSizesByGrid(q({ 1: 1 }), 1, 3, legend, ["XS", "TU"])).toBeNull();
+    // Quantité hors de la plage du produit.
+    expect(decodeTexasSizesByGrid(q({ 9: 1 }), 1, 7, legend, ["S", "M", "L", "XL", "2XL", "3XL", "4XL"])).toBeNull();
+  });
+
+  it("le parseur expose Taille début / fin et le tableau des gammes", () => {
+    const buf = bufferFromRows([
+      ["Saison", "Fiche produit fini", "Coloris produit fini", "N° commande client", "Total Q", "Q. 1", "Q. 2", "Taille début(Produit fini)", "Taille fin(Produit fini)", "Code client(Commande client)"],
+      [" ", " ", " ", " ", "CAL", "S-M", "L-XL"],
+      ["S27", "REF1", "213-Chocolat", "111487", 6, 6, 0, 1, 2, "C1"],
+    ]);
+    const { lines, legend: lg } = parseTexasClientFile(buf);
+    expect(lg).toEqual([["S-M", "L-XL"]]);
+    expect(lines[0]).toMatchObject({ sizeStart: 1, sizeEnd: 2 });
+    expect(lines[0].sizes).toBeUndefined();
   });
 });

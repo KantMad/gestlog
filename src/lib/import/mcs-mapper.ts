@@ -7,8 +7,10 @@ import {
   type McsReceptionLine,
   pickReceptionSizes,
   parseMcsClientOrders,
-  parseTexasClientOrders,
+  parseTexasClientFile,
   texasClientMissingColumns,
+  decodeTexasSizesByGrid,
+  type TexasClientLine,
 } from "./mcs-format";
 import {
   loadColorEquivalences,
@@ -624,52 +626,33 @@ export async function importTexasClientOrders(
   seasonId: string,
   importLogId?: string
 ): Promise<ImportResult> {
-  const lines = parseTexasClientOrders(buffer);
+  const { lines, legend } = parseTexasClientFile(buffer);
   const errors: string[] = [];
   let imported = 0;
   if (lines.length === 0) {
     return { imported, errors: ["Aucune ligne détectée (format commande client Texas)."] };
   }
-  // Garde-fou : AUCUNE quantité lue → on n'écrit rien. Sinon on créait des en-têtes de
-  // commande vides, et la saison basculait sur une source Texas sans contenu (cas réel PE27,
-  // 17/12/2026 : 204 commandes à 0 ligne, la répartition ne trouvait plus rien).
   // Colonnes de l'export Texas absentes (cas réel SS27, 17/12/2026 : export refait sans
   // « Clé Langue+Gamme », « Montant… », « Référence commande client », « Soldé »).
   const cols = texasClientMissingColumns(buffer);
   const missingCols = cols?.missing ?? [];
-  const colList = (list: typeof missingCols) => list.map((c) => `« ${c.label} »`).join(", ");
-  if (!lines.some((l) => Object.values(l.sizes || {}).some((q) => q > 0))) {
-    const anyQ = lines.some((l) => l.quantities.some((q) => q > 0));
-    let msg: string;
-    if (!anyQ) {
-      msg = "Aucune quantité dans les colonnes Q.1, Q.2… du fichier.";
-    } else if (missingCols.length > 0) {
-      msg =
-        `Il manque ${missingCols.length > 1 ? "des colonnes" : "une colonne"} dans l'export Texas : ${colList(missingCols)}. ` +
-        "Refais l'export en les ajoutant (le plus simple : reprendre le modèle d'export qui avait servi pour FW26).";
-    } else if (cols?.noLegend) {
-      msg = "Le tableau des gammes de tailles (lignes en tête du fichier, sous « Total Q ») est absent de l'export Texas.";
-    } else {
-      msg = "Les quantités n'ont pas pu être rangées par taille : les gammes du fichier ne correspondent pas au tableau des gammes en tête.";
-    }
-    return { imported, errors: [`${msg} Rien n'a été importé.`] };
-  }
-  // Import possible, mais des informations seront perdues : on le dit.
-  const softMissing = missingCols.filter((c) => !c.blocking);
-  if (softMissing.length > 0) {
-    errors.push(
-      `Attention, colonnes absentes de l'export Texas : ${softMissing.map((c) => `« ${c.label} » (${c.role})`).join(", ")}. Les commandes sont importées sans ces informations.`
-    );
-  }
+  const isMissing = (label: string) => missingCols.some((c) => c.label.startsWith(label));
+  const hasAmount = !isMissing("Montant commandé net total");
+  const hasTioRef = !isMissing("Référence commande client");
+  const hasSold = !isMissing("Soldé");
 
-  // Préchargement produits (réf|couleur).
+  // Préchargement produits (réf|couleur) + grille de tailles (format réduit).
   const refs = [...new Set(lines.map((l) => l.reference))];
   const products = await prisma.product.findMany({
     where: { reference: { in: refs } },
-    select: { id: true, reference: true, color: true },
+    select: { id: true, reference: true, color: true, sizeScale: true },
   });
   const pmap = new Map<string, string>();
-  for (const p of products) pmap.set(`${p.reference}__${p.color}`, p.id);
+  const scaleById = new Map<string, string>();
+  for (const p of products) {
+    pmap.set(`${p.reference}__${p.color}`, p.id);
+    scaleById.set(p.id, p.sizeScale || "");
+  }
   const lookup = (ref: string, code: string): string | null => {
     const cands = [code];
     if (/^\d+$/.test(code)) cands.push(code.padStart(3, "0"), String(parseInt(code, 10)));
@@ -696,6 +679,73 @@ export async function importTexasClientOrders(
     if (id) pmap.set(`${ref}__${code}`, id);
     return id;
   };
+
+  // 1re passe, SANS RIEN ÉCRIRE : produit + tailles de chaque ligne. Format complet : tailles
+  // décodées par gamme (parseur). Format réduit (sans « Clé Langue+Gamme ») : tailles
+  // retrouvées avec la grille du produit (decodeTexasSizesByGrid).
+  const productIdOf = new Map<TexasClientLine, string | null>();
+  for (const l of lines) productIdOf.set(l, await resolveId(l.reference, l.colorCode));
+  const noScale = [...new Set([...productIdOf.values()].filter((id): id is string => !!id && !scaleById.has(id)))];
+  if (noScale.length) {
+    for (const p of await prisma.product.findMany({ where: { id: { in: noScale } }, select: { id: true, sizeScale: true } })) {
+      scaleById.set(p.id, p.sizeScale || "");
+    }
+  }
+  const sizesOf = new Map<TexasClientLine, Record<string, number>>();
+  const undecoded = new Map<string, number>();
+  let byGrid = 0;
+  for (const l of lines) {
+    if (l.sizes) {
+      sizesOf.set(l, l.sizes);
+      continue;
+    }
+    const pid = productIdOf.get(l);
+    if (!pid || !l.quantities.some((q) => q > 0)) continue;
+    const grid = (scaleById.get(pid) || "").split(",").map((x) => x.trim()).filter(Boolean);
+    const dec = decodeTexasSizesByGrid(l.quantities, l.sizeStart, l.sizeEnd, legend, grid);
+    if (dec) {
+      sizesOf.set(l, dec);
+      byGrid++;
+    } else {
+      const k = `${l.reference} / ${l.colorCode}`;
+      undecoded.set(k, (undecoded.get(k) || 0) + 1);
+    }
+  }
+
+  // Garde-fou : AUCUNE quantité rangée par taille → on n'écrit rien. Sinon on créait des
+  // en-têtes de commande vides, et la saison basculait sur une source Texas sans contenu
+  // (cas réel PE27, 17/12/2026 : 204 commandes à 0 ligne, la répartition ne trouvait rien).
+  if (![...sizesOf.values()].some((sz) => Object.values(sz).some((q) => q > 0))) {
+    const anyQ = lines.some((l) => l.quantities.some((q) => q > 0));
+    const blocking = missingCols.filter((c) => c.blocking);
+    let msg: string;
+    if (!anyQ) {
+      msg = "Aucune quantité dans les colonnes Q.1, Q.2… du fichier.";
+    } else if (blocking.length > 0) {
+      msg =
+        `Il manque ${blocking.length > 1 ? "des colonnes" : "une colonne"} dans l'export Texas : ${blocking.map((c) => `« ${c.label} »`).join(", ")}. ` +
+        "Refais l'export en les ajoutant (le plus simple : reprendre le modèle d'export qui avait servi pour FW26).";
+    } else if (cols?.noLegend) {
+      msg = "Le tableau des gammes de tailles (lignes en tête du fichier, sous « Total Q ») est absent de l'export Texas.";
+    } else if (productIdOf.size > 0 && [...productIdOf.values()].every((id) => !id)) {
+      msg = "Aucun produit du fichier n'existe dans GestLog.";
+    } else {
+      msg = "Les quantités n'ont pas pu être rangées par taille (gammes du fichier et grilles de tailles des produits incompatibles).";
+    }
+    return { imported, errors: [`${msg} Rien n'a été importé.`] };
+  }
+  // Import possible, mais des informations manquent : on le dit.
+  const softMissing = missingCols.filter((c) => !c.blocking);
+  if (softMissing.length > 0) {
+    errors.push(
+      `Export Texas réduit — colonnes absentes : ${softMissing.map((c) => `« ${c.label} » (${c.role})`).join(", ")}.` +
+        (!hasAmount || !hasTioRef || !hasSold ? " Les informations déjà connues pour ces commandes (montant, lien TIO, soldée) sont conservées ; une nouvelle commande les aura vides." : "")
+    );
+  }
+  for (const [k, c] of [...undecoded.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30)) {
+    errors.push(`Tailles non retrouvées : ${k} (${c} ligne${c > 1 ? "s" : ""}) — grille de tailles du produit à vérifier dans GestLog.`);
+  }
+  if (byGrid > 0) console.info(`[texas-orders] ${byGrid} lignes décodées via la grille produit (format réduit)`);
 
   // Clients distincts (upsert par code SANS écraser le nom existant) + ClientSeason.
   const clientIdByCode = new Map<string, string>();
@@ -765,13 +815,14 @@ export async function importTexasClientOrders(
     const catalogId = tioOrderNumber ? catalogByTioRef.get(tioOrderNumber) ?? undefined : undefined;
     const clientOrder = await prisma.clientOrder.upsert({
       where: { orderNumber_seasonId: { orderNumber, seasonId } },
+      // Colonne absente de l'export (format réduit) → on ne touche pas à l'info existante.
       update: {
         clientId,
         source: "TEXAS",
-        status: sold ? "SOLDEE" : "EN_COURS",
-        totalAmount: orderAmount,
+        ...(hasSold ? { status: sold ? "SOLDEE" : "EN_COURS" } : {}),
+        ...(hasAmount ? { totalAmount: orderAmount } : {}),
         importLogId,
-        tioOrderNumber,
+        ...(hasTioRef ? { tioOrderNumber } : {}),
         ...(catalogId ? { catalogId } : {}),
       },
       create: {
@@ -790,14 +841,14 @@ export async function importTexasClientOrders(
     // Agrège les quantités par produit (via line.sizes décodées par gamme).
     const byProduct = new Map<string, Record<string, number>>();
     for (const row of rows) {
-      const productId = await resolveId(row.reference, row.colorCode);
+      const productId = productIdOf.get(row) ?? null;
       if (!productId) {
         const k = `${row.reference} / ${row.colorCode}${row.colorName ? ` (${row.colorName})` : ""}`;
         missing.set(k, (missing.get(k) || 0) + 1);
         continue;
       }
       const acc = byProduct.get(productId) || {};
-      for (const [size, q] of Object.entries(row.sizes || {})) if (q > 0) acc[size] = (acc[size] || 0) + q;
+      for (const [size, q] of Object.entries(sizesOf.get(row) || {})) if (q > 0) acc[size] = (acc[size] || 0) + q;
       byProduct.set(productId, acc);
     }
 
@@ -808,14 +859,17 @@ export async function importTexasClientOrders(
     // Préserve annulations (soldes) déjà saisies au ré-import.
     const existing = await prisma.clientOrderLine.findMany({
       where: { clientOrderId: clientOrder.id },
-      select: { productId: true, cancelledBySize: true, cancelledTotal: true, cancelledAt: true, cancelledBy: true },
+      select: { productId: true, amount: true, cancelledBySize: true, cancelledTotal: true, cancelledAt: true, cancelledBy: true },
     });
     const cancMap = new Map(existing.map((e) => [e.productId, e]));
 
     const data = entries.map(([productId, q]) => {
       const c = cancMap.get(productId);
       const lineQty = sumQuantities(q);
-      const amount = totalQty > 0 ? Math.round(((orderAmount * lineQty) / totalQty) * 100) / 100 : 0;
+      // Sans colonne montant (format réduit) : on garde le montant déjà connu de la ligne.
+      const amount = !hasAmount
+        ? c?.amount ?? 0
+        : totalQty > 0 ? Math.round(((orderAmount * lineQty) / totalQty) * 100) / 100 : 0;
       return {
         clientOrderId: clientOrder.id,
         productId,

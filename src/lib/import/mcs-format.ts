@@ -309,6 +309,11 @@ export interface TexasClientLine {
   quantities: number[];
   sizes?: Record<string, number>;
   sizeScale?: string;
+  // Positions (1-based, dans Q.1…Q.16) de la 1re et de la dernière taille du produit, lues
+  // dans « Taille début / Taille fin ». Sert au décodage par grille produit quand l'export
+  // n'a pas la colonne « Clé Langue+Gamme » (format réduit, cf. decodeTexasSizesByGrid).
+  sizeStart?: number;
+  sizeEnd?: number;
 }
 
 // En-tête Texas : réf produit + n° commande client + code client (Commande client).
@@ -323,7 +328,8 @@ const isTexasClientHeader = (cells: string[]): boolean =>
 // lisible (l'import est refusé) ; sinon l'import passe mais perd une information.
 export const TEXAS_CLIENT_COLUMNS: { label: string; match: (h: string) => boolean; blocking: boolean; role: string }[] = [
   { label: "Coloris produit fini", match: (h) => h.includes("COLORIS"), blocking: true, role: "le coloris" },
-  { label: "Clé Langue+Gamme (Produit fini)", match: (h) => h.includes("LANGUE+GAMME"), blocking: true, role: "ranger les quantités par taille" },
+  // Non bloquante : sans elle, tailles retrouvées via la grille produit (decodeTexasSizesByGrid).
+  { label: "Clé Langue+Gamme (Produit fini)", match: (h) => h.includes("LANGUE+GAMME"), blocking: false, role: "tailles retrouvées avec la grille de tailles du produit dans GestLog" },
   { label: "Taille début (Produit fini)", match: (h) => h.includes("TAILLE DÉBUT") || h.includes("TAILLE DEBUT"), blocking: true, role: "ranger les quantités par taille" },
   { label: "Taille fin (Produit fini)", match: (h) => h.includes("TAILLE FIN"), blocking: true, role: "ranger les quantités par taille" },
   { label: "Montant commandé net total (Commande client)", match: (h) => h.includes("MONTANT COMMANDÉ NET TOTAL"), blocking: false, role: "le montant des commandes" },
@@ -359,6 +365,12 @@ export function texasClientMissingColumns(buffer: ArrayBuffer): {
 }
 
 export function parseTexasClientOrders(buffer: ArrayBuffer): TexasClientLine[] {
+  return parseTexasClientFile(buffer).lines;
+}
+
+// Comme parseTexasClientOrders, avec en plus le tableau des gammes (lignes en tête : une
+// gamme = liste des tailles des positions Q.1, Q.2…), nécessaire au format réduit.
+export function parseTexasClientFile(buffer: ArrayBuffer): { lines: TexasClientLine[]; legend: string[][] } {
   for (const { grid } of eachSheet(buffer)) {
     let h = -1;
     for (let r = 0; r < Math.min(grid.length, 10); r++) {
@@ -431,6 +443,9 @@ export function parseTexasClientOrders(buffer: ArrayBuffer): TexasClientLine[] {
         }
       }
 
+      const debPos = cDeb >= 0 ? parseInt(String(row[cDeb]), 10) : NaN;
+      const finPos = cFin >= 0 ? parseInt(String(row[cFin]), 10) : NaN;
+
       const amtRaw = cAmount >= 0 ? row[cAmount] : 0;
       const amount = typeof amtRaw === "number" ? amtRaw : parseFloat(String(amtRaw || "0").replace(",", ".")) || 0;
 
@@ -447,11 +462,62 @@ export function parseTexasClientOrders(buffer: ArrayBuffer): TexasClientLine[] {
         quantities,
         ...(sizes ? { sizes } : {}),
         ...(sizeScale ? { sizeScale } : {}),
+        ...(debPos >= 1 && finPos >= debPos ? { sizeStart: debPos, sizeEnd: finPos } : {}),
       });
     }
-    if (lines.length) return lines;
+    if (lines.length) return { lines, legend: [...legend.values()] };
   }
-  return [];
+  return { lines: [], legend: [] };
+}
+
+// Format RÉDUIT (export Texas sans « Clé Langue+Gamme ») : on ne sait pas quelle gamme du
+// tableau en tête s'applique à la ligne. On retrouve les tailles avec la grille du produit
+// dans GestLog (`productSizes`, = Product.sizeScale), les quantités étant aux positions
+// ABSOLUES Q.<Taille début>…Q.<Taille fin> :
+//  1. grille produit de même longueur que la plage, et qu'une gamme du fichier confirme
+//     (sa tranche début…fin == grille) → lecture position par position ;
+//  2. sinon, gammes du fichier dont chaque taille commandée existe dans la grille produit :
+//     si elles donnent toutes la même lecture → on la prend (ex. grille GestLog sans le 46
+//     alors que Texas l'a : les quantités, elles, sont sur des tailles connues) ;
+//  3. sinon grille de même longueur (sans confirmation du tableau des gammes) ;
+//  4. sinon null : lecture impossible, la ligne est signalée.
+// Validé sur FW26 (export complet) : 8 364 lignes sur 8 364 identiques au décodage par gamme.
+export function decodeTexasSizesByGrid(
+  quantities: number[],
+  sizeStart: number | undefined,
+  sizeEnd: number | undefined,
+  legend: string[][],
+  productSizes: string[]
+): Record<string, number> | null {
+  if (!sizeStart || !sizeEnd || sizeEnd < sizeStart || productSizes.length === 0) return null;
+  const positions: number[] = [];
+  for (let p = sizeStart; p <= sizeEnd; p++) if ((quantities[p - 1] || 0) > 0) positions.push(p);
+  // Quantité en dehors de la plage du produit : lecture non fiable.
+  if (quantities.some((q, i) => q > 0 && (i + 1 < sizeStart || i + 1 > sizeEnd))) return null;
+  if (positions.length === 0) return {};
+  const byGrid = (): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const p of positions) out[productSizes[p - sizeStart]] = quantities[p - 1];
+    return out;
+  };
+  const sameLength = productSizes.length === sizeEnd - sizeStart + 1;
+  const gridKey = productSizes.join(",");
+  const fits = legend.filter((g) => g.length >= sizeEnd);
+  if (sameLength && fits.some((g) => g.slice(sizeStart - 1, sizeEnd).join(",") === gridKey)) return byGrid();
+
+  const known = new Set(productSizes);
+  const reads = fits
+    .filter((g) => positions.every((p) => known.has(g[p - 1])))
+    .map((g) => {
+      const out: Record<string, number> = {};
+      for (const p of positions) out[g[p - 1]] = quantities[p - 1];
+      return out;
+    });
+  if (reads.length > 0) {
+    const k = JSON.stringify(reads[0]);
+    if (reads.every((r) => JSON.stringify(r) === k)) return reads[0];
+  }
+  return sameLength ? byGrid() : null;
 }
 
 // ---------------------------------------------------------------- Packing List

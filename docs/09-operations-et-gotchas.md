@@ -440,3 +440,12 @@ répartition **validée deux fois** compte **deux fois** et fait disparaître du
   bloquante absente → import refusé en **nommant** les colonnes à ajouter ; colonne non
   bloquante absente → import fait, avec un avertissement qui dit l'information perdue.
   Modèle d'export de référence : celui de FW26 (« FW26 COMMANDES CLIENTS TEXAS GESTLOG »).
+  **Format réduit accepté (18/12/2026)** : sans « Clé Langue+Gamme », les tailles sont
+  retrouvées avec la **grille de tailles du produit dans GestLog** (`decodeTexasSizesByGrid`,
+  quantités aux positions absolues Q.<Taille début>…Q.<Taille fin>, tranche confirmée par le
+  tableau des gammes en tête ; repli sur les gammes dont toutes les tailles commandées sont
+  dans la grille). Validé : FW26 = 8 364/8 364 lignes identiques au décodage par gamme ;
+  SS27 = 7 856/7 856 lignes, 79 405 pièces (= colonne « Total Q »). Les colonnes manquantes
+  (montant, lien TIO, soldé) ne sont **pas écrasées** sur les commandes déjà connues ; une
+  ligne indécodable est signalée « Tailles non retrouvées » (grille produit à corriger).
+  Seules « Coloris », « Taille début » et « Taille fin » restent bloquantes.
