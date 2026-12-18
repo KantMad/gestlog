@@ -338,6 +338,16 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
   ligne par boutique × produit/couleur × taille allouée, quantités hand-éditées incluses).
   Les EAN viennent de `ProductSizeEan` (`eansByProduct` dans la réponse `simulate`) ; une taille
   sans EAN sort en `MANQUANT_…` avec un avertissement. L'export xlsx classique reste dispo.
+- **Répartition — export « Pièces non réparties »** (18/12/2026) : bouton *Pièces non réparties*
+  → xlsx de ce qui reste chez le fournisseur = **disponible** (`availableByProduct` : reçu −
+  échantillons − déjà réparti ailleurs ; en base production : le prévu prod) **− réparti** dans
+  la simulation en cours (ajustements manuels compris). Onglets « Synthèse par produit » (tailles
+  en colonnes) et « Détail par taille » (Fournisseur, Référence, Couleur, Libellé, Taille, EAN,
+  Disponible/Prévu prod, Réparti, Non réparti). Filtre **fournisseurs** du périmètre d'export
+  appliqué (pas le filtre boutiques). Inclut les produits reçus que **personne n'a commandés** :
+  `simulate` renvoie `productInfoById` (fiche de tout produit disponible) et leurs EAN.
+  Logique : `src/lib/allocation/leftover.ts` (+ tests). Écran simulation uniquement (pas sur une
+  session déjà validée).
 - **Saison Réassort (sentinelle)** : les commandes de réassort sont routées vers une saison
   dédiée par `/api/sync/orders` (cf. [`04`](04-sources-et-n8n.md)).
 - **Lien BL/FAC ↔ commande TIO** : via le **nom de fichier** (`IS-xxx`) →

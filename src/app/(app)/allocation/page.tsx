@@ -48,9 +48,11 @@ import {
   PackagePlus,
   Factory,
   Trash2,
+  PackageX,
 } from "lucide-react";
 import { cn, sumQuantities, formatNumber, type SizeQuantities } from "@/lib/utils";
 import { distributeSurplus as distributeSurplusRule } from "@/lib/allocation/surplus";
+import { buildLeftoverRows, summarizeLeftover, type LeftoverProductInfo } from "@/lib/allocation/leftover";
 import Link from "next/link";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -1174,6 +1176,9 @@ export default function AllocationPage() {
     Record<string, SizeQuantities>
   >({});
   const [eansByProduct, setEansByProduct] = useState<Record<string, Record<string, string>>>({});
+  // Fiche de chaque produit disponible (y compris ceux qu'aucune boutique n'a commandés) :
+  // export « Pièces non réparties ».
+  const [productInfoById, setProductInfoById] = useState<Record<string, LeftoverProductInfo>>({});
   const [rankingByClient, setRankingByClient] = useState<Record<string, number>>({});
   const [excludedSizesByClient, setExcludedSizesByClient] = useState<Record<string, string[]>>({});
   const [sampledByProduct, setSampledByProduct] = useState<Record<string, SizeQuantities>>({});
@@ -1302,6 +1307,7 @@ export default function AllocationPage() {
       setAvailableByProduct(s.availableByProduct || {});
       setAllocatedElsewhereByProduct(s.allocatedElsewhereByProduct || {});
       setEansByProduct(s.eansByProduct || {});
+      setProductInfoById(s.productInfoById || {});
       setRankingByClient(s.rankingByClient || {});
       setExcludedSizesByClient(s.excludedSizesByClient || {});
       setSampledByProduct(s.sampledByProduct || {});
@@ -1399,6 +1405,7 @@ export default function AllocationPage() {
           availableByProduct,
           allocatedElsewhereByProduct,
           eansByProduct,
+          productInfoById,
           rankingByClient,
           excludedSizesByClient,
           sampledByProduct,
@@ -1446,6 +1453,7 @@ export default function AllocationPage() {
     availableByProduct,
     allocatedElsewhereByProduct,
     eansByProduct,
+    productInfoById,
     rankingByClient,
     excludedSizesByClient,
     sampledByProduct,
@@ -1637,6 +1645,7 @@ export default function AllocationPage() {
       setAvailableByProduct(data.availableByProduct || {});
       setAllocatedElsewhereByProduct(data.allocatedElsewhereByProduct || {});
       setEansByProduct(data.eansByProduct || {});
+      setProductInfoById(data.productInfoById || {});
       setSupplierIdsByProduct(data.supplierIdsByProduct || {});
       setAddableProducts(data.addableProducts || []);
       setCatalogIdByOrder(data.catalogIdByOrder || {});
@@ -2135,6 +2144,91 @@ export default function AllocationPage() {
     return out;
   }, [lines, stockBase]);
 
+  // Export « Pièces non réparties » : ce qui reste chez le fournisseur après la répartition
+  // (disponible − réparti), par fournisseur / produit / taille, avec l'EAN. Le filtre
+  // fournisseur de l'export (même sélecteur que l'export EAN) s'applique ; le filtre boutique
+  // non (une pièce non répartie n'appartient à aucune boutique).
+  const exportLeftoverFile = () => {
+    const allocatedByProduct: Record<string, SizeQuantities> = {};
+    for (const l of lines) {
+      if (l.status === "ANNULE") continue;
+      const u = (allocatedByProduct[l.productId] ||= {});
+      for (const [sz, q] of Object.entries(l.allocated)) u[sz] = (u[sz] || 0) + q;
+    }
+    // Fiche produit : réponse serveur, sinon reprise des lignes (simulation restaurée).
+    const products: Record<string, LeftoverProductInfo> = { ...productInfoById };
+    for (const l of lines) {
+      if (!products[l.productId]) {
+        products[l.productId] = {
+          reference: l.productReference,
+          color: l.productColor,
+          colorLabel: l.productColorLabel || null,
+          sizeScale: l.sizeScale.join(","),
+        };
+      }
+    }
+    const supplierName = new Map(suppliers.map((x) => [x.id, x.name]));
+    const supplierNamesByProduct: Record<string, string[]> = {};
+    for (const [pid, ids] of Object.entries(supplierIdsByProduct)) {
+      supplierNamesByProduct[pid] = ids.map((id) => supplierName.get(id) || id);
+    }
+    const rows = buildLeftoverRows({
+      available: stockBase,
+      allocatedByProduct,
+      products,
+      eansByProduct,
+      supplierNamesByProduct,
+      keepProduct:
+        exportSuppliers.length > 0
+          ? (pid) => (supplierIdsByProduct[pid] || []).some((x) => exportSuppliers.includes(x))
+          : undefined,
+    });
+    if (rows.length === 0) {
+      toast.info("Aucune pièce non répartie", {
+        description: exportSuppliers.length
+          ? "Tout le disponible des fournisseurs choisis est réparti."
+          : "Tout le disponible est réparti.",
+      });
+      return;
+    }
+    const availLabel = simBase === "PRODUCTION" ? "Prévu prod" : "Disponible";
+    const detail = rows.map((r) => ({
+      Fournisseur: r.supplier,
+      Référence: r.reference,
+      Couleur: r.color,
+      "Libellé couleur": r.colorLabel,
+      Taille: r.size,
+      EAN: r.ean,
+      [availLabel]: r.available,
+      Réparti: r.allocated,
+      "Non réparti": r.leftover,
+    }));
+    const summary = summarizeLeftover(rows);
+    const allSizes: string[] = [];
+    for (const r of rows) if (!allSizes.includes(r.size)) allSizes.push(r.size);
+    const synth = summary.map((p) => {
+      const row: Record<string, string | number> = {
+        Fournisseur: p.supplier,
+        Référence: p.reference,
+        Couleur: p.color,
+        "Libellé couleur": p.colorLabel,
+      };
+      for (const sz of allSizes) row[sz] = p.bySize[sz] || "";
+      row["Total non réparti"] = p.total;
+      return row;
+    });
+    const total = rows.reduce((a, r) => a + r.leftover, 0);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(synth), "Synthèse par produit");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detail), "Détail par taille");
+    const supTag =
+      exportSuppliers.length === 1 ? `_${(supplierName.get(exportSuppliers[0]) || "").replace(/[^\w-]+/g, "")}` : "";
+    XLSX.writeFile(wb, `pieces_non_reparties_${activeSeason?.name || ""}${supTag}.xlsx`);
+    toast.success(`${formatNumber(total)} pièce(s) non répartie(s) exportée(s)`, {
+      description: `${summary.length} produit(s)${simBase === "PRODUCTION" ? " — base : production prévue" : ""}`,
+    });
+  };
+
   const visibleLines = (
     receptionFilter === "all"
       ? lines
@@ -2264,6 +2358,16 @@ export default function AllocationPage() {
                     {exportLines.length < lines.length
                       ? `Export EAN (${formatNumber(exportLines.length)})`
                       : "Export EAN"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportLeftoverFile}
+                    className="gap-2"
+                    title="Excel des pièces laissées au fournisseur : disponible non réparti, par produit et par taille (filtre fournisseur de l'export appliqué)"
+                  >
+                    <PackageX className="h-4 w-4" />
+                    Pièces non réparties
                   </Button>
                   <Button
                     size="sm"

@@ -651,6 +651,22 @@ export async function POST(request: NextRequest) {
         : [];
     }
 
+    // Fiche des produits DISPONIBLES qu'aucune ligne de demande ne porte (reçus / prévus prod
+    // mais commandés par aucune boutique) : nécessaire à l'export « Pièces non réparties »,
+    // qui doit lister tout ce qui reste chez le fournisseur.
+    const productInfoById: Record<string, { reference: string; color: string; colorLabel: string | null; sizeScale: string }> = {};
+    for (const [pid, p] of productMap) productInfoById[pid] = p;
+    const extraIds = [...available.keys()].filter((pid) => !productMap.has(pid) && sumQuantities(available.get(pid) || {}) > 0);
+    if (extraIds.length) {
+      for (const p of await prisma.product.findMany({
+        where: { id: { in: extraIds } },
+        select: { id: true, reference: true, color: true, colorLabel: true, sizeScale: true },
+      })) {
+        productInfoById[p.id] = { reference: p.reference, color: p.color, colorLabel: p.colorLabel, sizeScale: p.sizeScale };
+        uniqueRefs.add(p.reference);
+      }
+    }
+
     // EAN par produit et par taille (pour l'export « EAN / quantité »).
     const refs = [...uniqueRefs];
     const eanRows = refs.length
@@ -662,7 +678,7 @@ export async function POST(request: NextRequest) {
     const eanByKey = new Map<string, string>();
     for (const e of eanRows) eanByKey.set(`${e.reference}__${e.color}__${e.size}`, e.ean);
     const eansByProduct: Record<string, Record<string, string>> = {};
-    for (const [productId, p] of productMap) {
+    for (const [productId, p] of Object.entries(productInfoById)) {
       const sizes = parseSizeScale(p.sizeScale);
       const m: Record<string, string> = {};
       for (const size of sizes) {
@@ -686,6 +702,7 @@ export async function POST(request: NextRequest) {
       // Déjà réparti dans d'AUTRES répartitions validées → déduit du disponible.
       allocatedElsewhereByProduct: allocatedByProduct,
       eansByProduct,
+      productInfoById,
       supplierIdsByProduct,
       addableProducts,
       catalogIdByOrder,
