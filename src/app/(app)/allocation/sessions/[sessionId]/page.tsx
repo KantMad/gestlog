@@ -18,7 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ArrowLeft, Search, Users, Package, ArrowDown, CheckCircle, Pencil, Barcode, X, Tag, PackageX } from "lucide-react";
+import { ArrowLeft, Search, Users, Package, ArrowDown, CheckCircle, Pencil, Barcode, X, Tag, PackageX, Store } from "lucide-react";
 import { cn, sumQuantities, formatNumber, type SizeQuantities } from "@/lib/utils";
 import {
   Select,
@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { leftoverSheets, type LeftoverRow } from "@/lib/allocation/leftover";
+import { buildByStoreSheets } from "@/lib/allocation/by-store";
 
 interface SessionLine {
   id: string;
@@ -321,6 +322,29 @@ export default function AllocationSessionDetailPage({
     }
   };
 
+  // Export PAR BOUTIQUE : un onglet récapitulatif + un onglet par boutique avec ce qui lui
+  // a été réparti (taille par taille, EAN). Périmètre d'export (fournisseurs / boutiques) appliqué.
+  const exportByStoreFile = () => {
+    const { sheets, storeCount, total, missingEans } = buildByStoreSheets(exportLines, eansByProduct);
+    if (storeCount === 0) {
+      toast.error("Aucune quantité allouée à exporter", {
+        description:
+          exportSuppliers.length || exportClients.length
+            ? "Le périmètre choisi ne contient aucune ligne allouée."
+            : undefined,
+      });
+      return;
+    }
+    const wb = XLSX.utils.book_new();
+    for (const sh of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sh.rows), sh.name);
+    const jour = session ? new Date(session.sessionDate).toISOString().slice(0, 10) : "";
+    XLSX.writeFile(wb, `repartition_par_boutique_${session?.seasonName || ""}_${jour}.xlsx`);
+    toast.success(`${storeCount} boutique(s), ${formatNumber(total)} pièce(s) exportée(s)`);
+    if (missingEans > 0) {
+      toast.warning(`${missingEans} ligne(s) sans EAN au référentiel (marquées « MANQUANT_… »)`);
+    }
+  };
+
   // Pièces NON RÉPARTIES (laissées au fournisseur) de cette répartition — calculées par le
   // serveur (cf. /api/allocation/sessions/[id]/leftover) : sur une répartition validée, c'est
   // ce qui reste chez le fournisseur AUJOURD'HUI (les autres répartitions validées sont
@@ -422,6 +446,16 @@ export default function AllocationSessionDetailPage({
                     {exportLines.length < lines.length
                       ? `Export EAN (${formatNumber(exportLines.length)})`
                       : "Export EAN"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportByStoreFile}
+                    className="gap-2"
+                    title="Excel avec un onglet par boutique : ce qui lui a été réparti (référence, couleur, taille, EAN, quantité), plus un récapitulatif"
+                  >
+                    <Store className="h-4 w-4" />
+                    Export par boutique
                   </Button>
                   {(session?.status === "VALIDATED" || session?.status === "PREVISIONNEL") && (
                     <Button

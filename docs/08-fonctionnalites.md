@@ -338,6 +338,13 @@ sont gérés par écran (cf. [`05-authentification.md`](05-authentification.md))
   ligne par boutique × produit/couleur × taille allouée, quantités hand-éditées incluses).
   Les EAN viennent de `ProductSizeEan` (`eansByProduct` dans la réponse `simulate`) ; une taille
   sans EAN sort en `MANQUANT_…` avec un avertissement. L'export xlsx classique reste dispo.
+- **Répartition — « Export par boutique »** (18/12/2026) : sur le détail d'une répartition
+  enregistrée (Historique), xlsx avec un onglet **Récapitulatif** (boutique, code, nb
+  références × couleurs, pièces, total) puis **un onglet par boutique** (Référence, Couleur,
+  Libellé, Taille, EAN, Quantité, ligne TOTAL). Lignes ANNULE et à zéro exclues ; périmètre
+  d'export (fournisseurs / boutiques) appliqué ; EAN absent → `MANQUANT_…`. Calcul côté écran
+  sur les lignes de la session : `src/lib/allocation/by-store.ts` (+ tests), noms d'onglet via
+  `safeSheetName`.
 - **Répartition — export « Pièces non réparties »** (18/12/2026) : bouton *Pièces non réparties*
   → xlsx de ce qui reste chez le fournisseur = **disponible** (`availableByProduct` : reçu −
   échantillons − déjà réparti ailleurs ; en base production : le prévu prod) **− réparti** dans

@@ -904,6 +904,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "Les sessions sont rattachées à la **saison**, pas à toi : tes collègues qui ont accès à la Répartition voient les mêmes.",
               "Le bouton **Export EAN** y régénère le fichier EAN/quantité **quand tu veux**, même longtemps après la validation. Tu peux le limiter à certains **fournisseurs** et/ou certaines **boutiques** — exactement comme pendant la simulation.",
               "Le bouton **Pièces non réparties** y sort aussi l'Excel de ce qui reste **chez le fournisseur** pour les produits de la répartition. Sur une répartition validée, les pièces réparties depuis dans d'autres répartitions sont déduites : c'est l'état **d'aujourd'hui**. Sur une répartition prod, c'est le prévu du fichier moins ce qui est réparti.",
+              "Le bouton **Export par boutique** sort un Excel avec **un onglet par boutique** : ce qui lui a été réparti (référence, couleur, taille, EAN, quantité, et un total), plus un onglet **Récapitulatif** des pièces par boutique. Le périmètre d'export (fournisseurs / boutiques) s'applique.",
             ],
             tip: "Filtrer l'export d'une session validée est **sans danger** : la répartition est figée, seul le contenu du fichier change. Ne cherche pas à obtenir le même résultat en relançant une simulation sur quelques boutiques — là, le stock serait partagé entre ces seules boutiques et les quantités seraient fausses. ⚠️",
           },
