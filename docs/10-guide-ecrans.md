@@ -59,7 +59,7 @@ filtrage par droits (groupe vide masqué, groupe à un seul écran aplati) sont 
 | **WooCommerce** (+ **Brevo**) | site MCS | Ventes **BtoC** + marketing VIP | Sync Woo (n8n) → tables `Btoc*` ; VIP poussés vers Brevo. |
 
 **Règle de lecture B2B (essentielle) :** une saison peut contenir des commandes TIO **et**
-Texas. Tous les écrans B2B agrégés lisent **Texas si la saison en a, sinon TIO** (repli),
+Texas. Tous les écrans B2B agrégés lisent **Texas si la saison a des commandes Texas avec des lignes, sinon TIO** (repli),
 via `resolveOrderSource(seasonId)` / `resolveOrderSourceBySeasonName` (`src/lib/order-source.ts`).
 Détail : [`08-fonctionnalites.md`](08-fonctionnalites.md).
 

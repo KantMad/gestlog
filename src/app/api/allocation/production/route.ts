@@ -107,6 +107,13 @@ export async function POST(request: NextRequest) {
       ? await prisma.user.findUnique({ where: { id: session.uid }, select: { name: true } })
       : null;
 
+    // Même fichier réimporté (même nom, même saison) : on REMPLACE la version précédente si
+    // aucune répartition prod ne s'en sert — sinon la liste se remplit de doublons. Une
+    // version utilisée est conservée (la répartition prod pointe dessus).
+    await prisma.productionForecast.deleteMany({
+      where: { seasonId, name, sessions: { none: {} } },
+    });
+
     const forecast = await prisma.productionForecast.create({
       data: {
         seasonId,

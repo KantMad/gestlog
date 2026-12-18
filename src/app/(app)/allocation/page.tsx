@@ -1647,6 +1647,11 @@ export default function AllocationPage() {
       setSimForecast(data.productionForecast || null);
       setProductionComparison(data.productionComparison || null);
       setProductionSession(data.productionSession || null);
+      // Aucune ligne : l'encart des avertissements n'est pas affiché → on les montre ici.
+      if ((data.lines || []).length === 0 && (data.warnings || []).length > 0) {
+        toast.warning("Aucune ligne à répartir", { description: data.warnings.join(" · "), duration: 15000 });
+        return;
+      }
       toast.success(imported ? "Répartition reprise du fichier" : "Simulation terminée", {
         description: imported
           ? `${data.lines?.length || 0} ligne(s) — l'alloué vient du fichier, aucun recalcul`

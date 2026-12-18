@@ -317,6 +317,21 @@ export async function POST(request: NextRequest) {
     // reste (commandes, reçus, EAN, rangs…) est chargé normalement ci-dessus → la réponse a
     // exactement la même forme qu'une simulation et l'écran ne fait aucune différence.
     const importWarnings: string[] = [];
+    // Base PRODUCTION sans aucune commande en face : on dit pourquoi au lieu de « 0 ligne ».
+    if (production && demands.length === 0) {
+      const otherSource = orderSource === "TEXAS" ? "TIO" : "TEXAS";
+      const inOther = await prisma.clientOrderLine.count({
+        where: {
+          productId: { in: [...production.qty.keys()] },
+          clientOrder: { seasonId, source: otherSource },
+        },
+      });
+      importWarnings.push(
+        inOther > 0
+          ? `Aucune commande ${orderSource} de la saison ne contient les produits du fichier de prod (elles sont dans les commandes ${otherSource}, qui ne sont pas la source active de la saison).`
+          : `Aucune commande client de la saison ne contient les produits du fichier de prod${effectiveOrderType !== "ALL" ? " (vérifie aussi le filtre « Type de commande »)" : ""}.`
+      );
+    }
     // Produits qu'on PEUT ajouter à une reprise (reçus + demandés + même fournisseur, absents
     // du fichier) → alimente le sélecteur « + Ajouter un produit reçu ». Vide hors reprise.
     let addableProducts: {

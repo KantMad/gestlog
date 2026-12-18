@@ -423,3 +423,13 @@ répartition **validée deux fois** compte **deux fois** et fait disparaître du
   exercer l'app authentifiée** ici (et s'est révélé non fonctionnel). **Vérifier plutôt
   par : `npm run build` + déploiement + test réel** (sur le domaine / la PWA), ou par des
   requêtes ciblées (`curl`, script `pg`). Ne pas promettre une vérif visuelle locale.
+- **Import Texas sans quantités = saison vidée (incident PE27, 17/12/2026).** Le fichier
+  « SS27 COMMANDES CLIENTS 261217.xlsx » importé en commandes Texas a donné **204 en-têtes de
+  commande sans aucune ligne** (aucune quantité rangée par taille, montants à 0, et 0 erreur
+  signalée). Comme `resolveOrderSource` basculait sur Texas dès **une** commande Texas, toute
+  la saison PE27 lisait une source vide : la répartition sur la production prévue affichait
+  « 0 ligne ». Corrigé deux fois : `resolveOrderSource` ne compte que les commandes Texas
+  **ayant des lignes**, et `importTexasClientOrders` **refuse** un fichier dont aucune
+  quantité n'a pu être rangée par taille (message explicite, rien n'est écrit). Les en-têtes
+  vides déjà créés restent en base (inoffensifs) : les retirer en supprimant l'import dans
+  l'écran Import une fois le bon fichier réimporté.

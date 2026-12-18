@@ -13,7 +13,7 @@ transforme, et **pousse** vers les endpoints `/api/sync/*` de GestLog.
 
 > **Double-source B2B (essentiel) :** une même saison peut contenir des commandes **TIO**
 > (archive, prise de commande) **et Texas** (vérité ERP). Tous les écrans B2B lisent
-> **Texas si la saison en a, sinon TIO** (repli), via `resolveOrderSource(seasonId)`
+> **Texas si la saison a des commandes Texas avec des lignes, sinon TIO** (repli), via `resolveOrderSource(seasonId)`
 > (`src/lib/order-source.ts`). Détails : [`08-fonctionnalites.md`](08-fonctionnalites.md).
 
 ## Source TIO (MySQL)
