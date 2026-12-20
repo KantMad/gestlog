@@ -898,6 +898,26 @@ bloque la génération).
   17/12/2026) : ce n'est pas un 2e produit. Seule la **1re occurrence non supprimée** (toutes
   couleurs barrées = supprimée) est reprise, sinon la 1re ; les autres sont ignorées
   (`ignoredRows`) et signalées pour information « Référence répétée plus bas dans la sheet ».
+- **Incohérences à vérifier** (demande du 20/12/2026, `coherence.ts`, carte sous « À
+  corriger ») : chaque produit de la sheet est comparé aux **produits déjà dans Texas**
+  (base `coherenceBase`, calculée par `/api/texas-creation/contexte` → champ `coherence`)
+  et aux **autres produits de la sheet**. Rien n'est corrigé, rien ne bloque : on montre
+  ce qui sort de l'habitude (erreur possible d'un chef de produit). Sujets :
+  - **Catégorie** : un mot du titre presque toujours rangé ailleurs dans Texas (≥ 5
+    produits, ≥ 70 %, ce rangement < 10 %) — ex. « pull » = KNI/PUL dans 90 % des cas —
+    sauf si un autre mot du titre va avec le rangement (≥ 20 %). Même règle dans la sheet
+    (≥ 3 produits, ≥ 75 %) ;
+  - **Tailles** : par type de référence (PULL…), comparées en libellés (« S au 4XL ») aux
+    saisons récentes de Texas (l'historique 000 si moins de 5 produits récents), puis à la
+    majorité des produits du même type dans la sheet ;
+  - **Poids** : plus de 2,5 fois au-dessus ou au-dessous du poids médian du type ;
+  - **Matière** : le titre annonce laine/lambswool/mérinos, cachemire (sauf chemises et
+    accessoires : motif), coton, lin, soie ou cuir, absent de la composition ;
+  - **Prix** : coefficients 001/000, 004/002, 002/000 à plus de 15 % de la médiane de la
+    sheet ; 000/ACH du simple au double ; achat ≥ wholesale.
+  Export Excel « Incohérences ». Essai 20/12 : MCS Hiver 27 → 13 remarques (6 prix d'achat à
+  0,50 €, parka S au 3XL, blouson S au 2XL, gants TU, 3 sacs « cuir » en 100 % coton) ;
+  TDH → 1 (manteau en 48 au 60).
 - **Contrôle après import** (demande du 20/12/2026, `controle.ts`, carte en bas de l'onglet
   Créer) : on dépose l'export Texas **de la saison** (ExpPFTar, avec les tarifs) et, si
   possible, l'export des descriptions (ExpPFComplements) — fichiers lus dans le navigateur,

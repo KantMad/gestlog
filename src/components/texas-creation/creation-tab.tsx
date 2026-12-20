@@ -36,6 +36,7 @@ import { LineEditor } from "./line-editor";
 import { TarifsCard } from "./tarifs-card";
 import { ProblemsCard } from "./problems-card";
 import { ControleCard } from "./controle-card";
+import { CoherenceCard } from "./coherence-card";
 import { CorrespondanceDialog, type CorrespondanceKind } from "./correspondance-dialog";
 import { anomalySheets, explainProblems } from "@/lib/texas-creation/problems";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
@@ -347,6 +348,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
           )}
 
           <ProblemsCard groups={problems} onExport={downloadAnomalies} onOpen={setEditing} onFix={(kind, key) => setFixing({ kind, key })} />
+
+          <CoherenceCard lines={lines} base={ctx.coherence} lists={ctx.lists} sheetName={sheet} onOpen={setEditing} />
 
           <TarifsCard key={JSON.stringify(tarifsOf(ctx))} tarifs={tarifsOf(ctx)} headers={headers} onSaved={reload} />
 

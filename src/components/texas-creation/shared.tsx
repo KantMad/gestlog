@@ -3,6 +3,7 @@
 import * as XLSX from "xlsx";
 import type { Status, TexasContext, TexasRuleValue } from "@/lib/texas-creation/deduction";
 import type { TemplateDef } from "@/lib/texas-creation/trames";
+import type { CoherenceBase } from "@/lib/texas-creation/coherence";
 import { REF_LISTS, type RefList } from "@/lib/texas-creation/referentiels";
 import { cn } from "@/lib/utils";
 
@@ -10,8 +11,9 @@ export interface StoredTemplate extends TemplateDef {
   sampleCount: number;
   updatedAt: string;
 }
-
 export interface TexasContextResponse extends TexasContext {
+  /** Habitudes des produits Texas, pour signaler les incohérences (absent sur un vieux serveur). */
+  coherence?: CoherenceBase;
   rules: (TexasRuleValue & { updatedBy: string | null; updatedAt: string })[];
   templates: Partial<Record<"PRODUITS" | "DESCRIPTIONS", StoredTemplate>>;
   summary: {

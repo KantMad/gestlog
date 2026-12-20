@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/api";
 import { REF_LISTS, type RefItem, type RefList } from "@/lib/texas-creation/referentiels";
 import { learn, type TexasRuleValue } from "@/lib/texas-creation/deduction";
+import { coherenceBase } from "@/lib/texas-creation/coherence";
 
 export const dynamic = "force-dynamic";
 
@@ -46,9 +47,21 @@ export async function GET() {
       }))
     );
 
+    // Habitudes des produits déjà créés (catégorie selon le titre, tailles et poids par
+    // type) : sert à signaler les incohérences des nouveaux produits.
+    const coherence = coherenceBase(
+      articles.map((a) => ({
+        season: a.season,
+        code: a.code,
+        label: a.label,
+        fields: (a.fields as Record<string, string> | null) ?? null,
+      }))
+    );
+
     return NextResponse.json({
       lists,
       learned,
+      coherence,
       existing,
       rules: rules.map<TexasRuleValue & { updatedBy: string | null; updatedAt: Date }>((r) => ({
         kind: r.kind,
