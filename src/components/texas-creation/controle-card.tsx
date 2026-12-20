@@ -1,0 +1,232 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import * as XLSX from "xlsx";
+import { toast } from "sonner";
+import { Download, ShieldCheck, Upload, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
+import { fileStamp } from "@/lib/file-stamp";
+import type { TexasLine } from "@/lib/texas-creation/deduction";
+import type { RefItem, RefList } from "@/lib/texas-creation/referentiels";
+import {
+  CONTROLE_LEVEL_LABEL,
+  controle,
+  controleSheets,
+  exportKind,
+  exportRows,
+  type ControleLevel,
+  type TexasRow,
+} from "@/lib/texas-creation/controle";
+import { sheetRows } from "./shared";
+
+const LEVEL_STYLE: Record<ControleLevel, string> = {
+  absent: "bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-200",
+  ecart: "bg-orange-100 text-orange-800 dark:bg-orange-950/50 dark:text-orange-200",
+  vide: "bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200",
+  incoherent: "bg-purple-100 text-purple-800 dark:bg-purple-950/50 dark:text-purple-200",
+  info: "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200",
+};
+
+const LEVELS: ControleLevel[] = ["absent", "ecart", "vide", "incoherent", "info"];
+
+/**
+ * Contrôle après import : on dépose l'export Texas de la saison (produits, et si possible
+ * descriptions) ; GestLog le compare à la sheet chargée au-dessus.
+ */
+export function ControleCard({
+  lines,
+  season,
+  collection,
+  brand,
+  lists,
+  sheetName,
+  onOpen,
+}: {
+  lines: TexasLine[];
+  season: string;
+  collection: string;
+  brand: string;
+  lists: Partial<Record<RefList, RefItem[]>>;
+  sheetName: string;
+  onOpen: (key: string) => void;
+}) {
+  const [products, setProducts] = useState<{ name: string; rows: TexasRow[] } | null>(null);
+  const [descriptions, setDescriptions] = useState<{ name: string; rows: TexasRow[] } | null>(null);
+  const [filter, setFilter] = useState<ControleLevel | "all">("all");
+
+  const result = useMemo(
+    () =>
+      products
+        ? controle({ lines, season, collection, brand, products: products.rows, descriptions: descriptions?.rows, lists })
+        : null,
+    [lines, season, collection, brand, products, descriptions, lists]
+  );
+
+  const handleFiles = async (files: FileList) => {
+    for (const f of Array.from(files)) {
+      try {
+        const wb = XLSX.read(await f.arrayBuffer());
+        const name = wb.SheetNames.find((n) => exportKind(sheetRows(wb, n)));
+        const rows = name ? sheetRows(wb, name) : [];
+        const kind = name ? exportKind(rows) : null;
+        if (kind === "PRODUITS") setProducts({ name: f.name, rows: exportRows(rows) });
+        else if (kind === "DESCRIPTIONS") setDescriptions({ name: f.name, rows: exportRows(rows) });
+        else toast.error(`« ${f.name} » n'est pas un export produits (ExpPFTar) ni descriptions (ExpPFComplements) de Texas`);
+      } catch {
+        toast.error(`Impossible de lire « ${f.name} »`);
+      }
+    }
+  };
+
+  const exportExcel = () => {
+    if (!result) return;
+    const wb = XLSX.utils.book_new();
+    for (const { name, rows } of controleSheets(result)) {
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      ws["!cols"] = rows[0].map((h) => ({ wch: ["Remarques", "Remarque", "Attendu (sheet)", "Dans Texas"].includes(h) ? 45 : Math.max(12, h.length + 2) }));
+      ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length - 1, c: rows[0].length - 1 } }) };
+      XLSX.utils.book_append_sheet(wb, ws, name);
+    }
+    XLSX.writeFile(wb, `controle_texas_${season.trim().toUpperCase() || "saison"}_${fileStamp()}.xlsx`);
+  };
+
+  const keyOf = useMemo(() => new Map(lines.map((l) => [l.fields.code.value.toUpperCase(), l.key])), [lines]);
+  const counts = Object.fromEntries(LEVELS.map((lv) => [lv, result?.findings.filter((f) => f.level === lv).length ?? 0])) as Record<ControleLevel, number>;
+  const shown = (result?.findings ?? []).filter((f) => filter === "all" || f.level === filter);
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50">
+              <ShieldCheck className="h-5 w-5 text-sky-600" />
+            </div>
+            <div>
+              <CardTitle className="text-base">Contrôle après import dans Texas</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Après l&apos;import, exporte de Texas les produits de la saison {season || "…"} (ExpPFTar, avec les
+                tarifs) et leurs descriptions (ExpPFComplements), puis dépose-les ici : GestLog les compare à la sheet
+                « {sheetName} ».
+              </p>
+            </div>
+          </div>
+          {result && result.findings.length > 0 && (
+            <Button variant="outline" size="sm" className="gap-2" onClick={exportExcel}>
+              <Download className="h-4 w-4" /> Exporter le contrôle (Excel)
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed px-4 py-3 text-sm transition-colors hover:bg-muted/40">
+            <Upload className="h-4 w-4 text-muted-foreground" />
+            Déposer les exports Texas (.xlsx)
+            <input
+              type="file"
+              accept=".xlsx,.xls"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files?.length) handleFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {[
+            ["Produits", products, () => setProducts(null)] as const,
+            ["Descriptions", descriptions, () => setDescriptions(null)] as const,
+          ].map(([label, f, clear]) => (
+            <span key={label} className={cn("flex items-center gap-1 rounded-md border px-2 py-1 text-xs", !f && "text-muted-foreground")}>
+              {label} : {f ? f.name : "non déposé"}
+              {f && (
+                <button type="button" onClick={clear} aria-label={`Retirer ${label}`}>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+
+        {result && (
+          <>
+            <p className="text-sm">
+              <b>{result.found}</b> produit(s) de la sheet sur {result.checked} trouvés dans Texas (saison {season}),{" "}
+              <b>{result.clean}</b> sans aucune remarque. {result.texasCount} produit(s) de la saison dans l&apos;export.
+              {!result.hasPrices && (
+                <span className="text-amber-700"> L&apos;export ne contient aucun tarif : les prix ne sont pas contrôlés.</span>
+              )}
+              {!result.hasDescriptions && (
+                <span className="text-muted-foreground"> Descriptions non contrôlées (export ExpPFComplements non déposé).</span>
+              )}
+            </p>
+            {result.findings.length === 0 ? (
+              <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                Tout correspond : chaque produit de la sheet est dans Texas, avec les mêmes informations.
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {(["all", ...LEVELS] as const).map((lv) => (
+                    <Button
+                      key={lv}
+                      size="sm"
+                      variant={filter === lv ? "default" : "outline"}
+                      onClick={() => setFilter(lv)}
+                      disabled={lv !== "all" && counts[lv] === 0}
+                    >
+                      {lv === "all" ? `Tout (${result.findings.length})` : `${CONTROLE_LEVEL_LABEL[lv]} (${counts[lv]})`}
+                    </Button>
+                  ))}
+                </div>
+                <div className="max-h-[480px] overflow-auto rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Référence</TableHead>
+                        <TableHead>Résultat</TableHead>
+                        <TableHead>Contrôle</TableHead>
+                        <TableHead>Attendu (sheet)</TableHead>
+                        <TableHead>Dans Texas</TableHead>
+                        <TableHead>Remarque</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {shown.map((f, i) => {
+                        const key = keyOf.get(f.code);
+                        return (
+                          <TableRow key={i}>
+                            <TableCell className="whitespace-nowrap font-mono text-xs">
+                              {key ? (
+                                <button type="button" className="underline-offset-2 hover:underline" onClick={() => onOpen(key)} title={f.libelle}>
+                                  {f.code}
+                                </button>
+                              ) : (
+                                <span title={f.libelle}>{f.code}</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <span className={cn("whitespace-nowrap rounded px-1.5 py-0.5 text-xs", LEVEL_STYLE[f.level])}>{CONTROLE_LEVEL_LABEL[f.level]}</span>
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-sm">{f.what}</TableCell>
+                            <TableCell className="max-w-64 truncate text-sm" title={f.expected}>{f.expected}</TableCell>
+                            <TableCell className="max-w-64 truncate text-sm" title={f.texas}>{f.texas}</TableCell>
+                            <TableCell className="max-w-72 truncate text-xs text-muted-foreground" title={f.note}>{f.note}</TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

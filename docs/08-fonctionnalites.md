@@ -898,6 +898,30 @@ bloque la génération).
   17/12/2026) : ce n'est pas un 2e produit. Seule la **1re occurrence non supprimée** (toutes
   couleurs barrées = supprimée) est reprise, sinon la 1re ; les autres sont ignorées
   (`ignoredRows`) et signalées pour information « Référence répétée plus bas dans la sheet ».
+- **Contrôle après import** (demande du 20/12/2026, `controle.ts`, carte en bas de l'onglet
+  Créer) : on dépose l'export Texas **de la saison** (ExpPFTar, avec les tarifs) et, si
+  possible, l'export des descriptions (ExpPFComplements) — fichiers lus dans le navigateur,
+  rien n'est stocké, la trame et l'apprentissage ne changent pas. GestLog compare à la sheet
+  chargée (déduction + corrections faites à l'écran). Résultats :
+  - **Absent de Texas** : produit introuvable dans la saison (un produit d'une autre saison
+    = information), couleur de la sheet absente, tarif absent (regroupés par produit),
+    description absente ;
+  - **Différent** : marque, Libellé 2 (collection, TDH), libellé, familles, gamme et tailles,
+    composition, NCEE, origine, poids, fournisseur, couleurs en trop, prix taille par taille
+    (regroupés : « 19.37 au lieu de 23 (tailles 1 à 6) »), texte des descriptions. Une valeur
+    GestLog devinée est signalée comme telle ; une valeur inconnue de GestLog mais remplie
+    dans Texas n'est pas un écart (Texas fait foi) ;
+  - **Vide dans Texas** : familles, gamme, composition, NCEE, origine, poids, fournisseur,
+    libellé, couleurs, prix d'une taille (« 000 »/« 0 » = vide pour NCEE, origine, poids
+    seulement : gamme 000 = mono taille) ;
+  - **Incohérent** : code absent des listes Texas déposées, tailles hors gamme, libellé
+    > 40 caractères, tarif d'une autre saison, achat ≥ gros ou gros ≥ public (1re taille) ;
+  - **Information** : produit de la saison (TDH : de la collection) dans Texas mais pas dans
+    la sheet.
+  Filtre par résultat, clic sur une référence = fenêtre du produit, **export Excel** (« Par
+  produit » + « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
+  24 produits trouvés sur 46, ils n'ont que le tarif 000 (001, 002, 004, ACH absents) ;
+  THRCHML_901–903 existent en collection W26 (libellé, tailles, poids, prix différents).
 
 **Colonnes non déduites** : valeur prise par ≥ 90 % des lignes de l'export Texas déposé
 (`Gestion du stock = 1`, `Code département CEE = 075`…), sinon « » (l'écriture Texas d'une

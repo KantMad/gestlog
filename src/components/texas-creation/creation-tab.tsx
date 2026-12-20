@@ -35,6 +35,7 @@ import { buildDescriptionRows, buildProductRows } from "@/lib/texas-creation/tra
 import { LineEditor } from "./line-editor";
 import { TarifsCard } from "./tarifs-card";
 import { ProblemsCard } from "./problems-card";
+import { ControleCard } from "./controle-card";
 import { CorrespondanceDialog, type CorrespondanceKind } from "./correspondance-dialog";
 import { anomalySheets, explainProblems } from "@/lib/texas-creation/problems";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
@@ -504,6 +505,16 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
               </div>
             </CardContent>
           </Card>
+
+          <ControleCard
+            lines={lines}
+            season={season.trim().toUpperCase()}
+            collection={(isRealSeason(season.trim().toUpperCase()) ? season : collection).trim().toUpperCase()}
+            brand={brand}
+            lists={ctx.lists}
+            sheetName={sheet}
+            onOpen={setEditing}
+          />
         </>
       )}
 
