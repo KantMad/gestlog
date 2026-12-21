@@ -1290,11 +1290,25 @@ export function placementEmpStkLines(
   );
 }
 
-/** Saison Texas devinée d'après le titre de la packing list : « MCS S27 LIZAY » → S27. */
+/**
+ * Saison Texas devinée d'un texte : titre de la packing list, nom du fichier ou référence.
+ * « MCS S27 LIZAY », « 27SS RASEN », « PE27 », « CCPE27_JE12 » → S27 ; « FW26 », « AH26 » → W26.
+ */
+function seasonIn(text: string): string | null {
+  const code = (kind: string, year: string) => `${["SS", "S", "PE"].includes(kind) ? "S" : "W"}${year}`;
+  const before = text.match(/\b(SS|FW|AW|AH|PE|S|W)(\d{2})\b/); // S27, FW26, PE27
+  if (before) return code(before[1], before[2]);
+  const after = text.match(/\b(\d{2})(SS|FW|AW|AH|PE)\b/); // 27SS
+  if (after) return code(after[2], after[1]);
+  const ref = text.match(/^[A-Z]{2}(PE|AH)(\d{2})_/); // référence du catalogue : CCPE27_JE12
+  return ref ? code(ref[1], ref[2]) : null;
+}
+
+/** Saison Texas devinée d'après le haut de la packing list (titre, cellules). */
 export function guessSeason(sheet: Cell[][]): string | null {
   for (const r of sheet.slice(0, 25)) for (const c of r ?? []) {
-    const m = norm(c).match(/\b(SS|FW|AW|S|W)(\d{2})\b/);
-    if (m) return `${m[1] === "SS" || m[1] === "S" ? "S" : "W"}${m[2]}`;
+    const s = seasonIn(norm(c));
+    if (s) return s;
   }
   return null;
 }

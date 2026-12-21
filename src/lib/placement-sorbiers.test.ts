@@ -266,6 +266,10 @@ describe("exports Texas et plan du dépôt", () => {
     expect(guessSeason([["MCS S27 LIZAY LOT 1 PACKING LIST"]])).toBe("S27");
     expect(guessSeason([["FW26 TDH ARETEX PL"]])).toBe("W26");
     expect(guessSeason([["rien"]])).toBeNull();
+    expect(guessSeason([["Copie de 27SS RASEN LOT 1 PL.xlsx"]])).toBe("S27");
+    expect(guessSeason([["LIZAY AH26"]])).toBe("W26");
+    expect(guessSeason([["REF"], ["CCPE27_JE12 Jean 101"]])).toBe("S27");
+    expect(guessSeason([["SMD201"]])).toBeNull();
   });
 
   it("lit le plan du dépôt et ignore les lignes d'exemple", () => {

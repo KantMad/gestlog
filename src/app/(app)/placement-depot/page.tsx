@@ -423,8 +423,9 @@ export default function PlacementDepotPage() {
       setExcluded(found.excluded);
       setControl(found.control);
       setSizeInfo({ numeric: found.numericReferences, uncatalogued: found.uncatalogued });
-      const s = guessSeason(sheet) ?? guessSeason([[file.name]]);
+      const s = guessSeason(sheet) ?? guessSeason([[file.name]]) ?? guessSeason(refs.map((r) => [r]));
       if (s) setSeason(s);
+      else toast.warning(`Saison non trouvée dans le fichier : vérifiez le champ Saison (${season}) avant l'export Texas.`);
       if (!start && suggestedStart) setStart(suggestedStart);
       toast.success(`${found.cartons.length} cartons lus${found.excluded.length ? `, ${found.excluded.length} mis de côté` : ""}.`);
     } catch (e) {
