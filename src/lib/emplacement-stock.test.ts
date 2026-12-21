@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { buildEmpStkLines, cleanCode, cleanColor, isTexasSeason, toEmpStkCsv } from "./emplacement-stock";
+import { EMPSTK_HEADER, buildEmpStkLines, cleanCode, cleanColor, isTexasSeason, toEmpStkCsv } from "./emplacement-stock";
 
 const opts = { depot: "000", season: "W26" };
 
 describe("emplacement-stock", () => {
   it("une ligne par emplacement, saison collée au code produit", () => {
     const lines = buildEmpStkLines([{ reference: "OMPOMC_C888", colorCode: "006", locations: ["AA 17"] }], opts);
-    expect(toEmpStkCsv(lines)).toBe("000;W26OMPOMC_C888;006;AA17\r\n");
+    expect(toEmpStkCsv(lines)).toBe(`${EMPSTK_HEADER}\r\n000;W26OMPOMC_C888;006;AA17\r\n`);
   });
 
   it("ignore les lignes sans emplacement et garde plusieurs emplacements", () => {
@@ -36,7 +36,7 @@ describe("emplacement-stock", () => {
   });
 
   it("fichier vide sans lignes", () => {
-    expect(toEmpStkCsv([])).toBe("");
+    expect(toEmpStkCsv([])).toBe(`${EMPSTK_HEADER}\r\n`);
   });
 
   it("reconnaît une saison Texas", () => {

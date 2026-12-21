@@ -3,7 +3,7 @@
 // fichier EmpStk.csv à importer dans Texas (écran « Emplacements de stock » →
 // « Import emplacement via EmpStk.csv »).
 //
-// Format Texas d'une ligne, sans en-tête :
+// Format Texas : une ligne d'en-tête (l'import Texas commence à la ligne 2), puis :
 //   Code Dépôt ; Code Saison et Code Produitfini ; Code Coloris ; Emplacement
 //   000;W26OMPOMC_C888;006;AA16
 // La saison est collée au code produit, sans séparateur (comme dans les trames Texas).
@@ -69,9 +69,12 @@ export function buildEmpStkLines(rows: SheetRow[], opts: { depot: string; season
   return out;
 }
 
-/** Contenu du fichier : séparateur « ; », fins de ligne Windows, sans en-tête. */
+/** En-tête (sans accents : le fichier part en UTF-8). Texas ignore la ligne 1. */
+export const EMPSTK_HEADER = "Code Depot;Code Saison et Code Produitfini;Code Coloris;Emplacement";
+
+/** Contenu du fichier : en-tête puis une ligne par emplacement ; séparateur « ; », fins de ligne Windows. */
 export function toEmpStkCsv(lines: EmpStkLine[]): string {
-  return lines.map((l) => [l.depot, l.product, l.colorCode, l.location].join(";")).join("\r\n") + (lines.length ? "\r\n" : "");
+  return [EMPSTK_HEADER, ...lines.map((l) => [l.depot, l.product, l.colorCode, l.location].join(";"))].join("\r\n") + "\r\n";
 }
 
 /** Code saison Texas : 3 caractères — W26, S27, mais aussi 000 (permanents) ou TDH. */
