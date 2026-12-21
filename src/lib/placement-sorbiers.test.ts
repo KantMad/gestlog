@@ -256,9 +256,9 @@ describe("exports Texas et plan du dépôt", () => {
   const r = computePlacement(pl.cartons, { start: "H01", rows: H });
 
   it("EmpStk.csv : une ligne par référence-couleur avec H01/H02/H03, ou une ligne par étagère", () => {
-    const joined = placementEmpStkLines(r.placements, { depot: "000", season: "S27", joined: true });
-    expect(joined[0]).toEqual({ depot: "000", product: "S27SMCHML_C006", colorCode: "006", location: "H01/H02/H03" });
-    const split = placementEmpStkLines(r.placements, { depot: "000", season: "S27", joined: false });
+    const joined = placementEmpStkLines(r.placements, { depot: "000", joined: true });
+    expect(joined[0]).toEqual({ depot: "000", product: "000SMCHML_C006", colorCode: "006", location: "H01/H02/H03" });
+    const split = placementEmpStkLines(r.placements, { depot: "000", joined: false });
     expect(split.slice(0, 3).map((l) => l.location)).toEqual(["H01", "H02", "H03"]);
   });
 

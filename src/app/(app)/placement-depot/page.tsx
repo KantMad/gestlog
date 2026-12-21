@@ -33,7 +33,7 @@ import {
   Upload,
   Warehouse,
 } from "lucide-react";
-import { EMPSTK_FILE_NAME, isTexasSeason, toEmpStkCsv } from "@/lib/emplacement-stock";
+import { EMPSTK_FILE_NAME, toEmpStkCsv } from "@/lib/emplacement-stock";
 import { sizeRank } from "@/lib/size-order";
 import {
   computeWithReassort,
@@ -425,7 +425,6 @@ export default function PlacementDepotPage() {
       setSizeInfo({ numeric: found.numericReferences, uncatalogued: found.uncatalogued });
       const s = guessSeason(sheet) ?? guessSeason([[file.name]]) ?? guessSeason(refs.map((r) => [r]));
       if (s) setSeason(s);
-      else toast.warning(`Saison non trouvée dans le fichier : vérifiez le champ Saison (${season}) avant l'export Texas.`);
       if (!start && suggestedStart) setStart(suggestedStart);
       toast.success(`${found.cartons.length} cartons lus${found.excluded.length ? `, ${found.excluded.length} mis de côté` : ""}.`);
     } catch (e) {
@@ -758,9 +757,8 @@ export default function PlacementDepotPage() {
     XLSX.writeFile(wb, `Manutention ${baseName(fileName)}.xlsx`);
   };
 
-  const seasonOk = isTexasSeason(season);
   const exportTexas = () => {
-    const lines = placementEmpStkLines(placements, { depot, season, joined: texasJoined });
+    const lines = placementEmpStkLines(placements, { depot, joined: texasJoined });
     download(toEmpStkCsv(lines), EMPSTK_FILE_NAME, "text/csv;charset=windows-1252");
   };
 
@@ -1645,15 +1643,7 @@ export default function PlacementDepotPage() {
                   <span className="block text-xs text-muted-foreground">Dépôt</span>
                   <Input value={depot} onChange={(e) => setDepot(e.target.value.toUpperCase())} className="h-9 w-20 font-mono" />
                 </label>
-                <label className="text-sm space-y-1">
-                  <span className="block text-xs text-muted-foreground">Saison</span>
-                  <Input
-                    value={season}
-                    onChange={(e) => setSeason(e.target.value.toUpperCase())}
-                    className={`h-9 w-24 font-mono ${seasonOk ? "" : "border-red-400"}`}
-                  />
-                </label>
-                <Button variant="outline" onClick={exportTexas} disabled={!seasonOk} className="gap-2">
+                <Button variant="outline" onClick={exportTexas} className="gap-2">
                   <Download className="h-4 w-4" /> {EMPSTK_FILE_NAME} pour Texas
                 </Button>
               </div>

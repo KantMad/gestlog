@@ -266,11 +266,10 @@ accessible au compte entrepôt.
   comment les emplacements actuels y sont écrits (l'exemple Texas connu est `AA16`).
 - **Réutiliser l'export `EmpStk.csv` existant** (`src/lib/emplacement-stock.ts`, ancien écran
   Emplacement stock, retiré) : `Code dépôt;Saison+Code produit;Coloris;Emplacement`.
-  - **Saison** (21/12/2026) : le champ vaut `000` par défaut (comme le code dépôt, qui est
-    la 1re colonne du fichier). Elle est devinée au chargement de la packing list : titre/cellules
-    du haut (`S27`, `FW26`, `PE27`, `AH26`, `27SS`), puis nom du fichier, puis préfixe des
-    références (`CCPE27_…` → S27). Si rien n'est trouvé, un avertissement demande de remplir
-    le champ Saison avant l'export (`guessSeason`, `lib/placement-sorbiers.ts`).
+  - **Saison : toujours `000`** dans EmpStk.csv (décision Quentin, 21/12/2026) — ex.
+    `000;000SMD201_D140;220;H01`. Constante `EMPSTK_SEASON` ; il n'y a plus de champ Saison à
+    l'écran. La saison devinée de la packing list (`guessSeason`) n'est gardée que sur le lot
+    enregistré, pour information.
   - ⚠️ Aujourd'hui `cleanCode()` **supprime le `/`** et l'export écrit **une ligne par
     emplacement**. À trancher en testant Texas : (a) une seule ligne `…;H01/H02/H03` (il faudra
     garder le `/`), ou (b) plusieurs lignes pour la même référence-couleur — **vérifier que Texas

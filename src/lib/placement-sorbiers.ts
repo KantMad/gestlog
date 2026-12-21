@@ -1269,6 +1269,9 @@ export function texasLocations(placements: Placement[]): { reference: string; co
     .map((e) => ({ reference: e.reference, colorCode: e.colorCode, location: e.shelves.map((s) => shelfLabel(s.row, s.shelf)).join("/") }));
 }
 
+/** Saison écrite dans EmpStk.csv : toujours 000 pour les emplacements Texas (Quentin, 21/12/2026). */
+export const EMPSTK_SEASON = "000";
+
 /**
  * Lignes EmpStk.csv (format de l'écran Emplacement stock) pour Texas. `joined` : une ligne
  * par référence-couleur avec `H01/H02/H03` (décision de l'atelier) ; sinon une ligne par
@@ -1276,10 +1279,10 @@ export function texasLocations(placements: Placement[]): { reference: string; co
  */
 export function placementEmpStkLines(
   placements: Placement[],
-  opts: { depot: string; season: string; joined: boolean }
+  opts: { depot: string; joined: boolean }
 ): EmpStkLine[] {
   const depot = cleanCode(opts.depot);
-  const season = cleanCode(opts.season);
+  const season = EMPSTK_SEASON;
   return texasLocations(placements).flatMap((t) =>
     (opts.joined ? [t.location] : t.location.split("/")).map((location) => ({
       depot,
