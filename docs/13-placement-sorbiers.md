@@ -163,10 +163,17 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
    GestLog**, une case par taille **en stock**, avec les pièces en stock ; un carton entamé compte
    pour un carton). Le stock vient de `StockEntry` (synchro TIO), renvoyé par
    `/api/placement-depot/grilles` avec les grilles (`stock: { "REF|COULEUR": { taille: pièces } }`) ;
-   stock injoignable → toutes les références sont proposées. Une taille sans stock où un ancien
-   carton est déjà saisi reste affichée, **en orange** (« pas de stock dans GestLog : à
-   vérifier »), pour pouvoir le retirer. Décidé le 17/12/2026 : « seulement
-   ceux où il y a effectivement du stock ». Le stock d'avant l'outil
+   stock injoignable → toutes les références sont proposées. Décidé le 17/12/2026 : « seulement
+   ceux où il y a effectivement du stock ».
+   - **RCP / stock prévendu** (21/12/2026) : `StockEntry` est le **dispo à la vente** de TIO,
+     pas le stock réel. Pour un produit permanent tout prévendu, la taille est à 0 alors que des
+     cartons sont au dépôt. D'où l'interrupteur **« Toutes les tailles (stock déjà prévendu) »**
+     (grille entière, « 0 dispo ») et **« Ajouter une référence »** (recherche catalogue,
+     `GET /api/placement-depot/produits?q=` → référence + couleur, grille entière, ligne « hors
+     packing list »). Une référence hors packing list reste dans la grille tant qu'elle a des
+     anciens cartons (ils sont enregistrés dans le lot). Un carton saisi sur une taille à 0 dispo
+     est entouré en orange (rappel, pas une erreur). Le moteur range les anciens cartons d'une
+     référence absente de l'arrivage comme un groupe normal (test dédié). Le stock d'avant l'outil
    est **déplacé** pour rejoindre l'arrivage : on ne saisit pas où il est, l'outil lui donne une
    case.
    - Un ancien carton = `Carton` avec `stock: true`, n° négatif (« Stock 1 »), une seule

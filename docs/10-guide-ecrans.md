@@ -979,7 +979,9 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   **dépôt 2** : carte « Dépôt 2 » (une ligne par taille), casier `DÉPÔT 2` dans la feuille de
   manutention + onglet « Dépôt 2 ». Pas dans l'EmpStk Texas.
 - **Réassort — anciens cartons** (17/12/2026) : grille « Stock restant au dépôt » (référence-couleur
-  × taille, **seulement ce qui est en stock dans GestLog**, nombre de cartons restants) et puce
+  × taille, par défaut **seulement ce qui est dispo à la vente dans GestLog** ; interrupteur « Toutes
+  les tailles » pour le stock prévendu des RCP et bouton « Ajouter une référence » hors packing list,
+  via `GET /api/placement-depot/produits`) et puce
   **« Carton en plus »** à glisser sur une case de la vue Étagères : sur une case vide il s'y pose,
   sur un carton il s'insère et les suivants avancent d'une case. Croix pour le retirer (les
   cartons poussés reculent). Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant

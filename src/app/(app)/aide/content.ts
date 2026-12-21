@@ -1483,7 +1483,7 @@ export const HELP_THEMES: HelpTheme[] = [
         id: "placement-depot",
         icon: "\ud83e\udde9",
         title: "Placement dépôt (ranger les cartons d'une packing list)",
-        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve réassort reassort ancien stock restant carton en plus décaler décalage déplacer déplacement déplacements valider faire de la place milieu groupe",
+        keywords: "placement rangement ranger cartons carton colis packing list colisage etagere étagère allee allée casier tetris sorbiers depot dépôt manutention emplacement texas empstk arrivage départ dépôt 2 depot 2 surplus réserve reserve réassort reassort ancien stock restant carton en plus rcp permanent prévendu prevendu dispo toutes les tailles ajouter une référence hors packing list décaler décalage déplacer déplacement déplacements valider faire de la place milieu groupe",
         screen: "/placement-depot",
         etapes: [
           "Ouvre **Répartition & expédition → Placement dépôt** et clique **Choisir la packing list (Excel)**. GestLog lit les cartons un par un.",
@@ -1528,7 +1528,10 @@ export const HELP_THEMES: HelpTheme[] = [
             lines: [
               "Cette grille sert au stock rangé **avant l'outil**. Un produit déjà rangé **avec l'outil** n'a rien à saisir : GestLog le retrouve tout seul (voir ci-dessous).",
               "Avant de calculer, ouvre **Stock restant au dépôt** et tape, taille par taille, le nombre de cartons de chaque produit qui restent au dépôt. Un carton entamé compte pour un carton.",
-              "Seuls les produits et les tailles **en stock dans GestLog** sont proposés, avec le nombre de pièces en stock en gris. Un produit sans stock n'apparaît pas : il n'a pas d'ancien carton. Exception : une taille où un carton a déjà été saisi reste affichée **en orange** (« pas de stock dans GestLog : à vérifier ») pour que tu puisses le corriger ou remettre 0.",
+              "Par défaut, seuls les produits et les tailles **dispo à la vente dans GestLog** sont proposés, avec le nombre de pièces dispo en gris.",
+              "**Produits permanents (RCP)** : le dispo à la vente vient de TIO, donc une taille dont tout le stock est **déjà prévendu** affiche 0 alors que des cartons sont au dépôt. Active **Toutes les tailles (stock déjà prévendu)** : la grille entière s'ouvre (« 0 dispo » sous la taille).",
+              "Un produit qui n'est **pas dans la packing list** ? Tape le début de sa référence dans **Ajouter une référence**, clique **Chercher**, puis choisis la couleur. Il s'ajoute en bas de la grille (« hors packing list »), avec toutes ses tailles : GestLog le range comme les autres.",
+              "Un carton saisi sur une taille à 0 dispo est entouré **en orange** : c'est permis, c'est juste un rappel de vérifier.",
               "GestLog range ces **anciens cartons** (« Stock 1 », « Stock 2 »… en pointillé) au milieu des nouveaux, dans l'ordre des tailles. Ils restent en rayon en premier : ce sont les nouveaux cartons en trop qui partent au **dépôt 2**.",
               "Va chercher les anciens cartons et range-les avec l'arrivage : la feuille de manutention a un onglet **Anciens cartons** (produit, taille, case).",
               "**Carton en plus** : dans la vue Étagères, choisis la référence-couleur et la taille, puis **glisse** la puce sur une case (sur téléphone : touche-la, puis touche la case). Pratique pour ajouter un seul carton sans tout recalculer.",

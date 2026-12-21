@@ -613,6 +613,26 @@ describe("anciens cartons (stock restant au dépôt, réassort)", () => {
     expect(moves.every((m) => /^H\d\d[GMD]$/.test(m.location))).toBe(true);
   });
 
+  it("une référence absente de l'arrivage (stock déjà prévendu) peut avoir des anciens cartons", () => {
+    const rcp = [stockCarton(-4, "RCP", "002", "31", 40), stockCarton(-5, "RCP", "002", "32", 40)];
+    const cs = [...all, ...rcp];
+    const r = computePlacement(cs, { start: "H01", rows: H });
+    const placed = r.placements.filter((p) => p.reference === "RCP");
+    expect(placed.map((p) => p.box)).toEqual([-4, -5]);
+    expect(r.depot2.some((c) => c.reference === "RCP")).toBe(false);
+    const c = checkPlacement({
+      cartons: cs,
+      excluded: [],
+      control: { declaredCartons: 8, declaredPieces: 80, countedPieces: 80, qtyMismatches: [], recap: null },
+      placements: r.placements,
+      heightCm: 40,
+      start: "H01",
+      rows: H,
+    });
+    expect(c.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(c.counts.boxes).toBe(8);
+  });
+
   it("la remise en grille du catalogue garde la taille d'un ancien carton", () => {
     const lot = { cartons: [stockCarton(-1, "JEAN", "001", "L", 40)], excluded: [], control: null, placements: [] };
     const fixed = alignSizesToCatalogue(lot, { JEAN: ["29", "30", "31", "32"] });

@@ -201,6 +201,13 @@ export default function PlacementDepotPage() {
   const [reassort, setReassort] = useState<ReassortState | null>(null);
   // Carton en plus prêt à poser : référence-couleur (« REF|COL ») et taille ; armed = mode toucher.
   const [extra, setExtra] = useState<{ key: string; size: string; armed: boolean }>({ key: "", size: "", armed: false });
+  // Grille « Stock restant » : toutes les tailles, même sans stock dispo à la vente (produits
+  // permanents dont le stock réel est déjà prévendu dans TIO).
+  const [allSizes, setAllSizes] = useState(false);
+  // Références ajoutées à la main (absentes de la packing list) : « REF|COULEUR ».
+  const [addedRefs, setAddedRefs] = useState<{ reference: string; colorCode: string }[]>([]);
+  const [refQuery, setRefQuery] = useState("");
+  const [refResults, setRefResults] = useState<{ reference: string; colorCode: string; colorLabel: string }[] | null>(null);
 
   // ── Historique ──
   const [lots, setLots] = useState<LotSummary[]>([]);
@@ -362,12 +369,15 @@ export default function PlacementDepotPage() {
     setControl(null);
     setGrids(null);
     setStockLevels(null);
+    setAddedRefs([]);
+    setRefResults(null);
+    setRefQuery("");
     setSizeInfo({ numeric: [], uncatalogued: [] });
     clearResult();
   };
 
   // ── Import de la packing list ──
-  const fetchGrids = async (references: string[]): Promise<CatalogueGrids> => {
+  const fetchGrids = async (references: string[], merge = false): Promise<CatalogueGrids> => {
     const res = await fetch("/api/placement-depot/grilles", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -375,7 +385,8 @@ export default function PlacementDepotPage() {
     });
     if (!res.ok) throw new Error("Catalogue GestLog injoignable : impossible de vérifier les tailles. Réessayez.");
     const json = (await res.json()) as { grids: CatalogueGrids; stock?: Record<string, Record<string, number>> };
-    setStockLevels(json.stock ?? null);
+    if (merge) setStockLevels((s) => ({ ...(s ?? {}), ...(json.stock ?? {}) }));
+    else setStockLevels(json.stock ?? null);
     return json.grids;
   };
 
@@ -473,30 +484,67 @@ export default function PlacementDepotPage() {
   // ── Anciens cartons (stock restant au dépôt, réassort) ──
   const plCartons = useMemo(() => cartons.filter((c) => !c.stock), [cartons]);
   const stockGroups = useMemo(() => {
-    const m = new Map<string, { reference: string; colorCode: string; sizes: string[] }>();
-    for (const c of plCartons) {
+    const m = new Map<string, { reference: string; colorCode: string; sizes: string[]; added: boolean }>();
+    // Produits de la packing list, puis ceux ajoutés à la main (ou déjà saisis sans être
+    // dans la packing list : leurs anciens cartons les gardent dans la liste).
+    for (const c of [...plCartons, ...cartons.filter((x) => x.stock)]) {
       const k = `${c.reference}|${c.colorCode}`;
-      const e = m.get(k) ?? { reference: c.reference, colorCode: c.colorCode, sizes: [] };
+      const e = m.get(k) ?? { reference: c.reference, colorCode: c.colorCode, sizes: [], added: !!c.stock };
       for (const sz of c.sizes) if (!e.sizes.includes(sz)) e.sizes.push(sz);
       m.set(k, e);
     }
+    for (const r of addedRefs) {
+      const k = `${r.reference}|${r.colorCode}`;
+      if (!m.has(k)) m.set(k, { ...r, sizes: [], added: true });
+    }
     // Anciens cartons déjà saisis : leur taille reste proposée (pour pouvoir les retirer).
     const typed = new Set(cartons.filter((c) => c.stock).map((c) => `${c.reference}|${c.colorCode}|${c.sizes[0]}`));
-    // Grille du catalogue si on la connaît, sinon les tailles de la packing list. Seuls les
-    // produits et tailles en stock dans GestLog sont proposés (tous si le stock est inconnu).
+    // Grille du catalogue si on la connaît, sinon les tailles de la packing list. Par défaut,
+    // seuls les produits et tailles dispo à la vente dans GestLog sont proposés (tous si le
+    // stock est inconnu) ; « toutes les tailles » et les références ajoutées à la main ouvrent
+    // la grille entière (stock prévendu des produits permanents).
     return [...m.entries()]
       .map(([key, e]) => {
         const grid = grids?.[e.reference]?.length ? grids[e.reference] : [...e.sizes].sort((a, b) => sizeRank(a) - sizeRank(b));
         const inStock = stockLevels?.[key] ?? {};
+        const whole = !stockLevels || allSizes || e.added;
         return {
           key,
           ...e,
           inStock,
-          sizes: stockLevels ? grid.filter((sz) => (inStock[sz] ?? 0) > 0 || typed.has(`${key}|${sz}`)) : grid,
+          sizes: whole ? grid : grid.filter((sz) => (inStock[sz] ?? 0) > 0 || typed.has(`${key}|${sz}`)),
         };
       })
-      .filter((g) => g.sizes.length > 0);
-  }, [plCartons, cartons, grids, stockLevels]);
+      .filter((g) => g.sizes.length > 0)
+      .sort((a, b) => Number(a.added) - Number(b.added));
+  }, [plCartons, cartons, grids, stockLevels, allSizes, addedRefs]);
+
+  // Recherche d'une référence du catalogue à ajouter à la grille (absente de la packing list).
+  const searchRef = async () => {
+    const q = refQuery.trim();
+    if (q.length < 3) return void toast.error("Tape au moins 3 caractères de la référence.");
+    const res = await fetch(`/api/placement-depot/produits?q=${encodeURIComponent(q)}`, { cache: "no-store" });
+    if (!res.ok) return void toast.error("Catalogue GestLog injoignable : réessaie.");
+    const json = (await res.json()) as { products: { reference: string; colorCode: string; colorLabel: string }[] };
+    setRefResults(json.products);
+    if (!json.products.length) toast.error(`Aucune référence du catalogue ne commence par « ${q.toUpperCase()} ».`);
+  };
+
+  const addRef = async (reference: string, colorCode: string) => {
+    const key = `${reference}|${colorCode}`;
+    if (stockGroups.some((g) => g.key === key)) return void toast.info(`${reference} · ${colorCode} est déjà dans la grille.`);
+    try {
+      const catalogue = await fetchGrids([reference], true);
+      if (!catalogue[reference]?.length) return void toast.error(`${reference} n'a pas de grille de tailles dans le catalogue.`);
+      setGrids((g) => ({ ...(g ?? {}), ...catalogue }));
+      setAddedRefs((rs) => [...rs, { reference, colorCode }]);
+      setRefResults(null);
+      setRefQuery("");
+      toast.success(`${reference} · ${colorCode} ajouté : tape ses cartons taille par taille.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Ajout impossible");
+    }
+  };
   // Places du dépôt dans l'ordre de rangement, sans les cases des autres lots : pour insérer
   // un carton au milieu en décalant les suivants.
   const freeWalk = useMemo(() => fullWalk(plan, stack).filter((s) => !occupiedBy.has(positionKey(s))), [plan, stack, occupiedBy]);
@@ -757,6 +805,8 @@ export default function PlacementDepotPage() {
       // Tailles remises dans la grille du catalogue (placements enregistrés avant la règle).
       const refs = [...new Set(saved.data.cartons.map((c) => c.reference))];
       setStockLevels(null);
+      setAddedRefs([]);
+      setRefResults(null);
       const catalogue = await fetchGrids(refs).catch(() => null);
       const aligned = catalogue ? alignSizesToCatalogue(saved.data, catalogue) : null;
       const lot = aligned ? { ...saved, data: { ...saved.data, ...aligned } } : saved;
@@ -930,19 +980,70 @@ export default function PlacementDepotPage() {
               </div>
             )}
 
-            {stockGroups.length > 0 && (
+            {cartons.length > 0 && (
               <details className="text-sm rounded-md border px-3 py-2" open={stockTotal > 0}>
                 <summary className="cursor-pointer font-medium">
                   Stock restant au dépôt (réassort){stockTotal > 0 ? ` — ${stockTotal} ancien(s) carton(s)` : ""}
                 </summary>
                 <div className="mt-2 space-y-2">
                   <p className="text-xs text-muted-foreground">
-                    Seuls les produits et tailles <strong>en stock dans GestLog</strong> sont listés (le chiffre gris = pièces en
-                    stock). Tape le nombre de cartons qui restent au dépôt, taille par taille (un carton entamé compte pour un
-                    carton). GestLog les range avec les nouveaux, au milieu de leur référence, et les garde en
-                    rayon en premier : les nouveaux cartons en trop partent au dépôt 2. Après une modification, clique sur{" "}
+                    Par défaut, seuls les produits et tailles <strong>dispo à la vente dans GestLog</strong> sont listés (le chiffre
+                    gris = pièces dispo). Tape le nombre de cartons qui restent au dépôt, taille par taille (un carton entamé compte
+                    pour un carton). GestLog les range avec les nouveaux, au milieu de leur référence, et les garde en rayon en
+                    premier : les nouveaux cartons en trop partent au dépôt 2. Après une modification, clique sur{" "}
                     <strong>Recalculer</strong>.
                   </p>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <label className="flex items-center gap-2 text-xs">
+                      <Switch checked={allSizes} onCheckedChange={setAllSizes} />
+                      Toutes les tailles (stock déjà prévendu)
+                    </label>
+                    <form
+                      className="flex items-center gap-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void searchRef();
+                      }}
+                    >
+                      <Input
+                        value={refQuery}
+                        onChange={(e) => setRefQuery(e.target.value.toUpperCase())}
+                        placeholder="Ajouter une référence (ex. SMD201)"
+                        className="h-8 w-56 font-mono text-xs"
+                      />
+                      <Button type="submit" size="sm" variant="outline" className="h-8">
+                        <PackagePlus className="h-4 w-4 mr-1" />
+                        Chercher
+                      </Button>
+                    </form>
+                  </div>
+                  {refResults && refResults.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs text-muted-foreground">Couleur à ajouter :</span>
+                      {refResults.map((r) => (
+                        <Button
+                          key={`${r.reference}|${r.colorCode}`}
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 font-mono text-xs"
+                          onClick={() => void addRef(r.reference, r.colorCode)}
+                        >
+                          {r.reference} · {r.colorCode}
+                          {r.colorLabel ? <span className="ml-1 font-sans text-muted-foreground">{r.colorLabel}</span> : null}
+                        </Button>
+                      ))}
+                      <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setRefResults(null)}>
+                        Fermer
+                      </Button>
+                    </div>
+                  )}
+                  {stockGroups.length === 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Aucun produit de l&apos;arrivage n&apos;est dispo à la vente : active « Toutes les tailles » ou ajoute une
+                      référence.
+                    </p>
+                  )}
                   <div className="overflow-x-auto">
                     <table className="text-sm">
                       <tbody>
@@ -950,22 +1051,23 @@ export default function PlacementDepotPage() {
                           <tr key={g.key} className="border-t align-bottom">
                             <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
                               {g.reference} · {g.colorCode}
-                              {stockLevels && g.sizes.some((sz) => !g.inStock[sz]) && (
+                              {g.added && <span className="block font-sans text-[11px] text-muted-foreground">hors packing list</span>}
+                              {stockLevels && g.sizes.some((sz) => !g.inStock[sz] && stockCount.get(`${g.key}|${sz}`)) && (
                                 <span className="block font-sans text-[11px] text-amber-700">
-                                  {Object.keys(g.inStock).length ? "taille sans stock dans GestLog" : "pas de stock dans GestLog"} : à
-                                  vérifier
+                                  carton sur une taille non dispo à la vente : stock prévendu ? à vérifier
                                 </span>
                               )}
                             </td>
                             {g.sizes.map((sz) => {
                               const n = stockCount.get(`${g.key}|${sz}`) ?? 0;
-                              // Carton saisi sur une taille sans stock GestLog : gardé pour pouvoir le retirer, signalé en orange.
+                              // Taille non dispo à la vente dans GestLog : possible (stock prévendu), mais un carton
+                              // saisi dessus est signalé en orange pour vérification.
                               const noStock = !!stockLevels && !g.inStock[sz];
                               return (
                                 <td key={sz} className="py-1.5 pr-1">
-                                  <span className={`block text-[10px] text-center ${noStock ? "text-amber-700" : "text-muted-foreground"}`}>
+                                  <span className={`block text-[10px] text-center ${noStock && n ? "text-amber-700" : "text-muted-foreground"}`}>
                                     {sz}
-                                    {g.inStock[sz] ? <span className="block">{g.inStock[sz]} pc</span> : noStock ? <span className="block">0 pc</span> : null}
+                                    {g.inStock[sz] ? <span className="block">{g.inStock[sz]} pc</span> : noStock ? <span className="block">0 dispo</span> : null}
                                   </span>
                                   <Input
                                     type="number"
@@ -974,9 +1076,9 @@ export default function PlacementDepotPage() {
                                     value={n || ""}
                                     placeholder="0"
                                     onChange={(e) => setStockCount(g.reference, g.colorCode, sz, Number(e.target.value))}
-                                    title={noStock ? "Pas de stock dans GestLog pour cette taille : vérifie ce carton, ou remets 0." : undefined}
+                                    title={noStock ? "Rien de dispo à la vente dans GestLog pour cette taille (stock prévendu ?) : vérifie ce carton." : undefined}
                                     className={`h-8 w-12 px-1 text-center ${n ? "font-semibold" : ""} ${
-                                      noStock ? "border-amber-500 bg-amber-50 text-amber-800" : n ? "border-primary" : ""
+                                      noStock && n ? "border-amber-500 bg-amber-50 text-amber-800" : n ? "border-primary" : ""
                                     }`}
                                   />
                                 </td>
@@ -1313,7 +1415,7 @@ export default function PlacementDepotPage() {
                           return (g?.sizes ?? []).map((sz) => (
                             <option key={sz} value={sz}>
                               {sz}
-                              {g?.inStock[sz] ? ` (${g.inStock[sz]} pièces en stock)` : stockLevels ? " (pas de stock GestLog)" : ""}
+                              {g?.inStock[sz] ? ` (${g.inStock[sz]} pièces dispo)` : stockLevels ? " (0 dispo : stock prévendu ?)" : ""}
                             </option>
                           ));
                         })()}
