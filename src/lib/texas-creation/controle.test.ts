@@ -84,6 +84,13 @@ describe("contrôle Texas après import", () => {
     expect(controleSheets(r).map((s) => s.name)).toEqual(["Par produit", "Détail"]);
   });
 
+  it("produit barré dans la sheet : hors comparaison, même présent dans Texas", () => {
+    const products = exportRows([H, tex("TMPULL_C001", "000-W27", ["10", "10", "10"]), tex("TMAUTRE_W009", "000-W27", ["10", "10", "10"])]);
+    const r = controle({ lines: [], season: "W27", collection: "W27", brand: "000", struck: ["TMPULL_ C001"], products });
+    expect(r.findings.map((x) => x.code)).toEqual(["TMAUTRE_W009"]);
+    expect([r.struckInTexas, r.texasCount]).toEqual([["TMPULL_C001"], 1]);
+  });
+
   it("TDH : saison TDH, collection en libellé 2 ; un produit d'une autre saison est une information", () => {
     const products = exportRows([H, tex("THTPULL_901", "", ["", "", ""], { "Code saison": "TDH", "Libellé 2": "W26", "Code marque": "W26" }), tex("THTPULL_902", "", ["", "", ""])]);
     const r = controle({ lines: [line("THTPULL_901"), line("THTPULL_902")], season: "TDH", collection: "W27", brand: "W27", products });

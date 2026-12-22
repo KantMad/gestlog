@@ -83,6 +83,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const [fixing, setFixing] = useState<{ kind: CorrespondanceKind; key: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const struckRefs = useMemo(() => removed.map((p) => p.reference), [removed]);
   const lines = useMemo(() => deduceAll(products, ctx, overrides), [products, ctx, overrides]);
   const isSelected = (l: TexasLine) =>
     l.status !== "missing" && (toggles[l.key] ?? l.existsIn.length === 0);
@@ -514,6 +515,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             season={season.trim().toUpperCase()}
             collection={(isRealSeason(season.trim().toUpperCase()) ? season : collection).trim().toUpperCase()}
             brand={brand}
+            struck={struckRefs}
             lists={ctx.lists}
             sheetName={sheet}
             onOpen={setEditing}

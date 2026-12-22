@@ -938,6 +938,9 @@ bloque la génération).
     > 40 caractères, tarif d'une autre saison, achat ≥ gros ou gros ≥ public (1re taille) ;
   - **Information** : produit de la saison (TDH : de la collection) dans Texas mais pas dans
     la sheet.
+  Les produits entièrement **barrés** dans la sheet sont **hors comparaison** (demande du
+  22/12/2026), même s'ils existent dans Texas : seul leur nombre est affiché. Une couleur
+  barrée d'un produit gardé reste signalée si elle est dans Texas (« couleur en trop »).
   Filtre par résultat, clic sur une référence = fenêtre du produit, **export Excel** (« Par
   produit » + « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
   24 produits trouvés sur 46, ils n'ont que le tarif 000 (001, 002, 004, ACH absents) ;

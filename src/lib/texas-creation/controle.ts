@@ -49,6 +49,8 @@ export interface ControleResult {
   clean: number;
   /** Produits Texas de la saison (et de la collection) lus dans l'export. */
   texasCount: number;
+  /** Produits barrés dans la sheet mais présents dans Texas : laissés hors comparaison. */
+  struckInTexas: string[];
   /** L'export produits contient-il des lignes de tarif (prix) ? */
   hasPrices: boolean;
   /** Un export des descriptions a-t-il été fourni ? */
@@ -130,13 +132,15 @@ export interface ControleInput {
   season: string;
   collection: string;
   brand: string;
+  /** Références entièrement BARRÉES dans la sheet : retirées de la comparaison. */
+  struck?: string[];
   products: TexasRow[];
   descriptions?: TexasRow[];
   /** Listes Texas déposées dans Référentiels (pour la cohérence des codes). */
   lists?: Partial<Record<RefList, RefItem[]>>;
 }
 
-export function controle({ lines, season, collection, brand, products, descriptions, lists = {} }: ControleInput): ControleResult {
+export function controle({ lines, season, collection, brand, struck = [], products, descriptions, lists = {} }: ControleInput): ControleResult {
   const S = season.trim().toUpperCase();
   const C = collection.trim().toUpperCase() || S;
   const findings: ControleFinding[] = [];
@@ -319,19 +323,25 @@ export function controle({ lines, season, collection, brand, products, descripti
   }
 
   // Produits de la saison dans Texas mais pas dans la sheet.
+  const struckCodes = new Set(struck.map((x) => x.toUpperCase().replace(/\s+/g, "")));
+  const struckInTexas: string[] = [];
   let texasCount = 0;
   for (const [code, rows] of byCode) {
     const r = rows.find(inScope);
     if (!r) continue;
+    if (struckCodes.has(code) && !sheetCodes.has(code)) {
+      struckInTexas.push(code);
+      continue;
+    }
     texasCount++;
     if (!sheetCodes.has(code))
-      findings.push({ code, libelle: r["Libellé 1"] ?? "", level: "info", what: "Produit", expected: "absent de la sheet", texas: "présent", note: "Produit de la saison dans Texas, absent de la sheet (ou barré)." });
+      findings.push({ code, libelle: r["Libellé 1"] ?? "", level: "info", what: "Produit", expected: "absent de la sheet", texas: "présent", note: "Produit de la saison dans Texas, absent de la sheet." });
   }
 
   const checked = lines.filter((l) => l.fields.code.value).length;
   const ORDER: Record<ControleLevel, number> = { absent: 0, ecart: 1, vide: 2, incoherent: 3, info: 4 };
   findings.sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.code.localeCompare(b.code));
-  return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, hasPrices, hasDescriptions: !!descriptions };
+  return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, struckInTexas, hasPrices, hasDescriptions: !!descriptions };
 }
 
 /** Feuilles Excel du rapport de contrôle (à transmettre). */

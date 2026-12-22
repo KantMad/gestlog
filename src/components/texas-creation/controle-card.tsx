@@ -41,6 +41,7 @@ export function ControleCard({
   season,
   collection,
   brand,
+  struck,
   lists,
   sheetName,
   onOpen,
@@ -49,6 +50,8 @@ export function ControleCard({
   season: string;
   collection: string;
   brand: string;
+  /** Références entièrement barrées dans la sheet : hors comparaison. */
+  struck: string[];
   lists: Partial<Record<RefList, RefItem[]>>;
   sheetName: string;
   onOpen: (key: string) => void;
@@ -60,9 +63,9 @@ export function ControleCard({
   const result = useMemo(
     () =>
       products
-        ? controle({ lines, season, collection, brand, products: products.rows, descriptions: descriptions?.rows, lists })
+        ? controle({ lines, season, collection, brand, struck, products: products.rows, descriptions: descriptions?.rows, lists })
         : null,
-    [lines, season, collection, brand, products, descriptions, lists]
+    [lines, season, collection, brand, struck, products, descriptions, lists]
   );
 
   const handleFiles = async (files: FileList) => {
@@ -157,6 +160,12 @@ export function ControleCard({
             <p className="text-sm">
               <b>{result.found}</b> produit(s) de la sheet sur {result.checked} trouvés dans Texas (saison {season}),{" "}
               <b>{result.clean}</b> sans aucune remarque. {result.texasCount} produit(s) de la saison dans l&apos;export.
+              {result.struckInTexas.length > 0 && (
+                <span className="text-muted-foreground" title={result.struckInTexas.join(", ")}>
+                  {" "}
+                  {result.struckInTexas.length} produit(s) barré(s) dans la sheet, laissé(s) hors comparaison.
+                </span>
+              )}
               {!result.hasPrices && (
                 <span className="text-amber-700"> L&apos;export ne contient aucun tarif : les prix ne sont pas contrôlés.</span>
               )}
