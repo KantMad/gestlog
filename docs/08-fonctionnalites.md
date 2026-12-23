@@ -941,6 +941,20 @@ bloque la génération).
   Les produits entièrement **barrés** dans la sheet sont **hors comparaison** (demande du
   22/12/2026), même s'ils existent dans Texas : seul leur nombre est affiché. Une couleur
   barrée d'un produit gardé reste signalée si elle est dans Texas (« couleur en trop »).
+- **Texas → sheet** (demande du 23/12/2026, `vers-sheet.ts`, dans la carte du contrôle) : les
+  produits de la saison présents dans Texas mais absents de la sheet sont réécrits au format
+  de la sheet déposée (mêmes colonnes, même ordre ; une ligne par couleur, une ligne vide entre
+  deux produits, une ligne « tailles + prix » si des tailles ont un autre prix). Bouton
+  « Copier pour la sheet » (à coller en colonne A) ou fichier Excel ; cases pour choisir.
+  - Les mots de la sheet sont repris quand le code Texas y est déjà utilisé (« Marine 752 »,
+    fournisseur, composition, rayon) ; sinon le libellé Texas. « Saisie TEXAS » = ok.
+  - Les colonnes que Texas ne connaît pas et les colonnes calculées restent vides.
+  - Tarif ACH : Texas ne dit pas de quelle colonne il vient. Égal à ACD, il n'est écrit qu'en
+    dollars ; sinon il va dans « PAHT € FOB/CIF/DDU », à vérifier.
+  - Prix décimaux copiés sous la forme `=3633/100` : lus juste quelle que soit la langue du
+    tableur. Le fichier Excel contient de vrais nombres.
+  - Une couleur ajoutée dans Texas à un produit déjà dans la sheet n'est pas réécrite ici :
+    elle reste signalée par le contrôle.
   Filtre par résultat, clic sur une référence = fenêtre du produit, **export Excel** (« Par
   produit » + « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
   24 produits trouvés sur 46, ils n'ont que le tarif 000 (001, 002, 004, ACH absents) ;

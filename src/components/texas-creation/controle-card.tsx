@@ -20,7 +20,9 @@ import {
   type ControleLevel,
   type TexasRow,
 } from "@/lib/texas-creation/controle";
+import type { CollectionBrand } from "@/lib/texas-creation/collection";
 import { sheetRows } from "./shared";
+import { VersSheet } from "./vers-sheet";
 
 const LEVEL_STYLE: Record<ControleLevel, string> = {
   absent: "bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-200",
@@ -44,6 +46,9 @@ export function ControleCard({
   struck,
   lists,
   sheetName,
+  header,
+  sheetBrand,
+  tarifs,
   onOpen,
 }: {
   lines: TexasLine[];
@@ -54,6 +59,10 @@ export function ControleCard({
   struck: string[];
   lists: Partial<Record<RefList, RefItem[]>>;
   sheetName: string;
+  /** Ligne d'en-tête de la sheet : colonnes des lignes à y coller. */
+  header: unknown[];
+  sheetBrand: CollectionBrand;
+  tarifs: Record<string, string>;
   onOpen: (key: string) => void;
 }) {
   const [products, setProducts] = useState<{ name: string; rows: TexasRow[] } | null>(null);
@@ -173,6 +182,19 @@ export function ControleCard({
                 <span className="text-muted-foreground"> Descriptions non contrôlées (export ExpPFComplements non déposé).</span>
               )}
             </p>
+            {products && result.extraCodes.length > 0 && (
+              <VersSheet
+                header={header}
+                sheetBrand={sheetBrand}
+                codes={result.extraCodes}
+                season={season}
+                products={products.rows}
+                descriptions={descriptions?.rows}
+                lines={lines}
+                lists={lists}
+                tarifs={tarifs}
+              />
+            )}
             {result.findings.length === 0 ? (
               <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
                 Tout correspond : chaque produit de la sheet est dans Texas, avec les mêmes informations.

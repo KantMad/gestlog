@@ -51,6 +51,8 @@ export interface ControleResult {
   texasCount: number;
   /** Produits barrés dans la sheet mais présents dans Texas : laissés hors comparaison. */
   struckInTexas: string[];
+  /** Produits de la saison dans Texas, absents de la sheet (à y ajouter, cf. `versSheet`). */
+  extraCodes: string[];
   /** L'export produits contient-il des lignes de tarif (prix) ? */
   hasPrices: boolean;
   /** Un export des descriptions a-t-il été fourni ? */
@@ -110,7 +112,7 @@ export function colorCodes(v: string): string[] {
 /** Description Texas : entre guillemets, retours à la ligne variables → texte comparable. */
 const descKey = (s: string) => norm(s.replace(/^"|"$/g, "").replace(/""/g, '"')).replace(/\s+/g, " ").replace(/[ .]+$/, "");
 
-const PRICE_COLS = Array.from({ length: 16 }, (_, i) => `Prix ${i + 1}${i === 0 ? "ère" : "ème"} taille`);
+export const PRICE_COLS = Array.from({ length: 16 }, (_, i) => `Prix ${i + 1}${i === 0 ? "ère" : "ème"} taille`);
 
 /** Prix attendus taille par taille pour un tarif (position 1-based → prix). */
 function expectedPrices(l: TexasLine, tarif: string): Map<number, string> {
@@ -325,6 +327,7 @@ export function controle({ lines, season, collection, brand, struck = [], produc
   // Produits de la saison dans Texas mais pas dans la sheet.
   const struckCodes = new Set(struck.map((x) => x.toUpperCase().replace(/\s+/g, "")));
   const struckInTexas: string[] = [];
+  const extraCodes: string[] = [];
   let texasCount = 0;
   for (const [code, rows] of byCode) {
     const r = rows.find(inScope);
@@ -334,14 +337,16 @@ export function controle({ lines, season, collection, brand, struck = [], produc
       continue;
     }
     texasCount++;
-    if (!sheetCodes.has(code))
+    if (!sheetCodes.has(code)) {
+      extraCodes.push(code);
       findings.push({ code, libelle: r["Libellé 1"] ?? "", level: "info", what: "Produit", expected: "absent de la sheet", texas: "présent", note: "Produit de la saison dans Texas, absent de la sheet." });
+    }
   }
 
   const checked = lines.filter((l) => l.fields.code.value).length;
   const ORDER: Record<ControleLevel, number> = { absent: 0, ecart: 1, vide: 2, incoherent: 3, info: 4 };
   findings.sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.code.localeCompare(b.code));
-  return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, struckInTexas, hasPrices, hasDescriptions: !!descriptions };
+  return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, struckInTexas, extraCodes, hasPrices, hasDescriptions: !!descriptions };
 }
 
 /** Feuilles Excel du rapport de contrôle (à transmettre). */

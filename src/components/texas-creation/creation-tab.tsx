@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { fileStamp } from "@/lib/file-stamp";
 import {
   collectionHeaders,
+  findHeaderRow,
   checkCollectionSheet,
   collectionBrand,
   isCollectionSheet,
@@ -85,6 +86,12 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
 
   const struckRefs = useMemo(() => removed.map((p) => p.reference), [removed]);
   const lines = useMemo(() => deduceAll(products, ctx, overrides), [products, ctx, overrides]);
+  const tarifs = useMemo(() => tarifsOf(ctx), [ctx]);
+  // En-tête brut et marque de la sheet : format des lignes Texas à coller dedans.
+  const sheetHead = useMemo(() => {
+    const rows = workbook && sheet ? sheetRows(workbook, sheet) : [];
+    return { header: rows[findHeaderRow(rows)] ?? [], brand: collectionBrand(rows) };
+  }, [workbook, sheet]);
   const isSelected = (l: TexasLine) =>
     l.status !== "missing" && (toggles[l.key] ?? l.existsIn.length === 0);
   const chosen = lines.filter(isSelected);
@@ -518,6 +525,9 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             struck={struckRefs}
             lists={ctx.lists}
             sheetName={sheet}
+            header={sheetHead.header}
+            sheetBrand={sheetHead.brand}
+            tarifs={tarifs}
             onOpen={setEditing}
           />
         </>
