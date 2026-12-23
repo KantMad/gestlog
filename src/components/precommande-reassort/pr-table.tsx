@@ -1,19 +1,24 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatNumber } from "@/lib/utils";
 import {
   buildPrRows,
   itemsOfRow,
+  nextSort,
   PR_LEVEL_LABELS,
   PR_NEXT_LEVEL,
   prClients,
+  sortPr,
+  type PrClientRow,
   type PrItem,
   type PrLevel,
   type PrOptions,
   type PrRow,
+  type PrSort,
+  type PrSortKey,
   type PrTotals,
 } from "@/lib/preorder-restock";
 import type { PrClient } from "@/lib/preorder-restock-db";
@@ -34,26 +39,76 @@ function rowTitle(r: PrRow, level: PrLevel, nested: boolean): string {
   return `${r.label} — ${colorTxt(r)}${level === "size" ? ` — ${r.size}` : ""}`;
 }
 
+/** Lignes du tableau dans l'ordre choisi (ordre d'origine si aucun tri). */
+export const sortRows = (rows: PrRow[], level: PrLevel, sort: PrSort | null) =>
+  sortPr(rows, sort, (r, key) => (key === "name" ? rowTitle(r, level, false) : r[key]));
+
+function SortTh({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  className = "",
+}: {
+  label: string;
+  sortKey: PrSortKey;
+  sort: PrSort | null;
+  onSort: (s: PrSort) => void;
+  className?: string;
+}) {
+  const active = sort?.key === sortKey;
+  const Icon = !active ? ArrowUpDown : sort.dir === "desc" ? ArrowDown : ArrowUp;
+  return (
+    <th className={className} aria-sort={active ? (sort.dir === "desc" ? "descending" : "ascending") : undefined}>
+      <button
+        type="button"
+        onClick={() => onSort(nextSort(sort, sortKey))}
+        className={`inline-flex items-center gap-1 hover:underline ${active ? "text-foreground" : ""}`}
+      >
+        {label}
+        <Icon className={`h-3 w-3 shrink-0 ${active ? "" : "opacity-40"}`} />
+      </button>
+    </th>
+  );
+}
+
+const COLUMNS: [PrSortKey, string][] = [
+  ["preQty", "Précommande"],
+  ["restockQty", "Réassort"],
+  ["ratio", "Réassort / préco"],
+  ["gap", "Écart"],
+  ["preShare", "Part préco"],
+  ["restockShare", "Part réassort"],
+];
+
 interface Shared {
+  sort: PrSort | null;
   options: PrOptions;
   totals: PrTotals;
   clients: PrClient[];
 }
 
-/** Tableau dépliable : catégorie → sous-catégorie → produit → couleur → clients. */
-export function PrTable({ rows, items, level, ...shared }: Shared & { rows: PrRow[]; items: PrItem[]; level: PrLevel }) {
+/**
+ * Tableau dépliable : catégorie → sous-catégorie → produit → couleur → clients.
+ * `rows` arrive déjà trié (le tri précède la pagination) ; les lignes dépliées suivent `sort`.
+ */
+export function PrTable({
+  rows,
+  items,
+  level,
+  onSort,
+  ...shared
+}: Shared & { rows: PrRow[]; items: PrItem[]; level: PrLevel; onSort: (s: PrSort) => void }) {
+  const head = { sort: shared.sort, onSort };
   return (
     <table className="w-full text-sm">
       <thead>
         <tr className="border-b text-left text-xs text-muted-foreground">
-          <th className="py-2 pr-3">{PR_LEVEL_LABELS[level]}</th>
-          <th className="py-2 pr-3 text-right">Précommande</th>
-          <th className="py-2 pr-3 text-right">Réassort</th>
-          <th className="py-2 pr-3 text-right">Réassort / préco</th>
-          <th className="py-2 pr-3 text-right">Écart</th>
-          <th className="py-2 pr-3 text-right">Part préco</th>
-          <th className="py-2 pr-3 text-right">Part réassort</th>
-          {level !== "size" && <th className="py-2 text-right">Clients</th>}
+          <SortTh label={PR_LEVEL_LABELS[level]} sortKey="name" className="py-2 pr-3" {...head} />
+          {COLUMNS.map(([key, label]) => (
+            <SortTh key={key} label={label} sortKey={key} className="py-2 pr-3 text-right" {...head} />
+          ))}
+          {level !== "size" && <SortTh label="Clients" sortKey="clients" className="py-2 text-right" {...head} />}
         </tr>
       </thead>
       <tbody>
@@ -74,7 +129,7 @@ function TreeRow({
 }: Shared & { row: PrRow; items: PrItem[]; level: PrLevel; depth: number }) {
   const [open, setOpen] = useState(false);
   const [showClients, setShowClients] = useState(false);
-  const { options, totals } = shared;
+  const { options, totals, sort } = shared;
   const next = PR_NEXT_LEVEL[level];
   const expandable = level !== "size";
   // La couleur est le dernier niveau : la déplier montre directement ses clients.
@@ -86,8 +141,8 @@ function TreeRow({
     [open, showClients, items, level, r]
   );
   const children = useMemo(
-    () => (open && next ? buildPrRows(own, next, options, totals) : []),
-    [open, next, own, options, totals]
+    () => (open && next ? sortRows(buildPrRows(own, next, options, totals), next, sort) : []),
+    [open, next, own, options, totals, sort]
   );
   const Chevron = expanded ? ChevronDown : ChevronRight;
   const title = (
@@ -144,7 +199,7 @@ function TreeRow({
       {showClients && (
         <tr className="border-b bg-muted/30">
           <td colSpan={8} className="py-2 pr-3" style={{ paddingLeft: (depth + 1) * INDENT }}>
-            <ClientList items={own} options={options} clients={shared.clients} />
+            <ClientList items={own} options={options} clients={shared.clients} tableSort={sort} />
           </td>
         </tr>
       )}
@@ -154,18 +209,39 @@ function TreeRow({
   );
 }
 
-function ClientList({ items, options, clients }: { items: PrItem[]; options: PrOptions; clients: PrClient[] }) {
+function ClientList({
+  items,
+  options,
+  clients,
+  tableSort,
+}: {
+  items: PrItem[];
+  options: PrOptions;
+  clients: PrClient[];
+  tableSort: PrSort | null;
+}) {
+  // Tant qu'on n'a pas trié cette liste, elle suit le tri du tableau (s'il a un sens ici).
+  const [ownSort, setOwnSort] = useState<PrSort | null>(null);
+  const followed = tableSort && ["preQty", "restockQty", "ratio"].includes(tableSort.key) ? tableSort : null;
+  const sort = ownSort ?? followed;
   const [all, setAll] = useState(false);
-  const rows = useMemo(() => prClients(items, options), [items, options]);
+  const rows = useMemo(
+    () =>
+      sortPr(prClients(items, options), sort, (c: PrClientRow, key) =>
+        key === "name" ? (clients[c.client]?.name ?? "") : key === "preQty" || key === "restockQty" ? c[key] : c.ratio
+      ),
+    [items, options, clients, sort]
+  );
+  const head = { sort, onSort: setOwnSort };
   return (
     <div className="max-w-2xl rounded-md border bg-background p-3">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b text-left text-xs text-muted-foreground">
-            <th className="py-1 pr-3">Client</th>
-            <th className="py-1 pr-3 text-right">Précommande</th>
-            <th className="py-1 pr-3 text-right">Réassort</th>
-            <th className="py-1 text-right">Réassort / préco</th>
+            <SortTh label="Client" sortKey="name" className="py-1 pr-3" {...head} />
+            <SortTh label="Précommande" sortKey="preQty" className="py-1 pr-3 text-right" {...head} />
+            <SortTh label="Réassort" sortKey="restockQty" className="py-1 pr-3 text-right" {...head} />
+            <SortTh label="Réassort / préco" sortKey="ratio" className="py-1 text-right" {...head} />
           </tr>
         </thead>
         <tbody>

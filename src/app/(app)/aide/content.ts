@@ -1251,6 +1251,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "Détail par **catégorie**, **sous-catégorie**, **produit**, **couleur** ou **taille**, avec un filtre par **catalogue de précommande**.",
               "Filtre **Catégorie** : affiche tous les produits de la catégorie, sous-catégories comprises. Un filtre **Sous-catégorie** apparaît ensuite pour affiner.",
               "**Clique sur une catégorie** pour la déplier : sous-catégories, puis produits, couleurs et clients. Clique sur un **nombre de clients** pour voir qui a commandé, et combien.",
+              "**Clique sur un titre de colonne** pour trier, par exemple les plus gros réassorts d'abord. Le tri vaut aussi pour les lignes dépliées et les listes de clients. Un second clic inverse l'ordre.",
               "**Réassort / préco** : 20 % veut dire 20 pièces réassorties pour 100 précommandées. **Écart** : la différence en %, ici −80 %.",
               "**Part préco** et **Part réassort** : si la part réassort est plus forte, le produit se vend mieux en réassort que les autres. **Export Excel** avec un onglet par niveau.",
             ],

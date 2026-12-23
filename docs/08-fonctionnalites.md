@@ -532,6 +532,9 @@ Ticket Hub GESTLOG-27. Code : `src/lib/preorder-restock.ts` (pur, testé),
 - **Dépliage** (`pr-table.tsx`) : catégorie → sous-catégorie → produit → couleur → clients, calculé
   dans le navigateur (`itemsOfRow` + `buildPrRows`). Les **parts** des lignes dépliées restent
   rapportées au tableau entier (paramètre `base`), pas à la ligne parente.
+- **Tri** (`sortPr`) : au clic sur un titre de colonne, avant la pagination, à **tous les niveaux
+  dépliés** et dans l'export. Une liste de clients suit ce tri tant qu'on ne l'a pas triée
+  elle-même. Valeurs absentes toujours en bas. Par défaut : précommande décroissante.
 - **Clients** : nombre de clients différents par ligne (total, en précommande, en réassort), puis
   liste avec les pièces (`prClients`). Un client présent des deux côtés compte **une fois** dans le
   total. Pas de clients au niveau taille. L'API renvoie les clients une seule fois, et les produits

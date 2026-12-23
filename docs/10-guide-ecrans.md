@@ -862,7 +862,7 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   sous-catégorie / produit / produit × couleur / produit × couleur × taille, recherche. Deux cases :
   produits non précommandés, offres et promotions sur stock.
 - **Dépliage** : un clic sur une catégorie ouvre ses sous-catégories, puis les produits, les couleurs
-  et enfin les clients. Un clic sur un **nombre de clients** ouvre leur liste, à tous ces niveaux.
+  et enfin les clients. **Tri** au clic sur un titre de colonne. Un clic sur un **nombre de clients** ouvre leur liste, à tous ces niveaux.
 - **Export Excel** : un onglet par niveau, « Clients par couleur » et « Critères ».
 - ⚠️ Saison en cours : la période n'est pas finie, les pourcentages vont encore monter.
 - Règles : [`08-fonctionnalites.md`](08-fonctionnalites.md#précommande--réassort-precommande-reassort-menu-analyse).

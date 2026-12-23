@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrRows, itemsOfRow, parseSizes, prClients, prTotals, restockPeriod, type PrItem, type PrOptions } from "./preorder-restock";
+import { buildPrRows, itemsOfRow, nextSort, parseSizes, prClients, prTotals, restockPeriod, sortPr, type PrItem, type PrOptions } from "./preorder-restock";
 
 const item = (o: Partial<PrItem>): PrItem => ({
   reference: "PULL",
@@ -98,5 +98,23 @@ describe("buildPrRows", () => {
     for (const level of ["category", "subCategory", "product", "color", "size"] as const) {
       expect(prTotals(buildPrRows(items, level, opts()))).toEqual({ preQty: 150, restockQty: 45, ratio: 30, gap: -70 });
     }
+  });
+});
+
+describe("tri", () => {
+  const rows = [{ n: "b", v: 1 }, { n: "a", v: null }, { n: "c", v: 5 }, { n: "d", v: 1 }];
+  const value = (r: (typeof rows)[number], k: string) => (k === "name" ? r.n : r.v);
+  const names = (sort: Parameters<typeof sortPr>[1]) => sortPr(rows, sort, value).map((r) => r.n).join("");
+  it("premier clic : du plus grand au plus petit, second clic : l'inverse", () => {
+    const first = nextSort(null, "restockQty");
+    expect(first).toEqual({ key: "restockQty", dir: "desc" });
+    expect(nextSort(first, "restockQty").dir).toBe("asc");
+    expect(nextSort(first, "name")).toEqual({ key: "name", dir: "asc" });
+  });
+  it("valeurs absentes toujours en bas, ex æquo dans l'ordre d'origine", () => {
+    expect(names({ key: "ratio", dir: "desc" })).toBe("cbda");
+    expect(names({ key: "ratio", dir: "asc" })).toBe("bdca");
+    expect(names({ key: "name", dir: "asc" })).toBe("abcd");
+    expect(names(null)).toBe("bacd");
   });
 });

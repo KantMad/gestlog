@@ -18,8 +18,9 @@ import {
   type PrItem,
   type PrLevel,
   type PrOptions,
+  type PrSort,
 } from "@/lib/preorder-restock";
-import { pctTxt, PrTable } from "@/components/precommande-reassort/pr-table";
+import { pctTxt, PrTable, sortRows } from "@/components/precommande-reassort/pr-table";
 import type { PrCatalog, PrClient, PrSeason } from "@/lib/preorder-restock-db";
 
 interface Data {
@@ -53,6 +54,7 @@ export function PreorderRestock() {
   const [category, setCategory] = useState(""); // vide = toutes
   const [subCategory, setSubCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<PrSort | null>(null); // null = plus grosses précommandes d'abord
   const [shown, setShown] = useState(PAGE);
   const loading = loadedId !== seasonId;
 
@@ -106,7 +108,10 @@ export function PreorderRestock() {
         )
       : all;
   }, [data, search, category, subCategory]);
-  const rows = useMemo(() => buildPrRows(items, level, options), [items, level, options]);
+  const rows = useMemo(
+    () => sortRows(buildPrRows(items, level, options), level, sort),
+    [items, level, options, sort]
+  );
   const totals = useMemo(() => prTotals(rows), [rows]);
 
   // Ce que les réglages laissent de côté, pour ne rien masquer en silence.
@@ -130,7 +135,7 @@ export function PreorderRestock() {
     for (const l of PR_LEVELS) {
       const detail = l === "product" || l === "color" || l === "size";
       const sheet = XLSX.utils.json_to_sheet(
-        buildPrRows(items, l, options).map((r) => ({
+        sortRows(buildPrRows(items, l, options), l, sort).map((r) => ({
           Catégorie: r.category,
           ...(l !== "category" ? { "Sous-catégorie": r.subCategory } : {}),
           ...(detail ? { Référence: r.reference, Produit: r.label } : {}),
@@ -360,6 +365,9 @@ export function PreorderRestock() {
               Clique sur une ligne pour la déplier, jusqu&apos;aux couleurs. Clique sur un nombre de clients pour voir la liste.
             </p>
           )}
+          <p className="text-sm text-muted-foreground">
+            Clique sur un titre de colonne pour trier du plus grand au plus petit, puis encore une fois pour inverser.
+          </p>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {!rows.length ? (
@@ -372,6 +380,8 @@ export function PreorderRestock() {
               level={level}
               options={options}
               totals={totals}
+              sort={sort}
+              onSort={setSort}
               clients={data?.clients ?? []}
             />
           )}
