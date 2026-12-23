@@ -854,6 +854,16 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - ⚠️ Saison sans export Texas = précommandes seules. Commandes TIO incomplètes écartées et signalées.
 - Règles : [`08-fonctionnalites.md`](08-fonctionnalites.md#tendances--précommandes-vs-commandes-finales-tendances-menu-analyse).
 
+## Précommande / Réassort (`/precommande-reassort`, menu Analyse)
+
+- **But** : savoir ce qui se revend en **réassort** par rapport à la **précommande**, en %, d'après TIO.
+- **Filtres** : saison, **catalogues de précommande** (un ou plusieurs), détail par catégorie /
+  sous-catégorie / produit / produit × couleur / produit × couleur × taille, recherche. Deux cases :
+  produits non précommandés, offres et promotions sur stock.
+- **Export Excel** : un onglet par niveau + un onglet « Critères ».
+- ⚠️ Saison en cours : la période n'est pas finie, les pourcentages vont encore monter.
+- Règles : [`08-fonctionnalites.md`](08-fonctionnalites.md#précommande--réassort-precommande-reassort-menu-analyse).
+
 ## Ruptures de stock (`/ruptures`, menu Analyse)
 
 - **But** : voir quelles **couleurs × tailles** du site ont manqué, combien de jours, et les

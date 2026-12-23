@@ -3,7 +3,7 @@ import {
   Users, Tag, ClipboardList, Warehouse, Receipt, RefreshCw, ShoppingBag, Store,
   ArrowLeftRight, Building2, UserCog, Download, LifeBuoy, ScanSearch, PackageCheck,
   FlaskConical, FileSpreadsheet, Rocket, Tags, Handshake, Boxes, ClipboardCheck, Barcode,
-  Send, SlidersHorizontal, FileCheck2, History, PackageX, TrendingDown, Layers, Camera, PackagePlus, PieChart, type LucideIcon,
+  Send, SlidersHorizontal, FileCheck2, History, PackageX, Repeat, TrendingDown, Layers, Camera, PackagePlus, PieChart, type LucideIcon,
   LayoutGrid, ListChecks,
 } from "lucide-react";
 import { canAccessScreen } from "./screens";
@@ -100,6 +100,7 @@ export const NAV_TREE: NavEntry[] = [
       { href: "/historique-ventes", label: "Historique des ventes", icon: History },
       { href: "/ruptures", label: "Ruptures de stock", icon: PackageX },
       { href: "/tendances", label: "Tendances", icon: TrendingDown },
+      { href: "/precommande-reassort", label: "Précommande / Réassort", icon: Repeat },
       { href: "/suivi-collections", label: "Suivi des collections", icon: Layers },
     ],
   },

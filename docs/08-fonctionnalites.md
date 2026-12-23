@@ -510,6 +510,32 @@ Ticket Hub GESTLOG-12. Code : `src/lib/trends.ts` (pur, testé), `src/lib/trends
 - Mesure AH26 (24/11/2026, hors incomplètes) : MCS 66 400 pcs précommandées dans des commandes
   passées dans Texas + 2 800 pcs de commandes perdues en entier → 60 200 pcs finales ; TDH 8 500 → 8 300.
 
+### Précommande / Réassort (`/precommande-reassort`, menu Analyse)
+
+Ticket Hub GESTLOG-27. Code : `src/lib/preorder-restock.ts` (pur, testé),
+`src/lib/preorder-restock-db.ts`, `/api/precommande-reassort`,
+`src/components/precommande-reassort/preorder-restock.tsx`.
+- **Source = TIO uniquement** (demande métier), même quand la saison a un export Texas.
+- **Précommande** = commandes de la saison **hors `IS-…`** (les commandes d'avant 2024 n'ont pas de
+  préfixe `PO-`), avec un catalogue (écarte les 14 doublons AH26, GESTLOG-17).
+- **Réassort** = commandes `IS-…` de la saison sentinelle Réassort, dont la **date de commande** tombe
+  dans la période : **AH = 1er août → 31 janvier**, **PE = 1er février → 31 juillet** (`restockPeriod`).
+- **Offres / promotions sur stock** = `IS-…` des autres catalogues (Offre, Remises, BHV week…) :
+  comptées seulement si la case est cochée.
+- **PLV et pseudo-articles `ZZZ…` exclus** : sacs et emballages pèsent environ un tiers du réassort.
+- **Filtre catalogue** : un réassort ne porte pas le catalogue d'origine. On compte donc **tout** le
+  réassort des produits précommandés dans les catalogues choisis. *Conséquence : ne pas additionner
+  les réassorts de deux catalogues, un produit commun y serait compté deux fois ; et un tout petit
+  catalogue peut dépasser 100 % (« Homme W24 » : 613 %).*
+- Par défaut, seuls les produits précommandés sont comparés ; le réassort des autres (anciennes
+  saisons) est annoncé à l'écran et s'ajoute avec une case.
+- **Ratio** = réassort ÷ précommande ; **écart** = (réassort − précommande) ÷ précommande ; vide si
+  rien en précommande. **Parts** = poids de la ligne dans chaque total affiché.
+- Saisons listées : période commencée ET réassorts connus (premier réassort TIO : mars 2024, donc
+  PE24 est signalée comme partielle et rien avant).
+- Mesure du 23/12/2026 (tous catalogues) : AH25 71 863 → 6 626 (9,2 %), PE26 86 762 → 7 481 (8,6 %),
+  AH26 en cours 74 279 → 6 355 (8,6 %).
+
 ### Suivi des collections (`/suivi-collections`, menu Analyse)
 
 Ticket Hub GESTLOG-13. Code : `src/lib/collections.ts` (pur, testé), `src/lib/collections-db.ts`,

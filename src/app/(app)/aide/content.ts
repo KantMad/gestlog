@@ -1238,6 +1238,25 @@ export const HELP_THEMES: HelpTheme[] = [
         ],
       },
       {
+        id: "precommande-reassort",
+        icon: "🔁",
+        title: "Précommande / Réassort",
+        keywords: "précommande réassort pourcentage écart part catégorie sous-catégorie produit couleur taille catalogue tio",
+        screen: "/precommande-reassort",
+        sections: [
+          {
+            lines: [
+              "Compare, pour une saison, les pièces vendues en **précommande** et en **réassort**, d'après les **commandes TIO**.",
+              "Période de réassort : **août à fin janvier** pour l'hiver, **février à fin juillet** pour l'été.",
+              "Détail par **catégorie**, **sous-catégorie**, **produit**, **couleur** ou **taille**, avec un filtre par **catalogue de précommande**.",
+              "**Réassort / préco** : 20 % veut dire 20 pièces réassorties pour 100 précommandées. **Écart** : la différence en %, ici −80 %.",
+              "**Part préco** et **Part réassort** : si la part réassort est plus forte, le produit se vend mieux en réassort que les autres. **Export Excel** avec un onglet par niveau.",
+            ],
+            tip: "Une commande de réassort n'indique pas son catalogue d'origine. Avec un filtre catalogue, l'écran compte tout le réassort des produits précommandés dans ce catalogue.",
+          },
+        ],
+      },
+      {
         id: "ruptures",
         icon: "🚫",
         title: "Ruptures de stock et ventes manquées (site)",
