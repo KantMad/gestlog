@@ -42,6 +42,12 @@ export function sheetRows(wb: XLSX.WorkBook, name: string): unknown[][] {
   return XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1, defval: null, raw: false });
 }
 
+/** « 23/12 à 16:40 » : date de dépôt d'un fichier gardé d'une visite à l'autre. */
+export function depositLabel(ms: number): string {
+  const d = new Date(ms);
+  return `${d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} à ${d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 export const STATUS_STYLE: Record<Status, string> = {
   ok: "",
   guess: "bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200",

@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreationTab } from "@/components/texas-creation/creation-tab";
 import { ReferentielsTab } from "@/components/texas-creation/referentiels-tab";
+import { useAuth } from "@/lib/auth-context";
 import { fetchTexasContext, TexasDatalists, type TexasContextResponse } from "@/components/texas-creation/shared";
 
 // Création produits Texas (GESTLOG-22) : génère les trames d'import produits et
@@ -15,6 +16,7 @@ import { fetchTexasContext, TexasDatalists, type TexasContextResponse } from "@/
 // que stocker les référentiels Texas, l'apprentissage et les corrections mémorisées.
 export default function TexasCreationPage() {
   const [ctx, setCtx] = useState<TexasContextResponse | null>(null);
+  const { user, loading } = useAuth();
 
   const reload = useCallback(async () => {
     try {
@@ -38,7 +40,7 @@ export default function TexasCreationPage() {
           title="Création produits Texas"
           description="Génère les deux fichiers d'import de Texas Win (produits et descriptions) depuis la Google Sheet collection. Les codes Texas sont déduits des produits déjà créés ; tes corrections sont mémorisées."
         />
-        {!ctx ? (
+        {!ctx || loading ? (
           <p className="text-sm text-muted-foreground">Chargement…</p>
         ) : (
           <>
@@ -49,7 +51,7 @@ export default function TexasCreationPage() {
                 <TabsTrigger value="referentiels">Référentiels Texas</TabsTrigger>
               </TabsList>
               <TabsContent value="creation" className="pt-4">
-                <CreationTab ctx={ctx} reload={reload} />
+                <CreationTab ctx={ctx} reload={reload} userId={user?.id ?? "anonyme"} />
               </TabsContent>
               <TabsContent value="referentiels" className="pt-4">
                 <ReferentielsTab ctx={ctx} onChanged={reload} />

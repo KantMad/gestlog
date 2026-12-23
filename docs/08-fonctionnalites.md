@@ -907,6 +907,12 @@ bloque la génération).
   génération bloquée / possible, anomalies à la suite) et feuille « Détail » (une ligne par
   anomalie : gravité Bloquant / Non bloquant / À relire / Information, précision, ce que ça
   veut dire, à faire), avec filtres. Les « valeurs devinées, à relire » n'y figurent pas.
+- **Travail gardé** (23/12/2026, `travail.ts`) : la sheet déposée, la saison, les corrections de
+  la fenêtre produit, les cases cochées et les exports Texas du contrôle restent dans le
+  navigateur (IndexedDB, une clé par utilisateur). On les retrouve après un changement d'écran,
+  un rechargement ou une mise en ligne ; rien ne part au serveur, donc pas de reprise sur un
+  autre ordinateur. La date de dépôt est affichée. Déposer une nouvelle sheet repart sans
+  correction mais garde les exports Texas ; « Réinitialiser » efface tout.
 - **Couleurs barrées** dans la sheet (police barrée sur la case couleur) = variantes
   abandonnées : **non importées**. Si toutes les couleurs d'une référence sont barrées, le
   **produit entier est supprimé** (liste affichée au-dessus du tableau). Lecture du style via

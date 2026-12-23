@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { AlertTriangle, Download, FileSpreadsheet, Upload, X } from "lucide-react";
@@ -41,9 +41,32 @@ import { CoherenceCard } from "./coherence-card";
 import { CorrespondanceDialog, type CorrespondanceKind } from "./correspondance-dialog";
 import type { ControleFinding } from "@/lib/texas-creation/controle";
 import { anomalySheets, explainProblems } from "@/lib/texas-creation/problems";
-import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
+import { clearTravail, loadTravail, saveTravail } from "@/lib/texas-creation/travail";
+import { depositLabel, sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
 
 type Filter = "all" | Status | "selected";
+
+/** Sheet déposée, gardée d'une visite à l'autre. */
+interface SavedFile {
+  /** Date du dépôt (ms) : relie les corrections au fichier sur lequel elles ont été faites. */
+  at: number;
+  name: string;
+  data: ArrayBuffer;
+}
+interface SavedInput {
+  at: number;
+  sheet: string;
+  season: string;
+  collection: string;
+  brand: string;
+  overrides: Record<string, LineOverrides>;
+  toggles: Record<string, boolean>;
+  filter: Filter;
+}
+
+/** Styles + fichiers bruts : nécessaires pour repérer les couleurs barrées. */
+const readCollection = (data: ArrayBuffer) => XLSX.read(data, { cellStyles: true, bookFiles: true });
+const usableSheets = (wb: XLSX.WorkBook) => wb.SheetNames.filter((n) => isCollectionSheet(sheetRows(wb, n)));
 
 function download(rows: string[][], sheetName: string, fileName: string) {
   const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -64,7 +87,18 @@ function Cell({ f, children, className }: { f: Field | Field[]; children: React.
   );
 }
 
-export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload: () => Promise<void> }) {
+export function CreationTab({
+  ctx,
+  reload,
+  userId,
+}: {
+  ctx: TexasContextResponse;
+  reload: () => Promise<void>;
+  userId: string;
+}) {
+  // Date de dépôt de la sheet (0 = aucune) ; `restoring` : reprise du travail en cours.
+  const [depositedAt, setDepositedAt] = useState(0);
+  const [restoring, setRestoring] = useState(true);
   const [fileName, setFileName] = useState("");
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
   const [sheets, setSheets] = useState<string[]>([]);
@@ -152,6 +186,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   ].filter(Boolean) as string[];
 
   const reset = () => {
+    void clearTravail(userId);
+    setDepositedAt(0);
     setFileName("");
     setWorkbook(null);
     setSheets([]);
@@ -190,9 +226,9 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
 
   const handleFile = async (f: File) => {
     try {
-      // Styles + fichiers bruts : nécessaires pour repérer les couleurs barrées.
-      const wb = XLSX.read(await f.arrayBuffer(), { cellStyles: true, bookFiles: true });
-      const usable = wb.SheetNames.filter((n) => isCollectionSheet(sheetRows(wb, n)));
+      const data = await f.arrayBuffer();
+      const wb = readCollection(data);
+      const usable = usableSheets(wb);
       if (usable.length === 0) {
         // Une seule structure acceptée : on dit ce qui manque à la feuille la plus proche.
         const closest = wb.SheetNames.map((n) => ({ n, c: checkCollectionSheet(sheetRows(wb, n)) }))
@@ -220,10 +256,61 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
         })
         .sort((a, b) => b.d - a.d || b.c - a.c)[0].n;
       loadSheet(wb, best, coll);
+      const at = Date.now();
+      setDepositedAt(at);
+      void saveTravail(userId, "fichier", { at, name: f.name, data } satisfies SavedFile);
     } catch {
       toast.error("Impossible de lire le fichier");
     }
   };
+
+  // Retour sur l'écran : on reprend la sheet, les réglages et les corrections.
+  const restore = async (isCurrent: () => boolean) => {
+    try {
+      const [file, input] = await Promise.all([
+        loadTravail<SavedFile>(userId, "fichier"),
+        loadTravail<SavedInput>(userId, "saisie"),
+      ]);
+      if (!file || !isCurrent()) return;
+      const wb = readCollection(file.data);
+      const usable = usableSheets(wb);
+      const saved = input?.at === file.at && usable.includes(input.sheet) ? input : null;
+      const name = saved?.sheet ?? usable[0];
+      if (!name) return;
+      const coll = saved?.collection ?? seasonFromFileName(file.name);
+      setFileName(file.name);
+      setWorkbook(wb);
+      setSheets(usable);
+      setCollection(coll);
+      loadSheet(wb, name, coll);
+      if (saved) {
+        setSeason(saved.season);
+        setBrand(saved.brand);
+        setOverrides(saved.overrides);
+        setToggles(saved.toggles);
+        setFilter(saved.filter);
+      }
+      setDepositedAt(file.at);
+    } catch {
+      // Travail illisible (ancienne version…) : on repart d'un écran vide.
+    } finally {
+      if (isCurrent()) setRestoring(false);
+    }
+  };
+  const restoreRef = useRef(restore);
+  useEffect(() => {
+    let current = true;
+    void restoreRef.current(() => current);
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!depositedAt) return;
+    const input: SavedInput = { at: depositedAt, sheet, season, collection, brand, overrides, toggles, filter };
+    void saveTravail(userId, "saisie", input);
+  }, [userId, depositedAt, sheet, season, collection, brand, overrides, toggles, filter]);
 
   const generate = () => {
     if (!tplP || !tplD) return;
@@ -274,15 +361,22 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
         <CardContent className="space-y-4">
           <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center transition-colors hover:bg-muted/40">
             <Upload className="h-6 w-6 text-muted-foreground" />
-            <span className="text-sm font-medium">{fileName || "Choisir le fichier .xlsx de la collection"}</span>
+            <span className="text-sm font-medium">{restoring ? "Reprise de ton travail en cours…" : fileName || "Choisir le fichier .xlsx de la collection"}</span>
+            {depositedAt > 0 && (
+              <span className="text-xs text-muted-foreground">
+                Déposé le {depositLabel(depositedAt)}, gardé sur cet ordinateur. Clique pour déposer une version plus récente.
+              </span>
+            )}
             <input
               ref={inputRef}
               type="file"
               accept=".xlsx,.xls"
               className="hidden"
+              disabled={restoring}
               onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) handleFile(f);
+                e.target.value = ""; // redéposer un fichier du même nom doit marcher
               }}
             />
           </label>
@@ -521,6 +615,7 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
           </Card>
 
           <ControleCard
+            userId={userId}
             lines={lines}
             season={season.trim().toUpperCase()}
             collection={(isRealSeason(season.trim().toUpperCase()) ? season : collection).trim().toUpperCase()}

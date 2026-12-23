@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { Download, ShieldCheck, Upload, X } from "lucide-react";
@@ -22,7 +22,8 @@ import {
   type TexasRow,
 } from "@/lib/texas-creation/controle";
 import type { CollectionBrand } from "@/lib/texas-creation/collection";
-import { sheetRows } from "./shared";
+import { loadTravail, saveTravail } from "@/lib/texas-creation/travail";
+import { depositLabel, sheetRows } from "./shared";
 import { VersSheet } from "./vers-sheet";
 
 const LEVEL_STYLE: Record<ControleLevel, string> = {
@@ -34,6 +35,17 @@ const LEVEL_STYLE: Record<ControleLevel, string> = {
   info: "bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200",
 };
 
+/** Export Texas déposé, gardé d'une visite à l'autre. */
+interface SavedExport {
+  name: string;
+  rows: TexasRow[];
+  at: number;
+}
+interface SavedControle {
+  products: SavedExport | null;
+  descriptions: SavedExport | null;
+}
+
 const LEVELS: ControleLevel[] = ["produit", "absent", "ecart", "vide", "incoherent", "info"];
 
 /**
@@ -41,6 +53,7 @@ const LEVELS: ControleLevel[] = ["produit", "absent", "ecart", "vide", "incohere
  * descriptions) ; GestLog le compare à la sheet chargée au-dessus.
  */
 export function ControleCard({
+  userId,
   lines,
   season,
   collection,
@@ -53,6 +66,7 @@ export function ControleCard({
   tarifs,
   onOpen,
 }: {
+  userId: string;
   lines: TexasLine[];
   season: string;
   collection: string;
@@ -68,8 +82,24 @@ export function ControleCard({
   /** Ouvre la fenêtre du produit, avec toutes les remarques du contrôle sur lui. */
   onOpen: (key: string, findings: ControleFinding[]) => void;
 }) {
-  const [products, setProducts] = useState<{ name: string; rows: TexasRow[] } | null>(null);
-  const [descriptions, setDescriptions] = useState<{ name: string; rows: TexasRow[] } | null>(null);
+  const [{ products, descriptions }, setFiles] = useState<SavedControle>({ products: null, descriptions: null });
+  const [restoring, setRestoring] = useState(true);
+  const keep = (next: SavedControle) => {
+    setFiles(next);
+    void saveTravail(userId, "controle", next);
+  };
+  // Retour sur l'écran : on reprend les exports Texas déjà déposés.
+  useEffect(() => {
+    let current = true;
+    loadTravail<SavedControle>(userId, "controle").then((saved) => {
+      if (!current) return;
+      if (saved) setFiles(saved);
+      setRestoring(false);
+    });
+    return () => {
+      current = false;
+    };
+  }, [userId]);
   const [filter, setFilter] = useState<ControleLevel | "all">("all");
 
   const result = useMemo(
@@ -81,19 +111,21 @@ export function ControleCard({
   );
 
   const handleFiles = async (files: FileList) => {
+    const next: SavedControle = { products, descriptions };
     for (const f of Array.from(files)) {
       try {
         const wb = XLSX.read(await f.arrayBuffer());
         const name = wb.SheetNames.find((n) => exportKind(sheetRows(wb, n)));
         const rows = name ? sheetRows(wb, name) : [];
         const kind = name ? exportKind(rows) : null;
-        if (kind === "PRODUITS") setProducts({ name: f.name, rows: exportRows(rows) });
-        else if (kind === "DESCRIPTIONS") setDescriptions({ name: f.name, rows: exportRows(rows) });
+        if (kind === "PRODUITS") next.products = { name: f.name, rows: exportRows(rows), at: Date.now() };
+        else if (kind === "DESCRIPTIONS") next.descriptions = { name: f.name, rows: exportRows(rows), at: Date.now() };
         else toast.error(`« ${f.name} » n'est pas un export produits (ExpPFTar) ni descriptions (ExpPFComplements) de Texas`);
       } catch {
         toast.error(`Impossible de lire « ${f.name} »`);
       }
     }
+    keep(next);
   };
 
   const exportExcel = () => {
@@ -146,6 +178,7 @@ export function ControleCard({
               accept=".xlsx,.xls"
               multiple
               className="hidden"
+              disabled={restoring}
               onChange={(e) => {
                 if (e.target.files?.length) handleFiles(e.target.files);
                 e.target.value = "";
@@ -153,11 +186,11 @@ export function ControleCard({
             />
           </label>
           {[
-            ["Produits", products, () => setProducts(null)] as const,
-            ["Descriptions", descriptions, () => setDescriptions(null)] as const,
+            ["Produits", products, () => keep({ products: null, descriptions })] as const,
+            ["Descriptions", descriptions, () => keep({ products, descriptions: null })] as const,
           ].map(([label, f, clear]) => (
             <span key={label} className={cn("flex items-center gap-1 rounded-md border px-2 py-1 text-xs", !f && "text-muted-foreground")}>
-              {label} : {f ? f.name : "non déposé"}
+              {label} : {f ? `${f.name} (${depositLabel(f.at)})` : "non déposé"}
               {f && (
                 <button type="button" onClick={clear} aria-label={`Retirer ${label}`}>
                   <X className="h-3 w-3" />
