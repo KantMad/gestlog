@@ -961,8 +961,10 @@ bloque la génération).
   possible, l'export des descriptions (ExpPFComplements) — fichiers lus dans le navigateur,
   rien n'est stocké, la trame et l'apprentissage ne changent pas. GestLog compare à la sheet
   chargée (déduction + corrections faites à l'écran). Résultats :
-  - **Absent de Texas** : produit introuvable dans la saison (un produit d'une autre saison
-    = information), couleur de la sheet absente, tarif absent (regroupés par produit :
+  - **Produit absent** (séparé des infos absentes le 23/12/2026) : produit de la sheet
+    introuvable dans l'export (un produit d'une autre saison = information) ; feuille Excel
+    « Produits absents » ;
+  - **Info absente** (le produit est dans Texas) : couleur de la sheet absente, tarif absent (regroupés par produit :
     « Prix manquants : 001, 003 », avec le nom et le montant attendu de chacun),
     seulement si ce tarif existe sur au moins un autre produit de l'export. Un tarif absent de
     TOUT l'export est annoncé une fois (« Prix non contrôlés ») : les exports ExpPFTar reçus
@@ -998,8 +1000,8 @@ bloque la génération).
   - Une couleur ajoutée dans Texas à un produit déjà dans la sheet n'est pas réécrite ici :
     elle reste signalée par le contrôle.
   Filtre par résultat, clic sur une référence = fenêtre du produit (avec, en haut, toutes les
-  remarques du contrôle sur ce produit), **export Excel** (« Par
-  produit » + « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
+  remarques du contrôle sur ce produit), **export Excel** (« Produits
+  absents », « Par produit », « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
   24 produits trouvés sur 46 ; l'export ne contient que le tarif 000 ;
   THRCHML_901–903 existent en collection W26 (libellé, tailles, poids, prix différents).
 

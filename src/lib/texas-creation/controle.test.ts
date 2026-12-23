@@ -68,7 +68,7 @@ describe("contrôle Texas après import", () => {
     });
     const got = r.findings.map((x) => [x.code, x.level, x.what]);
     expect(got).toEqual(expect.arrayContaining([
-      ["TMPARK_C001", "absent", "Produit"],
+      ["TMPARK_C001", "produit", "Produit"],
       ["TMPULL_W001", "absent", "Prix manquant : ACH"],
       ["TMPULL_W001", "ecart", "Famille stat"],
       ["TMPULL_W001", "ecart", "Couleurs"],
@@ -81,8 +81,11 @@ describe("contrôle Texas après import", () => {
     // Composition inconnue de GestLog mais remplie dans Texas : pas d'écart.
     expect(got.some(([, , w]) => w === "Composition")).toBe(false);
     expect(r.findings.find((x) => x.what === "Prix 000")?.texas).toBe("30 au lieu de 36.33 (taille 3)");
-    expect(r.findings[0].level).toBe("absent");
-    expect(controleSheets(r).map((s) => s.name)).toEqual(["Par produit", "Détail"]);
+    expect(r.findings[0].level).toBe("produit");
+    expect(controleSheets(r).map((s) => s.name)).toEqual(["Produits absents", "Par produit", "Détail"]);
+    const [missing, byProduct] = controleSheets(r);
+    expect(missing.rows.slice(1).map((x) => x[0])).toEqual(["TMPARK_C001"]);
+    expect(byProduct.rows.slice(1).map((x) => x[0])).toEqual(["TMPULL_W001", "TMAUTRE_W009"]);
   });
 
   it("tarif absent de tout l'export : dit une fois, pas signalé manquant sur chaque produit", () => {

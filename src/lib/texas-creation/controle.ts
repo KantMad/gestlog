@@ -15,13 +15,15 @@
 import { type LineField, type TexasLine, LIBELLE_MAX, priceValue, TARIF_LABELS } from "./deduction";
 import { cell, norm, type RefItem, type RefList } from "./referentiels";
 
-/** absent = produit/tarif/description manquant dans Texas ; ecart = valeur différente ;
+/** produit = produit entier introuvable dans Texas ; absent = le produit y est, mais il lui
+ *  manque une couleur, un prix ou une description ; ecart = valeur différente ;
  *  vide = information manquante dans Texas ; incoherent = fiche Texas incohérente ;
  *  info = pour information. */
-export type ControleLevel = "absent" | "ecart" | "vide" | "incoherent" | "info";
+export type ControleLevel = "produit" | "absent" | "ecart" | "vide" | "incoherent" | "info";
 
 export const CONTROLE_LEVEL_LABEL: Record<ControleLevel, string> = {
-  absent: "Absent de Texas",
+  produit: "Produit absent",
+  absent: "Info absente",
   ecart: "Différent",
   vide: "Vide dans Texas",
   incoherent: "Incohérent",
@@ -205,7 +207,7 @@ export function controle({ lines, season, collection, brand, struck = [], produc
       add(
         other.length
           ? { level: "info", what: "Produit", expected: `saison ${S}`, texas: `saison ${other.join(", ")}`, note: "Le produit existe dans Texas, mais dans une autre saison." }
-          : { level: "absent", what: "Produit", expected: "présent", texas: "absent", note: "Produit de la sheet introuvable dans l'export Texas de la saison." }
+          : { level: "produit", what: "Produit", expected: "présent", texas: "absent", note: "Produit de la sheet introuvable dans l'export Texas de la saison." }
       );
       continue;
     }
@@ -363,7 +365,7 @@ export function controle({ lines, season, collection, brand, struck = [], produc
   }
 
   const checked = lines.filter((l) => l.fields.code.value).length;
-  const ORDER: Record<ControleLevel, number> = { absent: 0, ecart: 1, vide: 2, incoherent: 3, info: 4 };
+  const ORDER: Record<ControleLevel, number> = { produit: 0, absent: 1, ecart: 2, vide: 3, incoherent: 4, info: 5 };
   findings.sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.code.localeCompare(b.code));
   return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, struckInTexas, extraCodes, hasPrices, exportTarifs, uncheckedTarifs: [...unchecked].sort(), hasDescriptions: !!descriptions };
 }
@@ -376,8 +378,11 @@ export function controleSheets(r: ControleResult): { name: string; rows: string[
   for (const f of r.findings) byCode.set(f.code, [...(byCode.get(f.code) ?? []), f]);
   const summary = [["Référence", "Libellé", "Pire résultat", "Remarques"]];
   for (const [code, fs] of byCode)
-    summary.push([code, fs[0].libelle, CONTROLE_LEVEL_LABEL[fs[0].level], fs.map((f) => `${f.what} : ${CONTROLE_LEVEL_LABEL[f.level].toLowerCase()}${f.texas ? ` (${f.texas})` : ""}`).join(" · ")]);
+    if (fs[0].level !== "produit") summary.push([code, fs[0].libelle, CONTROLE_LEVEL_LABEL[fs[0].level], fs.map((f) => `${f.what} : ${CONTROLE_LEVEL_LABEL[f.level].toLowerCase()}${f.texas ? ` (${f.texas})` : ""}`).join(" · ")]);
+  // Produits entièrement absents : leur propre feuille, et hors de « Par produit ».
+  const missing = [["Référence", "Libellé"], ...r.findings.filter((f) => f.level === "produit").map((f) => [f.code, f.libelle])];
   return [
+    { name: "Produits absents", rows: missing },
     { name: "Par produit", rows: summary },
     { name: "Détail", rows: detail },
   ];
