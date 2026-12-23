@@ -10,6 +10,12 @@ import { canonSize, sizeRank } from "@/lib/size-order";
 
 export type SizeQty = Record<string, number>;
 
+/** Pièces d'un client sur un produit × coloris : [rang du client, provenance, pièces]. */
+export type ClientQty = [client: number, from: string, qty: number];
+/** Provenances autres qu'un catalogue de précommande (sinon : id du catalogue). */
+export const FROM_RESTOCK = "R";
+export const FROM_OTHER_STOCK = "S";
+
 /** Un produit × coloris, avec ses quantités par taille. */
 export interface PrItem {
   reference: string;
@@ -21,6 +27,7 @@ export interface PrItem {
   pre: Record<string, SizeQty>; // précommande, par catalogue
   restock: SizeQty; // catalogues « Réassort »
   otherStock: SizeQty; // autres ventes sur stock : offres, promotions, déstockage…
+  clients: ClientQty[];
 }
 
 export type PrLevel = "category" | "subCategory" | "product" | "color" | "size";
@@ -54,6 +61,17 @@ export interface PrRow {
   gap: number | null; // écart en % : (réassort − précommande) ÷ précommande
   preShare: number; // part de la ligne dans toute la précommande affichée
   restockShare: number; // part de la ligne dans tout le réassort affiché
+  clients: number; // clients différents, précommande et réassort confondus
+  preClients: number;
+  restockClients: number;
+}
+
+/** Ce qu'un client a commandé sur un ensemble de produits. */
+export interface PrClientRow {
+  client: number;
+  preQty: number;
+  restockQty: number;
+  ratio: number | null;
 }
 
 /** Période de réassort d'une saison : [from, to[ en AAAA-MM-JJ (borne de fin exclue). */
@@ -97,6 +115,43 @@ function selected(item: PrItem, o: PrOptions): { pre: SizeQty; re: SizeQty } {
   return { pre, re };
 }
 
+/** Produits retenus par les réglages (par défaut : seulement les précommandés). */
+function kept(items: PrItem[], o: PrOptions) {
+  return items
+    .map((item) => ({ item, ...selected(item, o) }))
+    .filter((k) => o.includeNotPreordered || sum(k.pre) > 0);
+}
+
+/** Clients ayant commandé ces produits, les plus gros en précommande d'abord. */
+export function prClients(items: PrItem[], o: PrOptions): PrClientRow[] {
+  const rows = new Map<number, PrClientRow>();
+  for (const { item } of kept(items, o)) {
+    for (const [client, from, qty] of item.clients) {
+      const isRestock = from === FROM_RESTOCK || (from === FROM_OTHER_STOCK && o.includeOtherStock);
+      if (!isRestock && !o.catalogs.has(from)) continue;
+      let row = rows.get(client);
+      if (!row) rows.set(client, (row = { client, preQty: 0, restockQty: 0, ratio: null }));
+      if (isRestock) row.restockQty += qty;
+      else row.preQty += qty;
+    }
+  }
+  const out = [...rows.values()].filter((r) => r.preQty || r.restockQty);
+  for (const r of out) r.ratio = r.preQty > 0 ? pct(r.restockQty, r.preQty) : null;
+  return out.sort((a, b) => b.preQty - a.preQty || b.restockQty - a.restockQty || a.client - b.client);
+}
+
+/** Niveau affiché quand on déplie une ligne (la couleur se déplie sur ses clients). */
+export const PR_NEXT_LEVEL: Partial<Record<PrLevel, PrLevel>> = {
+  category: "subCategory",
+  subCategory: "product",
+  product: "color",
+};
+
+/** Produits × coloris qui composent une ligne. */
+export function itemsOfRow(items: PrItem[], level: PrLevel, row: PrRow): PrItem[] {
+  return items.filter((i) => keyOf(i, level, row.size) === row.key);
+}
+
 function keyOf(i: PrItem, level: PrLevel, size: string): string {
   switch (level) {
     case "category":
@@ -112,16 +167,29 @@ function keyOf(i: PrItem, level: PrLevel, size: string): string {
   }
 }
 
-/** Lignes au niveau voulu, les plus précommandées d'abord (tailles dans l'ordre d'habillage). */
-export function buildPrRows(items: PrItem[], level: PrLevel, o: PrOptions): PrRow[] {
+/**
+ * Lignes au niveau voulu, les plus précommandées d'abord (tailles dans l'ordre d'habillage).
+ * `base` : totaux servant au calcul des parts (lignes dépliées : ceux de tout le tableau).
+ */
+export function buildPrRows(
+  items: PrItem[],
+  level: PrLevel,
+  o: PrOptions,
+  base?: Pick<PrTotals, "preQty" | "restockQty">
+): PrRow[] {
   const rows = new Map<string, PrRow>();
   const colorTotal = new Map<string, number>();
   let preTotal = 0;
   let restockTotal = 0;
-  for (const i of items) {
-    const { pre, re } = selected(i, o);
+  const itemsByKey = new Map<string, PrItem[]>();
+  for (const { item: i, pre, re } of kept(items, o)) {
     const preQty = sum(pre);
-    if (preQty <= 0 && !o.includeNotPreordered) continue;
+    if (level !== "size") {
+      const k = keyOf(i, level, "");
+      const group = itemsByKey.get(k);
+      if (group) group.push(i);
+      else itemsByKey.set(k, [i]);
+    }
     colorTotal.set(`${i.reference}|${i.color}`, preQty);
     const sizes = level === "size" ? [...new Set([...Object.keys(pre), ...Object.keys(re)])] : [""];
     for (const size of sizes) {
@@ -151,12 +219,23 @@ export function buildPrRows(items: PrItem[], level: PrLevel, o: PrOptions): PrRo
           gap: null,
           preShare: 0,
           restockShare: 0,
+          clients: 0,
+          preClients: 0,
+          restockClients: 0,
         });
       }
     }
   }
+  if (base) {
+    preTotal = base.preQty;
+    restockTotal = base.restockQty;
+  }
   const out = [...rows.values()];
   for (const r of out) {
+    const clients = prClients(itemsByKey.get(r.key) ?? [], o);
+    r.clients = clients.length;
+    r.preClients = clients.filter((c) => c.preQty > 0).length;
+    r.restockClients = clients.filter((c) => c.restockQty > 0).length;
     r.ratio = r.preQty > 0 ? pct(r.restockQty, r.preQty) : null;
     r.gap = r.preQty > 0 ? pct(r.restockQty - r.preQty, r.preQty) : null;
     r.preShare = preTotal > 0 ? pct(r.preQty, preTotal) : 0;

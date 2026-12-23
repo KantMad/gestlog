@@ -529,6 +529,13 @@ Ticket Hub GESTLOG-27. Code : `src/lib/preorder-restock.ts` (pur, testé),
   catalogue peut dépasser 100 % (« Homme W24 » : 613 %).*
 - Par défaut, seuls les produits précommandés sont comparés ; le réassort des autres (anciennes
   saisons) est annoncé à l'écran et s'ajoute avec une case.
+- **Dépliage** (`pr-table.tsx`) : catégorie → sous-catégorie → produit → couleur → clients, calculé
+  dans le navigateur (`itemsOfRow` + `buildPrRows`). Les **parts** des lignes dépliées restent
+  rapportées au tableau entier (paramètre `base`), pas à la ligne parente.
+- **Clients** : nombre de clients différents par ligne (total, en précommande, en réassort), puis
+  liste avec les pièces (`prClients`). Un client présent des deux côtés compte **une fois** dans le
+  total. Pas de clients au niveau taille. L'API renvoie les clients une seule fois, et les produits
+  les désignent par leur rang.
 - **Ratio** = réassort ÷ précommande ; **écart** = (réassort − précommande) ÷ précommande ; vide si
   rien en précommande. **Parts** = poids de la ligne dans chaque total affiché.
 - Saisons listées : période commencée ET réassorts connus (premier réassort TIO : mars 2024, donc

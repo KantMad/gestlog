@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrRows, parseSizes, prTotals, restockPeriod, type PrItem, type PrOptions } from "./preorder-restock";
+import { buildPrRows, itemsOfRow, parseSizes, prClients, prTotals, restockPeriod, type PrItem, type PrOptions } from "./preorder-restock";
 
 const item = (o: Partial<PrItem>): PrItem => ({
   reference: "PULL",
@@ -11,12 +11,13 @@ const item = (o: Partial<PrItem>): PrItem => ({
   pre: {},
   restock: {},
   otherStock: {},
+  clients: [],
   ...o,
 });
 const items = [
-  item({ pre: { homme: { M: 60, L: 20 }, tdh: { M: 20 } }, restock: { M: 10, XL: 10 }, otherStock: { L: 5 } }),
-  item({ color: "999", pre: { tdh: { S: 50 } }, restock: { S: 25 } }),
-  item({ reference: "VIEUX", category: "Denim", subCategory: "201", restock: { "32": 40 } }),
+  item({ pre: { homme: { M: 60, L: 20 }, tdh: { M: 20 } }, restock: { M: 10, XL: 10 }, otherStock: { L: 5 }, clients: [[0, "homme", 80], [1, "tdh", 20], [1, "R", 15], [2, "R", 5], [3, "S", 5]] }),
+  item({ color: "999", pre: { tdh: { S: 50 } }, restock: { S: 25 }, clients: [[1, "tdh", 50], [0, "R", 25]] }),
+  item({ reference: "VIEUX", category: "Denim", subCategory: "201", restock: { "32": 40 }, clients: [[4, "R", 40]] }),
 ];
 const opts = (o: Partial<PrOptions> = {}): PrOptions => ({
   catalogs: new Set(["homme", "tdh"]),
@@ -36,6 +37,37 @@ describe("parseSizes", () => {
   it("fusionne XXL et 2XL, ignore les zéros et le JSON illisible", () => {
     expect(parseSizes('{"XXL":2,"2XL":1,"S":0}')).toEqual({ "2XL": 3 });
     expect(parseSizes("oups")).toEqual({});
+  });
+});
+
+describe("clients", () => {
+  it("compte les clients différents, en précommande et en réassort", () => {
+    expect(buildPrRows(items, "category", opts())[0]).toMatchObject({ clients: 3, preClients: 2, restockClients: 3 });
+  });
+  it("détaille les pièces par client, au total de la ligne", () => {
+    const rows = prClients(items, opts());
+    expect(rows).toEqual([
+      { client: 0, preQty: 80, restockQty: 25, ratio: 31.3 },
+      { client: 1, preQty: 70, restockQty: 15, ratio: 21.4 },
+      { client: 2, preQty: 0, restockQty: 5, ratio: null },
+    ]);
+    expect(prTotals(rows)).toEqual(prTotals(buildPrRows(items, "category", opts())));
+  });
+  it("suit le filtre catalogue et les offres", () => {
+    expect(prClients(items, opts({ catalogs: new Set(["homme"]) })).map((c) => c.client)).toEqual([0, 1, 2]);
+    expect(prClients(items, opts({ includeOtherStock: true })).map((c) => c.client)).toContain(3);
+  });
+});
+
+describe("dépliage", () => {
+  it("les lignes dépliées redonnent la ligne parente, avec des parts sur tout le tableau", () => {
+    const all = opts({ includeNotPreordered: true });
+    const parents = buildPrRows(items, "category", all);
+    const maille = parents.find((r) => r.category === "Maille")!;
+    const children = buildPrRows(itemsOfRow(items, "category", maille), "color", all, prTotals(parents));
+    expect(prTotals(children)).toEqual(prTotals([maille]));
+    expect(children.reduce((s, r) => s + r.restockShare, 0)).toBeCloseTo(maille.restockShare, 0);
+    expect(maille.restockShare).toBeLessThan(100);
   });
 });
 

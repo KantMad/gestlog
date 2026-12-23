@@ -3,7 +3,7 @@
 // (sacs, papier cadeau…) exclus : ils pèsent un tiers du réassort sans être des ventes.
 
 import { prisma } from "@/lib/prisma";
-import { addTo, parseSizes, restockPeriod, type PrItem } from "@/lib/preorder-restock";
+import { addTo, FROM_OTHER_STOCK, FROM_RESTOCK, parseSizes, restockPeriod, type PrItem } from "@/lib/preorder-restock";
 
 export interface PrSeason {
   id: string;
@@ -60,23 +60,32 @@ export async function prCatalogs(seasonId: string): Promise<PrCatalog[]> {
   return rows.map((r) => ({ ...r, orders: Number(r.orders) }));
 }
 
+export interface PrClient {
+  code: string;
+  name: string;
+}
+
 interface Line {
+  clientId: string;
   kind: "pre" | "restock" | "other";
   catalogId: string | null;
   productId: string;
   sizes: string;
 }
 
-/** Produits × coloris précommandés dans la saison ou réassortis pendant sa période. */
-export async function prItems(season: PrSeason): Promise<PrItem[]> {
+/**
+ * Produits × coloris précommandés dans la saison ou réassortis pendant sa période, avec les
+ * clients (désignés par leur rang dans `clients`, pour alléger la réponse).
+ */
+export async function prItems(season: PrSeason): Promise<{ items: PrItem[]; clients: PrClient[] }> {
   const lines = await prisma.$queryRawUnsafe<Line[]>(
-    `SELECT 'pre' AS kind, co."catalogId", col."productId", col."quantitiesBySize" AS sizes
+    `SELECT 'pre' AS kind, co."clientId", co."catalogId", col."productId", col."quantitiesBySize" AS sizes
        FROM "ClientOrder" co
        JOIN "ClientOrderLine" col ON col."clientOrderId" = co.id
        JOIN "Product" p ON p.id = col."productId"
       WHERE co."seasonId" = $1 AND ${PREORDER} AND ${SOLD}
      UNION ALL
-     SELECT CASE WHEN s.type = 'REASSORT' THEN 'restock' ELSE 'other' END, NULL, col."productId", col."quantitiesBySize"
+     SELECT CASE WHEN s.type = 'REASSORT' THEN 'restock' ELSE 'other' END, co."clientId", NULL, col."productId", col."quantitiesBySize"
        FROM "ClientOrder" co
        JOIN "Season" s ON s.id = co."seasonId"
        JOIN "ClientOrderLine" col ON col."clientOrderId" = co.id
@@ -87,6 +96,14 @@ export async function prItems(season: PrSeason): Promise<PrItem[]> {
     season.from,
     season.to
   );
+  const clientIds = [...new Set(lines.map((l) => l.clientId))];
+  const clientRank = new Map(clientIds.map((id, i) => [id, i]));
+  const found = await prisma.client.findMany({
+    where: { id: { in: clientIds } },
+    select: { id: true, code: true, name: true },
+  });
+  const byId = new Map(found.map((c) => [c.id, { code: c.code, name: c.name }]));
+  const clients = clientIds.map((id) => byId.get(id) ?? { code: "?", name: "Client inconnu" });
   const products = await prisma.product.findMany({
     where: { id: { in: [...new Set(lines.map((l) => l.productId))] } },
     select: { id: true, reference: true, label: true, color: true, colorLabel: true, category: true, subCategory: true },
@@ -104,6 +121,7 @@ export async function prItems(season: PrSeason): Promise<PrItem[]> {
         pre: {},
         restock: {},
         otherStock: {},
+        clients: [],
       },
     ])
   );
@@ -112,7 +130,17 @@ export async function prItems(season: PrSeason): Promise<PrItem[]> {
     if (!item) continue;
     const target =
       l.kind === "pre" ? (item.pre[l.catalogId ?? ""] ??= {}) : l.kind === "restock" ? item.restock : item.otherStock;
-    for (const [size, qty] of Object.entries(parseSizes(l.sizes))) addTo(target, size, qty);
+    let total = 0;
+    for (const [size, qty] of Object.entries(parseSizes(l.sizes))) {
+      addTo(target, size, qty);
+      total += qty;
+    }
+    if (!total) continue;
+    const client = clientRank.get(l.clientId)!;
+    const from = l.kind === "pre" ? (l.catalogId ?? "") : l.kind === "restock" ? FROM_RESTOCK : FROM_OTHER_STOCK;
+    const same = item.clients.find((c) => c[0] === client && c[1] === from);
+    if (same) same[2] += total;
+    else item.clients.push([client, from, total]);
   }
-  return [...items.values()];
+  return { items: [...items.values()], clients };
 }

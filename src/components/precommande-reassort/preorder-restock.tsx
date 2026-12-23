@@ -13,40 +13,33 @@ import {
   buildPrRows,
   PR_LEVEL_LABELS,
   PR_LEVELS,
+  prClients,
   prTotals,
   type PrItem,
   type PrLevel,
   type PrOptions,
-  type PrRow,
 } from "@/lib/preorder-restock";
-import type { PrCatalog, PrSeason } from "@/lib/preorder-restock-db";
+import { pctTxt, PrTable } from "@/components/precommande-reassort/pr-table";
+import type { PrCatalog, PrClient, PrSeason } from "@/lib/preorder-restock-db";
 
 interface Data {
   seasons: PrSeason[];
   season: PrSeason | null;
   catalogs: PrCatalog[];
+  clients: PrClient[];
   items: PrItem[];
 }
 
 const PAGE = 100;
-const pctTxt = (n: number | null, signed = false) =>
-  n == null ? "—" : `${signed && n > 0 ? "+" : ""}${n.toLocaleString("fr-FR")} %`;
+const ALL = "__all__";
 const dayTxt = (iso: string) => iso.split("-").reverse().join("/");
+const names = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeCompare(b, "fr"));
 /** Dernier jour inclus d'une période dont la fin est exclue. */
 const lastDay = (to: string) => {
   const d = new Date(`${to}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - 1);
   return dayTxt(d.toISOString().slice(0, 10));
 };
-const colorTxt = (r: PrRow) => (r.colorLabel ? `${r.colorLabel} (${r.color})` : r.color);
-
-function rowTitle(r: PrRow, level: PrLevel): string {
-  if (level === "category") return r.category;
-  if (level === "subCategory") return `${r.category} › ${r.subCategory}`;
-  if (level === "product") return r.label;
-  return `${r.label} — ${colorTxt(r)}${level === "size" ? ` — ${r.size}` : ""}`;
-}
-
 export function PreorderRestock() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState(false);
@@ -57,6 +50,8 @@ export function PreorderRestock() {
   const [level, setLevel] = useState<PrLevel>("category");
   const [includeOtherStock, setIncludeOtherStock] = useState(false);
   const [includeNotPreordered, setIncludeNotPreordered] = useState(false);
+  const [category, setCategory] = useState(""); // vide = toutes
+  const [subCategory, setSubCategory] = useState("");
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState(PAGE);
   const loading = loadedId !== seasonId;
@@ -94,16 +89,23 @@ export function PreorderRestock() {
     }),
     [data, picked, includeOtherStock, includeNotPreordered]
   );
-  // La recherche réduit les PRODUITS avant calcul : totaux et parts suivent le filtre.
+  const categories = useMemo(() => names((data?.items ?? []).map((i) => i.category)), [data]);
+  const subCategories = useMemo(
+    () => names((data?.items ?? []).filter((i) => i.category === category).map((i) => i.subCategory)),
+    [data, category]
+  );
+  // Catégorie et recherche réduisent les PRODUITS avant calcul : totaux et parts suivent.
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const all = data?.items ?? [];
+    const all = (data?.items ?? []).filter(
+      (i) => (!category || i.category === category) && (!subCategory || i.subCategory === subCategory)
+    );
     return q
       ? all.filter((i) =>
           `${i.label} ${i.reference} ${i.color} ${i.colorLabel ?? ""} ${i.category} ${i.subCategory}`.toLowerCase().includes(q)
         )
       : all;
-  }, [data, search]);
+  }, [data, search, category, subCategory]);
   const rows = useMemo(() => buildPrRows(items, level, options), [items, level, options]);
   const totals = useMemo(() => prTotals(rows), [rows]);
 
@@ -140,19 +142,40 @@ export function PreorderRestock() {
           "Écart (%)": r.gap ?? "",
           "Part de la précommande (%)": r.preShare,
           "Part du réassort (%)": r.restockShare,
+          ...(l !== "size"
+            ? { Clients: r.clients, "Clients en précommande": r.preClients, "Clients en réassort": r.restockClients }
+            : {}),
         }))
       );
       XLSX.utils.book_append_sheet(wb, sheet, PR_LEVEL_LABELS[l]);
     }
-    const names = data.catalogs.filter((c) => options.catalogs.has(c.id)).map((c) => c.name);
+    const perClient = items.flatMap((i) =>
+      prClients([i], options).map((c) => ({
+        Catégorie: i.category,
+        "Sous-catégorie": i.subCategory,
+        Référence: i.reference,
+        Produit: i.label,
+        "Code couleur": i.color,
+        Couleur: i.colorLabel ?? "",
+        "Code client": data.clients[c.client]?.code ?? "",
+        Client: data.clients[c.client]?.name ?? "",
+        "Précommande (pcs)": c.preQty,
+        "Réassort (pcs)": c.restockQty,
+        "Réassort en % de la précommande": c.ratio ?? "",
+      }))
+    );
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(perClient), "Clients par couleur");
+    const catalogNames = data.catalogs.filter((c) => options.catalogs.has(c.id)).map((c) => c.name);
     XLSX.utils.book_append_sheet(
       wb,
       XLSX.utils.aoa_to_sheet([
         ["Saison", season.name],
         ["Période de réassort", `du ${dayTxt(season.from)} au ${lastDay(season.to)}${season.inProgress ? " (en cours)" : ""}`],
-        ["Catalogues de précommande", names.join(", ")],
+        ["Catalogues de précommande", catalogNames.join(", ")],
         ["Offres et promotions comptées", includeOtherStock ? "oui" : "non"],
         ["Produits non précommandés comptés", includeNotPreordered ? "oui" : "non"],
+        ["Catégorie", category || "toutes"],
+        ["Sous-catégorie", subCategory || "toutes"],
         ["Recherche", search.trim()],
         ["Source", "Commandes TIO, hors PLV et emballages"],
       ]),
@@ -173,6 +196,8 @@ export function PreorderRestock() {
                 onValueChange={(v) => {
                   setSeasonId(String(v || ""));
                   setPicked([]);
+                  setCategory("");
+                  setSubCategory("");
                   setShown(PAGE);
                 }}
               >
@@ -189,6 +214,32 @@ export function PreorderRestock() {
                 </SelectContent>
               </Select>
             </div>
+            <FilterSelect
+              label="Catégorie"
+              all="Toutes"
+              value={category}
+              options={categories}
+              onChange={(v) => {
+                setCategory(v);
+                setSubCategory("");
+                // Choisir une catégorie, c'est vouloir voir ses produits.
+                if (v && (level === "category" || level === "subCategory")) setLevel("product");
+                if (!v) setLevel("category");
+                setShown(PAGE);
+              }}
+            />
+            {category && (
+              <FilterSelect
+                label="Sous-catégorie"
+                all="Toutes"
+                value={subCategory}
+                options={subCategories}
+                onChange={(v) => {
+                  setSubCategory(v);
+                  setShown(PAGE);
+                }}
+              />
+            )}
             <div className="space-y-1">
               <label className="block text-xs font-medium text-muted-foreground">Détail par</label>
               <Select
@@ -304,44 +355,25 @@ export function PreorderRestock() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Détail par {PR_LEVEL_LABELS[level].toLowerCase()}</CardTitle>
+          {level !== "size" && (
+            <p className="text-sm text-muted-foreground">
+              Clique sur une ligne pour la déplier, jusqu&apos;aux couleurs. Clique sur un nombre de clients pour voir la liste.
+            </p>
+          )}
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {!rows.length ? (
             <p className="text-sm text-muted-foreground">{loading ? "Chargement…" : "Aucune donnée."}</p>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left text-xs text-muted-foreground">
-                  <th className="py-2 pr-3">{PR_LEVEL_LABELS[level]}</th>
-                  <th className="py-2 pr-3 text-right">Précommande</th>
-                  <th className="py-2 pr-3 text-right">Réassort</th>
-                  <th className="py-2 pr-3 text-right">Réassort / préco</th>
-                  <th className="py-2 pr-3 text-right">Écart</th>
-                  <th className="py-2 pr-3 text-right">Part préco</th>
-                  <th className="py-2 text-right">Part réassort</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, shown).map((r) => (
-                  <tr key={r.key} className="border-b last:border-0">
-                    <td className="py-2 pr-3">
-                      <div className="font-medium">{rowTitle(r, level)}</div>
-                      {level !== "category" && level !== "subCategory" && (
-                        <div className="text-xs text-muted-foreground">
-                          {r.reference} · {r.category} › {r.subCategory}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatNumber(r.preQty)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{formatNumber(r.restockQty)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums font-semibold">{pctTxt(r.ratio)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{pctTxt(r.gap, true)}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{pctTxt(r.preShare)}</td>
-                    <td className="py-2 text-right tabular-nums">{pctTxt(r.restockShare)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <PrTable
+              key={`${season?.id}|${level}`}
+              rows={rows.slice(0, shown)}
+              items={items}
+              level={level}
+              options={options}
+              totals={totals}
+              clients={data?.clients ?? []}
+            />
           )}
           {rows.length > shown && (
             <Button variant="outline" size="sm" className="mt-3" onClick={() => setShown((n) => n + PAGE)}>
@@ -350,6 +382,39 @@ export function PreorderRestock() {
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+function FilterSelect({
+  label,
+  all,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  all: string;
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="space-y-1">
+      <label className="block text-xs font-medium text-muted-foreground">{label}</label>
+      <Select value={value || ALL} onValueChange={(v) => onChange(!v || v === ALL ? "" : String(v))}>
+        <SelectTrigger className="w-48 h-9">
+          <span className="text-sm">{value || all}</span>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={ALL}>{all}</SelectItem>
+          {options.map((o) => (
+            <SelectItem key={o} value={o}>
+              {o}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
