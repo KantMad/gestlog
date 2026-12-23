@@ -53,6 +53,7 @@ import {
   nextStockBox,
   stockCarton,
   stockMoves,
+  withStockSizes,
   columnOf,
   columnsFrom,
   alignSizesToCatalogue,
@@ -156,6 +157,42 @@ function download(content: BlobPart, name: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
+/** Tailles à cocher : une seule, ou plusieurs pour un carton multi-tailles. */
+function SizePicker({
+  sizes,
+  value,
+  onChange,
+  inStock,
+}: {
+  sizes: string[];
+  value: string[];
+  onChange: (sizes: string[]) => void;
+  /** Pièces dispo par taille ; null si le stock est inconnu. */
+  inStock: Record<string, number> | null;
+}) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      {sizes.map((sz) => {
+        const on = value.includes(sz);
+        return (
+          <button
+            key={sz}
+            type="button"
+            aria-pressed={on}
+            title={inStock ? (inStock[sz] ? `${inStock[sz]} pièces dispo` : "0 dispo : stock prévendu ?") : undefined}
+            onClick={() => onChange(on ? value.filter((s) => s !== sz) : [...value, sz])}
+            className={`h-8 min-w-8 rounded-md border px-2 text-xs font-semibold ${
+              on ? "border-primary bg-primary text-primary-foreground" : "bg-background"
+            }`}
+          >
+            {sz}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
 export default function PlacementDepotPage() {
   // ── Plan du dépôt ──
   const [plan, setPlan] = useState<WarehouseRow[]>([]);
@@ -200,7 +237,9 @@ export default function PlacementDepotPage() {
   const [dragged, setDragged] = useState<number | "new" | null>(null);
   const [reassort, setReassort] = useState<ReassortState | null>(null);
   // Carton en plus prêt à poser : référence-couleur (« REF|COL ») et taille ; armed = mode toucher.
-  const [extra, setExtra] = useState<{ key: string; size: string; armed: boolean }>({ key: "", size: "", armed: false });
+  const [extra, setExtra] = useState<{ key: string; sizes: string[]; armed: boolean }>({ key: "", sizes: [], armed: false });
+  // Grille « Stock restant » : carton multi-tailles en cours de saisie (une référence-couleur à la fois).
+  const [multi, setMulti] = useState<{ key: string; sizes: string[] } | null>(null);
   // Grille « Stock restant » : toutes les tailles, même sans stock dispo à la vente (produits
   // permanents dont le stock réel est déjà prévendu dans TIO).
   const [allSizes, setAllSizes] = useState(false);
@@ -370,6 +409,8 @@ export default function PlacementDepotPage() {
     setGrids(null);
     setStockLevels(null);
     setAddedRefs([]);
+    setMulti(null);
+    setExtra({ key: "", sizes: [], armed: false });
     setRefResults(null);
     setRefQuery("");
     setSizeInfo({ numeric: [], uncatalogued: [] });
@@ -498,7 +539,7 @@ export default function PlacementDepotPage() {
       if (!m.has(k)) m.set(k, { ...r, sizes: [], added: true });
     }
     // Anciens cartons déjà saisis : leur taille reste proposée (pour pouvoir les retirer).
-    const typed = new Set(cartons.filter((c) => c.stock).map((c) => `${c.reference}|${c.colorCode}|${c.sizes[0]}`));
+    const typed = new Set(cartons.filter((c) => c.stock).flatMap((c) => c.sizes.map((sz) => `${c.reference}|${c.colorCode}|${sz}`)));
     // Grille du catalogue si on la connaît, sinon les tailles de la packing list. Par défaut,
     // seuls les produits et tailles dispo à la vente dans GestLog sont proposés (tous si le
     // stock est inconnu) ; « toutes les tailles » et les références ajoutées à la main ouvrent
@@ -550,26 +591,43 @@ export default function PlacementDepotPage() {
   const freeWalk = useMemo(() => fullWalk(plan, stack).filter((s) => !occupiedBy.has(positionKey(s))), [plan, stack, occupiedBy]);
   const stockCount = useMemo(() => {
     const m = new Map<string, number>();
-    for (const c of cartons) if (c.stock) m.set(`${c.reference}|${c.colorCode}|${c.sizes[0]}`, (m.get(`${c.reference}|${c.colorCode}|${c.sizes[0]}`) ?? 0) + 1);
+    // Cartons d'une seule taille : les multi-tailles sont listés à part, au bout de la ligne.
+    for (const c of cartons) if (c.stock && c.sizes.length === 1) m.set(`${c.reference}|${c.colorCode}|${c.sizes[0]}`, (m.get(`${c.reference}|${c.colorCode}|${c.sizes[0]}`) ?? 0) + 1);
     return m;
   }, [cartons]);
   const stockTotal = cartons.length - plCartons.length;
 
   // Fixe le nombre d'anciens cartons d'une taille : on ajoute (sans casier, à ranger) ou on retire les derniers.
   const setStockCount = (reference: string, colorCode: string, size: string, n: number) => {
-    const same = cartons.filter((c) => c.stock && c.reference === reference && c.colorCode === colorCode && c.sizes[0] === size);
+    const same = cartons.filter((c) => c.stock && c.reference === reference && c.colorCode === colorCode && c.sizes.length === 1 && c.sizes[0] === size);
     const want = Math.max(0, Math.min(50, Math.floor(n) || 0));
     if (want === same.length) return;
     if (want > same.length) {
       const added: Carton[] = [];
       let box = nextStockBox(cartons);
-      for (let i = same.length; i < want; i++) added.push(stockCarton(box--, reference, colorCode, size, majorityHeight(cartons)));
+      for (let i = same.length; i < want; i++) added.push(stockCarton(box--, reference, colorCode, [size], majorityHeight(cartons)));
       setCartons((cs) => [...cs, ...added]);
     } else {
       const gone = same.slice(want).map((c) => c.box);
       setCartons((cs) => cs.filter((c) => !gone.includes(c.box)));
       setPlacements((ps) => gone.reduce((acc, b) => removeAndClose(acc, b, freeWalk), ps));
     }
+  };
+
+  // Ajoute un ancien carton multi-tailles depuis la grille (sans casier : à ranger au prochain calcul).
+  const addMulti = (reference: string, colorCode: string) => {
+    if (!multi || multi.sizes.length < 2) return void toast.error("Coche au moins deux tailles (pour une seule, tape le nombre dans la grille).");
+    const c = stockCarton(nextStockBox(cartons), reference, colorCode, multi.sizes, majorityHeight(cartons));
+    setCartons((cs) => [...cs, c]);
+    setMulti(null);
+    toast.success(`${boxLabel(c.box)} (${reference}/${colorCode} · ${c.sizes.join("/")}) ajouté : clique sur Recalculer pour le ranger.`);
+  };
+
+  // Change les tailles d'un ancien carton déjà saisi ; il garde sa case.
+  const setStockSizes = (box: number, sizes: string[]) => {
+    if (!sizes.length) return void toast.error("Un carton a au moins une taille : retire-le s'il n'existe pas.");
+    setCartons((cs) => withStockSizes(cs, box, sizes));
+    setPlacements((ps) => withStockSizes(ps, box, sizes));
   };
 
   // Retire un ancien carton (erreur de saisie) ; s'il avait été glissé au milieu, les suivants reculent.
@@ -583,10 +641,10 @@ export default function PlacementDepotPage() {
   // Pose le carton en plus de la palette sur une case libre.
   const dropExtra = (slot: Slot) => {
     const g = stockGroups.find((x) => x.key === extra.key);
-    if (!g || !extra.size) return void toast.error("Choisis d'abord la référence-couleur et la taille du carton en plus.");
+    if (!g || !extra.sizes.length) return void toast.error("Choisis d'abord la référence-couleur et la taille du carton en plus.");
     const label = slotLabel(slot);
     if (occupiedBy.get(positionKey(slot))) return void toast.error(`${label} est occupée par un autre lot : choisis une autre case.`);
-    const c = stockCarton(nextStockBox(cartons), g.reference, g.colorCode, extra.size, majorityHeight(cartons));
+    const c = stockCarton(nextStockBox(cartons), g.reference, g.colorCode, extra.sizes, majorityHeight(cartons));
     const placed: Placement = { box: c.box, reference: c.reference, colorCode: c.colorCode, sizes: c.sizes, pieces: 0, slot, stock: true };
     const taken = placements.some((p) => slotLabel(p.slot) === label);
     // Case prise par ce placement : on insère et les cartons suivants avancent d'une case.
@@ -597,7 +655,7 @@ export default function PlacementDepotPage() {
     setPlacements(next);
     setExtra((x) => ({ ...x, armed: false }));
     toast.success(
-      `${boxLabel(c.box)} (${g.reference}/${g.colorCode} · ${extra.size}) posé en ${label}${shifted ? ` : ${shifted} carton(s) décalé(s) d'une case` : ""}.`
+      `${boxLabel(c.box)} (${g.reference}/${g.colorCode} · ${c.sizes.join("/")}) posé en ${label}${shifted ? ` : ${shifted} carton(s) décalé(s) d'une case` : ""}.`
     );
   };
 
@@ -805,6 +863,8 @@ export default function PlacementDepotPage() {
       const refs = [...new Set(saved.data.cartons.map((c) => c.reference))];
       setStockLevels(null);
       setAddedRefs([]);
+      setMulti(null);
+      setExtra({ key: "", sizes: [], armed: false });
       setRefResults(null);
       const catalogue = await fetchGrids(refs).catch(() => null);
       const aligned = catalogue ? alignSizesToCatalogue(saved.data, catalogue) : null;
@@ -1051,7 +1111,8 @@ export default function PlacementDepotPage() {
                             <td className="py-1.5 pr-3 font-mono whitespace-nowrap">
                               {g.reference} · {g.colorCode}
                               {g.added && <span className="block font-sans text-[11px] text-muted-foreground">hors packing list</span>}
-                              {stockLevels && g.sizes.some((sz) => !g.inStock[sz] && stockCount.get(`${g.key}|${sz}`)) && (
+                              {stockLevels &&
+                                cartons.some((c) => c.stock && `${c.reference}|${c.colorCode}` === g.key && c.sizes.some((sz) => !g.inStock[sz])) && (
                                 <span className="block font-sans text-[11px] text-amber-700">
                                   carton sur une taille non dispo à la vente : stock prévendu ? à vérifier
                                 </span>
@@ -1083,6 +1144,53 @@ export default function PlacementDepotPage() {
                                 </td>
                               );
                             })}
+                            <td className="py-1.5 pl-3">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {cartons
+                                  .filter((c) => c.stock && c.sizes.length > 1 && `${c.reference}|${c.colorCode}` === g.key)
+                                  .map((c) => (
+                                    <span key={c.box} className="inline-flex h-8 items-center gap-1 rounded-md border border-primary px-2 text-xs font-semibold">
+                                      {boxLabel(c.box)} · {c.sizes.join("/")}
+                                      <button
+                                        type="button"
+                                        title="Retirer ce carton multi-tailles"
+                                        onClick={() => removeStock(c.box)}
+                                        className="text-muted-foreground hover:text-red-600"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </span>
+                                  ))}
+                                {multi?.key === g.key ? (
+                                  <>
+                                    <SizePicker
+                                      sizes={g.sizes}
+                                      value={multi.sizes}
+                                      inStock={stockLevels ? g.inStock : null}
+                                      onChange={(sizes) => setMulti({ key: g.key, sizes })}
+                                    />
+                                    <Button type="button" size="sm" className="h-8" onClick={() => addMulti(g.reference, g.colorCode)}>
+                                      Ajouter
+                                    </Button>
+                                    <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setMulti(null)}>
+                                      Annuler
+                                    </Button>
+                                  </>
+                                ) : (
+                                  g.sizes.length > 1 && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-8 whitespace-nowrap text-xs"
+                                      onClick={() => setMulti({ key: g.key, sizes: [] })}
+                                    >
+                                      + Multi-tailles
+                                    </Button>
+                                  )
+                                )}
+                              </div>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -1392,7 +1500,7 @@ export default function PlacementDepotPage() {
                       <span className="font-medium">Carton en plus</span>
                       <select
                         value={extra.key}
-                        onChange={(e) => setExtra({ key: e.target.value, size: "", armed: false })}
+                        onChange={(e) => setExtra({ key: e.target.value, sizes: [], armed: false })}
                         className="h-8 rounded-md border bg-background px-2 text-sm font-mono"
                       >
                         <option value="">Référence-couleur…</option>
@@ -1402,48 +1510,49 @@ export default function PlacementDepotPage() {
                           </option>
                         ))}
                       </select>
-                      <select
-                        value={extra.size}
-                        onChange={(e) => setExtra((x) => ({ ...x, size: e.target.value, armed: false }))}
-                        disabled={!extra.key}
-                        className="h-8 rounded-md border bg-background px-2 text-sm"
-                      >
-                        <option value="">Taille…</option>
-                        {(() => {
-                          const g = stockGroups.find((x) => x.key === extra.key);
-                          return (g?.sizes ?? []).map((sz) => (
-                            <option key={sz} value={sz}>
-                              {sz}
-                              {g?.inStock[sz] ? ` (${g.inStock[sz]} pièces dispo)` : stockLevels ? " (0 dispo : stock prévendu ?)" : ""}
-                            </option>
-                          ));
-                        })()}
-                      </select>
+                      <SizePicker
+                        sizes={stockGroups.find((x) => x.key === extra.key)?.sizes ?? []}
+                        value={extra.sizes}
+                        inStock={stockLevels ? (stockLevels[extra.key] ?? {}) : null}
+                        onChange={(sizes) => setExtra((x) => ({ ...x, sizes, armed: false }))}
+                      />
                       <button
                         type="button"
-                        draggable={!!(extra.key && extra.size)}
-                        disabled={!extra.key || !extra.size}
+                        draggable={!!(extra.key && extra.sizes.length)}
+                        disabled={!extra.key || !extra.sizes.length}
                         onDragStart={() => setDragged("new")}
                         onDragEnd={() => setDragged(null)}
                         onClick={() => setExtra((x) => ({ ...x, armed: !x.armed }))}
                         className={`flex items-center gap-1.5 rounded border-2 border-dashed px-3 h-8 text-xs font-semibold ${
-                          extra.key && extra.size ? "cursor-grab bg-background" : "opacity-50"
+                          extra.key && extra.sizes.length ? "cursor-grab bg-background" : "opacity-50"
                         } ${extra.armed ? "ring-2 ring-primary ring-offset-1" : ""}`}
                       >
                         <PackagePlus className="h-4 w-4" />
                         {extra.armed ? "Touche une case…" : "Glisse-moi sur une case"}
                       </button>
                       <span className="text-xs text-muted-foreground">
-                        Un ancien carton déjà au dépôt. Sur une case vide, il s&apos;y pose ; sur un carton, il prend sa place et les
+                        Un ancien carton déjà au dépôt : coche une taille, ou plusieurs s&apos;il est mélangé. Sur une case vide, il s&apos;y pose ; sur un carton, il prend sa place et les
                         cartons suivants avancent d&apos;une case. La croix sur un carton en pointillé le retire.
                       </span>
                     </div>
                   )}
                   {selected !== null && selected < 0 && (
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
                       <span>
-                        <strong>{boxLabel(selected)}</strong> sélectionné (ancien carton).
+                        <strong>{boxLabel(selected)}</strong> sélectionné (ancien carton). Tailles :
                       </span>
+                      {(() => {
+                        const c = cartons.find((x) => x.box === selected);
+                        const key = c ? `${c.reference}|${c.colorCode}` : "";
+                        return c ? (
+                          <SizePicker
+                            sizes={stockGroups.find((g) => g.key === key)?.sizes ?? c.sizes}
+                            value={c.sizes}
+                            inStock={stockLevels ? (stockLevels[key] ?? {}) : null}
+                            onChange={(sizes) => setStockSizes(c.box, sizes)}
+                          />
+                        ) : null;
+                      })()}
                       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => removeStock(selected)}>
                         <Trash2 className="h-4 w-4" /> Retirer ce carton
                       </Button>

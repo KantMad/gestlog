@@ -176,13 +176,18 @@ Règles observées sur le plan réel (§9), par ordre de priorité :
      référence absente de l'arrivage comme un groupe normal (test dédié). Le stock d'avant l'outil
    est **déplacé** pour rejoindre l'arrivage : on ne saisit pas où il est, l'outil lui donne une
    case.
-   - Un ancien carton = `Carton` avec `stock: true`, n° négatif (« Stock 1 »), une seule
-     taille, 0 pièce (`stockCarton`, `nextStockBox`). Il entre dans le groupe de sa
+   - Un ancien carton = `Carton` avec `stock: true`, n° négatif (« Stock 1 »), une ou
+     plusieurs tailles, 0 pièce (`stockCarton`, `nextStockBox`). Il entre dans le groupe de sa
      référence-couleur, à sa place dans l'ordre des tailles (**au milieu des nouveaux**).
    - **Dépôt 2** : les anciens sont gardés en rayon **en premier** (`boxOrder` : Stock 1, 2…
      puis les colis) ; ce sont les nouveaux cartons en trop qui partent au dépôt 2.
+   - **Carton multi-tailles** (23/12/2026) : bouton « + Multi-tailles » au bout de chaque ligne de
+     la grille, ou plusieurs tailles cochées dans « Carton en plus ». Les nombres de la grille ne
+     comptent que les cartons d'une seule taille. Comme les colis mélangés de l'arrivage, il
+     échappe à la règle des 2 cartons (jamais au dépôt 2). Les tailles d'un ancien carton posé se
+     modifient en le sélectionnant dans la vue Étagères (`withStockSizes`), il garde sa case.
    - **Carton en plus** (glisser-déposer) : dans la vue Étagères, choisir référence-couleur et
-     taille (mêmes produits et tailles que la grille), puis glisser la puce sur une case (ou la
+     taille(s) (mêmes produits et tailles que la grille), puis glisser la puce sur une case (ou la
      toucher, puis toucher la case). Pour ajouter un seul carton sans tout recalculer.
      - case vide : il s'y pose ;
      - case prise par ce placement : il **s'insère** et les cartons suivants avancent d'une case

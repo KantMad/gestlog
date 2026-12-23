@@ -33,7 +33,7 @@ export interface Carton {
   heightCm: number | null;
   /**
    * Ancien carton déjà au dépôt (stock restant d'un précédent arrivage), saisi par l'équipe :
-   * numéro de colis négatif (-1, -2…), une seule taille, pièces inconnues (0).
+   * numéro de colis négatif (-1, -2…), une ou plusieurs tailles, pièces inconnues (0).
    */
   stock?: boolean;
 }
@@ -44,10 +44,20 @@ export const boxOrder = (box: number) => (box < 0 ? -1_000_000 - box : box);
 /** Nom d'un carton à l'écran et sur les feuilles : « CTN 12 » ou « Stock 3 ». */
 export const boxLabel = (box: number) => (box < 0 ? `Stock ${-box}` : `CTN ${box}`);
 
-/** Un ancien carton (stock restant) d'une référence-couleur-taille. */
-export function stockCarton(box: number, reference: string, colorCode: string, size: string, heightCm: number | null): Carton {
+/** Un ancien carton (stock restant) d'une référence-couleur, à une ou plusieurs tailles. */
+export function stockCarton(box: number, reference: string, colorCode: string, sizes: string[], heightCm: number | null): Carton {
   if (box >= 0) throw new Error("Un ancien carton a un numéro négatif.");
-  return { box, reference, colorCode, sizes: [size], quantities: {}, pieces: 0, heightCm, stock: true };
+  if (!sizes.length) throw new Error("Un ancien carton a au moins une taille.");
+  return { box, reference, colorCode, sizes: orderSizes(sizes), quantities: {}, pieces: 0, heightCm, stock: true };
+}
+
+/** Tailles sans doublon, dans l'ordre d'habillage. */
+const orderSizes = (sizes: string[]) => [...new Set(sizes)].sort((a, b) => sizeRank(a) - sizeRank(b));
+
+/** Change les tailles d'un ancien carton ; sans effet sur un colis de la packing list ou une liste vide. */
+export function withStockSizes<T extends { box: number; sizes: string[]; stock?: boolean }>(items: T[], box: number, sizes: string[]): T[] {
+  if (!sizes.length) return items;
+  return items.map((c) => (c.box === box && c.stock ? { ...c, sizes: orderSizes(sizes) } : c));
 }
 
 /** Prochain numéro libre pour un ancien carton (-1, puis -2…). */

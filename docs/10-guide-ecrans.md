@@ -997,7 +997,8 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
   via `GET /api/placement-depot/produits`) et puce
   **« Carton en plus »** à glisser sur une case de la vue Étagères : sur une case vide il s'y pose,
   sur un carton il s'insère et les suivants avancent d'une case. Croix pour le retirer (les
-  cartons poussés reculent). Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant
+  cartons poussés reculent). Un ancien carton peut avoir **plusieurs tailles** (« + Multi-tailles »),
+  modifiables ensuite en le sélectionnant. Anciens cartons affichés « Stock n » (cadre pointillé), gardés en rayon avant
   les nouveaux, onglet « Anciens cartons » dans la feuille de manutention.
 - **Réassort de produits déjà rangés par l'outil** : carte « Réassort » — pour chaque produit,
   « Faire de la place au milieu » (décaler les cartons suivants) ou « Déplacer le groupe », avec

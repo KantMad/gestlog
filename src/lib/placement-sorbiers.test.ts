@@ -5,6 +5,7 @@ import {
   nextStockBox,
   stockCarton,
   stockMoves,
+  withStockSizes,
   cartonHeight,
   checkPlacement,
   columnOf,
@@ -565,7 +566,7 @@ describe("dépôt 2 : pas plus de 2 cartons d'un même produit-couleur-taille en
 describe("anciens cartons (stock restant au dépôt, réassort)", () => {
   // Réassort du jean : 2 nouveaux cartons en 32, 1 en 33 ; il reste au dépôt 1 carton en 32 et 2 en 33.
   const fresh = [carton(1, ["32"], "JEAN"), carton(2, ["32"], "JEAN"), carton(3, ["33"], "JEAN"), ...group("AUTRE", 5, 10)];
-  const old = [stockCarton(-1, "JEAN", "001", "32", 40), stockCarton(-2, "JEAN", "001", "33", 40), stockCarton(-3, "JEAN", "001", "33", 40)];
+  const old = [stockCarton(-1, "JEAN", "001", ["32"], 40), stockCarton(-2, "JEAN", "001", ["33"], 40), stockCarton(-3, "JEAN", "001", ["33"], 40)];
   const all = [...fresh, ...old];
 
   it("numéros, noms et format", () => {
@@ -573,7 +574,7 @@ describe("anciens cartons (stock restant au dépôt, réassort)", () => {
     expect(nextStockBox(all)).toBe(-4);
     expect(boxLabel(-3)).toBe("Stock 3");
     expect(boxLabel(12)).toBe("CTN 12");
-    expect(() => stockCarton(4, "JEAN", "001", "32", 40)).toThrow();
+    expect(() => stockCarton(4, "JEAN", "001", ["32"], 40)).toThrow();
   });
 
   it("les anciens restent en rayon en premier, les nouveaux en trop partent au dépôt 2", () => {
@@ -604,7 +605,7 @@ describe("anciens cartons (stock restant au dépôt, réassort)", () => {
 
   it("un ancien carton ajouté après le calcul est signalé, avec la marche à suivre", () => {
     const r = computePlacement(all, { start: "H01", rows: H });
-    const more = [...all, stockCarton(-4, "JEAN", "001", "34", 40)];
+    const more = [...all, stockCarton(-4, "JEAN", "001", ["34"], 40)];
     const c = checkPlacement({ cartons: more, excluded: [], placements: r.placements, heightCm: 40, start: "H01", rows: H });
     expect(c.issues.some((i) => i.message.startsWith("1 ancien carton sans casier (Stock 4) : clique sur Recalculer"))).toBe(true);
   });
@@ -618,7 +619,7 @@ describe("anciens cartons (stock restant au dépôt, réassort)", () => {
   });
 
   it("une référence absente de l'arrivage (stock déjà prévendu) peut avoir des anciens cartons", () => {
-    const rcp = [stockCarton(-4, "RCP", "002", "31", 40), stockCarton(-5, "RCP", "002", "32", 40)];
+    const rcp = [stockCarton(-4, "RCP", "002", ["31"], 40), stockCarton(-5, "RCP", "002", ["32"], 40)];
     const cs = [...all, ...rcp];
     const r = computePlacement(cs, { start: "H01", rows: H });
     const placed = r.placements.filter((p) => p.reference === "RCP");
@@ -637,8 +638,25 @@ describe("anciens cartons (stock restant au dépôt, réassort)", () => {
     expect(c.counts.boxes).toBe(8);
   });
 
+  it("un ancien carton multi-tailles est rangé avec son groupe, hors règle des 2 cartons", () => {
+    const mixed = [-4, -5, -6].map((b) => stockCarton(b, "RCP", "002", ["33", "31", "33"], 40));
+    expect(mixed[0].sizes).toEqual(["31", "33"]);
+    const r = computePlacement([...all, ...mixed], { start: "H01", rows: H });
+    expect(r.placements.filter((p) => p.reference === "RCP").map((p) => p.box)).toEqual([-4, -5, -6]);
+    expect(r.depot2.some((c) => c.reference === "RCP")).toBe(false);
+    expect(stockMoves(r.placements, r.depot2).find((m) => m.box === -4)?.size).toBe("31/33");
+    expect(() => stockCarton(-7, "RCP", "002", [], 40)).toThrow();
+  });
+
+  it("change les tailles d'un ancien carton, jamais celles d'un colis de la packing list", () => {
+    const list = [{ box: -1, sizes: ["31"], stock: true }, { box: 1, sizes: ["31"] }];
+    expect(withStockSizes(list, -1, ["34", "32"])[0].sizes).toEqual(["32", "34"]);
+    expect(withStockSizes(list, 1, ["34"])).toEqual(list);
+    expect(withStockSizes(list, -1, [])).toEqual(list);
+  });
+
   it("la remise en grille du catalogue garde la taille d'un ancien carton", () => {
-    const lot = { cartons: [stockCarton(-1, "JEAN", "001", "L", 40)], excluded: [], control: null, placements: [] };
+    const lot = { cartons: [stockCarton(-1, "JEAN", "001", ["L"], 40)], excluded: [], control: null, placements: [] };
     const fixed = alignSizesToCatalogue(lot, { JEAN: ["29", "30", "31", "32"] });
     expect(fixed.cartons[0].sizes).toEqual(["31"]);
     expect(fixed.changed).toBe(true);
