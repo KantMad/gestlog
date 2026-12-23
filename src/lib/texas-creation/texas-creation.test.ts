@@ -229,6 +229,24 @@ describe("déduction d'une collection", () => {
     expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
   });
 
+  it("fournisseur : retrouvé par code ou par nom dans la liste Texas, sans données bancaires", () => {
+    const file = parseTexasFile("Fourniss", [
+      ["Code fournisseur", "Code dossier texas2", "Raison sociale", "Code IBAN"],
+      ["HEPSY", "00", "HESPY TRADING", "FR76SECRET"],
+      ["TOPMONDAY", "00", "Top Monday", ""],
+      ["BARON1983", "00", "Silverstone", ""],
+      ["VESTINEO", "00", "SAS FGTALA VESTINEO", ""],
+    ]);
+    expect(JSON.stringify(file)).not.toContain("SECRET");
+    if (file?.kind !== "LIST") throw new Error();
+    const p = parseCollection(SHEET)[0];
+    const c = { ...ctx, lists: { ...ctx.lists, FOURNISS: file.items } };
+    const s = (supplier: string) => { const f = deduceLine({ ...p, supplier }, c).fields.fournisseur; return [f.value, f.status]; };
+    expect([s("Hespy"), s("TOP MONDAY"), s("Baron 1983"), s("Vestinéo"), s("Inconnu")]).toEqual([
+      ["HEPSY", "guess"], ["TOPMONDAY", "ok"], ["BARON1983", "ok"], ["VESTINEO", "ok"], ["INCONNU", "guess"],
+    ]);
+  });
+
   it("003 Monde = 001 : réglage enregistré sans 003, et prix 001 saisi à la main", () => {
     const p = parseCollection(SHEET)[0];
     const saved = { ...ctx, rules: [...ctx.rules, { kind: "TARIFS", key: "config", value: { "000": "prix whosale detaillant", "001": "pvttc detaillant", ACH: "paht rendu" } }] };

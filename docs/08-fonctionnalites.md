@@ -916,6 +916,10 @@ bloque la génération).
 - **Tailles** « S au 4XL », « 29 au 44 », « TU », « L et 3XL », « S/M-L/XL-2XL/3XL » →
   gamme + positions début/fin 1-based (XXL = 2XL). Gamme du type d'abord, sinon la gamme la
   plus utilisée qui contient les tailles.
+- **Liste des fournisseurs** : code déjà vu sur un produit Texas, sinon liste **Fourniss** (23/12/2026) par
+  code, par raison sociale, ou par début de raison sociale (« HESPY » → HEPSY, en orange). Seuls
+  le code et la raison sociale sont lus : adresses, contacts et coordonnées bancaires du fichier
+  ne quittent pas le navigateur. Le pays du fournisseur n'est pas repris comme origine du produit.
 - **Composition** : clé indépendante de l'écriture (`98% coton 2% élasthanne` = `2% EA, 98% CO`)
   comparée aux libellés Composit. Absente → rouge non bloquant : **la créer dans Texas** puis
   redéposer Composit (ou la compléter dans Texas après l'import, la case sortant vide).

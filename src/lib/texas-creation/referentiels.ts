@@ -18,6 +18,7 @@ export const REF_LISTS = [
   "MARQUE",
   "ORIGINE",
   "COMPOSIT",
+  "FOURNISS",
 ] as const;
 export type RefList = (typeof REF_LISTS)[number];
 
@@ -30,6 +31,7 @@ export const REF_LIST_LABELS: Record<RefList, string> = {
   MARQUE: "Marques (Marque)",
   ORIGINE: "Pays d'origine (Origine)",
   COMPOSIT: "Compositions (Composit)",
+  FOURNISS: "Fournisseurs (Fourniss)",
 };
 
 export interface RefItem {
@@ -133,6 +135,13 @@ export function parseTexasFile(sheetName: string, rows: unknown[][]): TexasFile 
   if (first.startsWith("code famille ventilation compt")) return simpleList(rows, "FAMCPTA");
   if (first === "origine") return simpleList(rows, "ORIGINE");
   if (first === "code marque" && col(headers, "Libellé") === 1) return simpleList(rows, "MARQUE");
+
+  // Fournisseurs : code et raison sociale SEULEMENT. Le fichier contient aussi adresses,
+  // contacts et coordonnées bancaires : ils ne doivent jamais quitter le navigateur.
+  if (first === "code fournisseur" && col(headers, "Raison sociale") >= 0) {
+    const iName = col(headers, "Raison sociale");
+    return simpleList(rows.map((r) => [r[0], r[iName]]), "FOURNISS");
+  }
 
   if (first === "code gamme") {
     const iLabel = col(headers, "Libellé");

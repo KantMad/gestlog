@@ -102,7 +102,7 @@ export function ReferentielsTab({
           <CardTitle className="text-base">Déposer des fichiers Texas</CardTitle>
           <p className="text-sm text-muted-foreground">
             Listes exportées de Texas (CFamCol, FamStat, SFamStat, FamVCpta, GTaille, Marque,
-            Origine, Composit) et exports produits (ExpPFTar, ExpPFComplements). Tu peux tout
+            Origine, Composit, Fourniss) et exports produits (ExpPFTar, ExpPFComplements). Tu peux tout
             déposer d&apos;un coup : chaque fichier est reconnu à ses colonnes. Un fichier redéposé
             remplace l&apos;ancien. Les colonnes et valeurs par défaut des trames viennent d&apos;un
             export de <strong>saison</strong> (ex. S27) ; un export d&apos;historique (saison 000)

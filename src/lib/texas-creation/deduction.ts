@@ -248,6 +248,9 @@ export function supplierKey(s: string): string {
   return s.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+/** Le seul élément de la liste ; aucun ou plusieurs = undefined (on ne choisit pas au hasard). */
+const only = <T,>(xs: T[]): T | undefined => (xs.length === 1 ? xs[0] : undefined);
+
 /** Distance d'édition (Levenshtein) — chaînes courtes uniquement. */
 export function editDistance(a: string, b: string): number {
   if (Math.abs(a.length - b.length) > 2) return 99;
@@ -645,13 +648,25 @@ class Resolver {
     const parts = raw.split(/[\/,+]/).map((x) => x.trim()).filter(Boolean);
     const known = new Map(this.ctx.learned.suppliers.map((s) => [supplierKey(s), s]));
     const first = known.get(supplierKey(parts[0])) ?? parts[0].toUpperCase().replace(/\s+/g, "");
+    const list = this.ctx.lists.FOURNISS ?? [];
+    if (parts.length === 1 && list.length && !known.has(supplierKey(first))) {
+      // Liste des fournisseurs Texas : par le code, puis par la raison sociale.
+      const key = (s: string) => supplierKey(norm(s)); // sans accents : « Vestinéo » = VESTINEO
+      const k = key(raw);
+      const exact = list.find((x) => key(x.code) === k) ?? only(list.filter((x) => key(x.label) === k));
+      if (exact) return ok(exact.code, exact.label);
+      // « HESPY » = « HESPY TRADING » (code HEPSY) : le nom commence par le texte de la sheet.
+      const words = norm(raw);
+      const named = k.length >= 4 ? only(list.filter((x) => norm(x.label).startsWith(`${words} `))) : undefined;
+      if (named) return guess(named.code, `« ${raw} » = « ${named.label} » dans Texas`);
+    }
     if (parts.length > 1) return guess(first, `plusieurs fournisseurs (« ${raw} ») : le premier est retenu`);
     if (known.has(supplierKey(first))) return ok(first);
     // Faute de frappe dans la sheet (« HM-MODEM » pour « HMMODEN ») : un code connu à une
     // lettre près est proposé.
     const near = [...known].find(([k]) => editDistance(k, supplierKey(first)) <= 1);
     if (near) return guess(near[1], `« ${raw} » ressemble au fournisseur Texas ${near[1]}`);
-    return guess(first, "fournisseur jamais vu dans Texas : vérifier le code");
+    return guess(first, list.length ? "absent de la liste des fournisseurs Texas : code à vérifier, ou fournisseur à créer" : "fournisseur jamais vu dans Texas : vérifier le code");
   }
 
   origin(supplierCode: string): Field {

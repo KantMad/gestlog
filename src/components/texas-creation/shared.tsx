@@ -83,9 +83,16 @@ export function TexasDatalists({ ctx }: { ctx: TexasContext }) {
         </datalist>
       ))}
       <datalist id="texas-FOURNISSEURS">
-        {ctx.learned.suppliers.map((s) => (
-          <option key={s} value={s} />
+        {(ctx.lists.FOURNISS ?? []).map((i) => (
+          <option key={i.code} value={i.code}>
+            {i.label}
+          </option>
         ))}
+        {ctx.learned.suppliers
+          .filter((s) => !ctx.lists.FOURNISS?.some((i) => i.code === s))
+          .map((s) => (
+            <option key={s} value={s} />
+          ))}
       </datalist>
     </>
   );
