@@ -11,6 +11,7 @@ import {
   referenceType,
   sizePositions,
   supplierKey,
+  tarifsOf,
   type TexasContext,
 } from "./deduction";
 import { anomalySheets, explainProblems } from "./problems";
@@ -223,8 +224,17 @@ describe("déduction d'une collection", () => {
     expect(pull.prices.filter((p) => p.value)).toEqual([
       { tarif: "000", value: "36.33", status: "ok" },
       { tarif: "001", value: "109", status: "ok" },
+      { tarif: "003", value: "109", status: "ok" }, // Monde = 001
     ]);
     expect(pull.colors.map((c) => [c.code, c.status])).toEqual([["752", "ok"], ["213", "ok"], ["630", "guess"]]);
+  });
+
+  it("003 Monde = 001 : réglage enregistré sans 003, et prix 001 saisi à la main", () => {
+    const p = parseCollection(SHEET)[0];
+    const saved = { ...ctx, rules: [...ctx.rules, { kind: "TARIFS", key: "config", value: { "000": "prix whosale detaillant", "001": "pvttc detaillant", ACH: "paht rendu" } }] };
+    expect(Object.keys(tarifsOf(saved))).toEqual(["000", "001", "003", "ACH"]);
+    const monde = (o: Record<string, string>) => deduceLine(p, saved, { prices: o }).prices.find((x) => x.tarif === "003")?.value;
+    expect([monde({}), monde({ "001": "99" }), monde({ "001": "99", "003": "95" })]).toEqual(["109", "99", "95"]);
   });
 
   it("prend le prix d'achat en dollars FOB, sinon en € FOB/CIF/DDU, sinon rendu", () => {
@@ -468,6 +478,7 @@ describe("génération des trames", () => {
     expect(rows.slice(1).map((r) => [r[iCode], r[iTarif]])).toEqual([
       ["TMPULL_W001", "000-W27"],
       ["TMPULL_W001", "001-W27"],
+      ["TMPULL_W001", "003-W27"],
       ["TMPARK_C001", " "],
     ]);
     expect(parka.prices.every((x) => x.status === "guess")).toBe(true);

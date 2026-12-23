@@ -827,7 +827,9 @@ Génère les **deux fichiers d'import produits de Texas Win** depuis l'export Ex
     `a || b || c` dans la règle, listes « sinon » dans la carte Tarifs, 3 colonnes au plus).
     Un réglage enregistré qui a gardé une ancienne valeur proposée de ACH suit
     automatiquement la nouvelle (`tarifsOf`) ; `ACD` Achat dollars ← « PA HT dollars FOB » ;
-  - `003` Prix de vente Monde : pas de colonne dans la sheet.
+  - `003` Prix de vente Monde = **toujours le `001`** (demande du 23/12/2026) : même colonne
+    « PVTTC détaillant ». Un réglage enregistré sans 003 le reçoit d'office (`tarifsOf`) ; un
+    001 saisi à la main vaut aussi pour le 003, sauf 003 saisi différemment.
   - **Prix par taille** (demande du 17/12/2026) : un même produit-couleur peut être sur
     **plusieurs lignes qui se suivent** de la sheet, chacune avec ses « TAILLES » et son prix
     (prix d'achat qui change selon les tailles : « S au XL » à 20 €, « 2XL au 4XL » à 23 €).
@@ -960,7 +962,8 @@ bloque la génération).
   rien n'est stocké, la trame et l'apprentissage ne changent pas. GestLog compare à la sheet
   chargée (déduction + corrections faites à l'écran). Résultats :
   - **Absent de Texas** : produit introuvable dans la saison (un produit d'une autre saison
-    = information), couleur de la sheet absente, tarif absent (regroupés par produit),
+    = information), couleur de la sheet absente, tarif absent (regroupés par produit :
+    « Prix manquants : 001, 003 », avec le nom et le montant attendu de chacun),
     description absente ;
   - **Différent** : marque, Libellé 2 (collection, TDH), libellé, familles, gamme et tailles,
     composition, NCEE, origine, poids, fournisseur, couleurs en trop, prix taille par taille
@@ -991,7 +994,8 @@ bloque la génération).
     tableur. Le fichier Excel contient de vrais nombres.
   - Une couleur ajoutée dans Texas à un produit déjà dans la sheet n'est pas réécrite ici :
     elle reste signalée par le contrôle.
-  Filtre par résultat, clic sur une référence = fenêtre du produit, **export Excel** (« Par
+  Filtre par résultat, clic sur une référence = fenêtre du produit (avec, en haut, toutes les
+  remarques du contrôle sur ce produit), **export Excel** (« Par
   produit » + « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
   24 produits trouvés sur 46, ils n'ont que le tarif 000 (001, 002, 004, ACH absents) ;
   THRCHML_901–903 existent en collection W26 (libellé, tailles, poids, prix différents).

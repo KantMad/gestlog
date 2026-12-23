@@ -39,6 +39,7 @@ import { ProblemsCard } from "./problems-card";
 import { ControleCard } from "./controle-card";
 import { CoherenceCard } from "./coherence-card";
 import { CorrespondanceDialog, type CorrespondanceKind } from "./correspondance-dialog";
+import type { ControleFinding } from "@/lib/texas-creation/controle";
 import { anomalySheets, explainProblems } from "@/lib/texas-creation/problems";
 import { sheetRows, STATUS_LABEL, STATUS_STYLE, StatusDot, type TexasContextResponse } from "./shared";
 
@@ -81,6 +82,8 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
   const [toggles, setToggles] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [editing, setEditing] = useState<string | null>(null);
+  // Remarques du contrôle Texas sur le produit ouvert depuis la carte de contrôle.
+  const [editNotes, setEditNotes] = useState<ControleFinding[]>([]);
   const [fixing, setFixing] = useState<{ kind: CorrespondanceKind; key: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -528,7 +531,10 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
             header={sheetHead.header}
             sheetBrand={sheetHead.brand}
             tarifs={tarifs}
-            onOpen={setEditing}
+            onOpen={(key, findings) => {
+              setEditNotes(findings);
+              setEditing(key);
+            }}
           />
         </>
       )}
@@ -541,7 +547,11 @@ export function CreationTab({ ctx, reload }: { ctx: TexasContextResponse; reload
         <LineEditor
           line={editLine}
           ctx={ctx}
-          onClose={() => setEditing(null)}
+          controle={editNotes}
+          onClose={() => {
+            setEditing(null);
+            setEditNotes([]);
+          }}
           onSaved={async (local) => {
             if (Object.keys(local).length) {
               setOverrides((o) => ({ ...o, [editLine.key]: { ...o[editLine.key], ...local } }));

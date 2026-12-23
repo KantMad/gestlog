@@ -12,7 +12,7 @@
 //  - la cohérence des fiches Texas (codes connus des listes Texas, tailles dans la gamme,
 //    libellé ≤ 40 caractères, prix d'achat < prix de gros < prix public).
 
-import { type LineField, type TexasLine, LIBELLE_MAX, priceValue } from "./deduction";
+import { type LineField, type TexasLine, LIBELLE_MAX, priceValue, TARIF_LABELS } from "./deduction";
 import { cell, norm, type RefItem, type RefList } from "./referentiels";
 
 /** absent = produit/tarif/description manquant dans Texas ; ecart = valeur différente ;
@@ -266,14 +266,14 @@ export function controle({ lines, season, collection, brand, struck = [], produc
         });
         return m;
       };
-      const noTarif: string[] = [];
+      const noTarif: { tarif: string; text: string }[] = [];
       for (const p of l.prices) {
         const exp = expectedPrices(l, p.tarif);
         if (!exp.size) continue;
         const r = byTarif.get(p.tarif);
         const what = `Prix ${p.tarif}`;
         if (!r) {
-          noTarif.push(`${p.tarif} ${p.split ?? p.value}`);
+          noTarif.push({ tarif: p.tarif, text: `${p.tarif}${TARIF_LABELS[p.tarif] ? ` ${TARIF_LABELS[p.tarif]}` : ""} : ${p.split ?? p.value}` });
           continue;
         }
         const tarifSeason = (r["Tarif-Saison tarif"] ?? "").split("-")[1]?.trim().toUpperCase();
@@ -295,10 +295,10 @@ export function controle({ lines, season, collection, brand, struck = [], produc
       if (noTarif.length)
         add({
           level: "absent",
-          what: "Tarifs",
-          expected: noTarif.join(" · "),
+          what: `Prix manquant${noTarif.length > 1 ? "s" : ""} : ${noTarif.map((x) => x.tarif).join(", ")}`,
+          expected: noTarif.map((x) => x.text).join(" · "),
           texas: byTarif.size ? `seulement ${[...byTarif.keys()].join(", ")}` : "(aucun tarif)",
-          note: `Tarif${noTarif.length > 1 ? "s" : ""} de la sheet absent${noTarif.length > 1 ? "s" : ""} dans Texas.`,
+          note: "Prix remplis dans la sheet, à créer dans Texas.",
         });
       // Cohérence : achat < gros < public, sur la 1re taille.
       const first = (tarif: string) => gotPrice(tarif).values().next().value as string | undefined;

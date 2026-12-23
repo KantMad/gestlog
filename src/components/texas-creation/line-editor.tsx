@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { CONTROLE_LEVEL_LABEL, type ControleFinding } from "@/lib/texas-creation/controle";
 import { norm, type RefList } from "@/lib/texas-creation/referentiels";
 import {
   compositionKey,
@@ -56,11 +57,14 @@ function labelOf(ctx: TexasContext, list: RefList, code: string) {
 export function LineEditor({
   line,
   ctx,
+  controle = [],
   onClose,
   onSaved,
 }: {
   line: TexasLine;
   ctx: TexasContext;
+  /** Remarques du contrôle Texas, quand le produit est ouvert depuis cette carte. */
+  controle?: ControleFinding[];
   onClose: () => void;
   /** Saisies propres à ce produit + rechargement des règles. */
   onSaved: (local: LineOverrides) => Promise<void>;
@@ -194,6 +198,21 @@ export function LineEditor({
           )}
         </div>
 
+        {controle.length > 0 && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <p className="font-semibold">Contrôle avec Texas : {controle.length} remarque(s)</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4">
+              {controle.map((f, i) => (
+                <li key={i} className="break-words">
+                  <strong>{f.what}</strong> ({CONTROLE_LEVEL_LABEL[f.level].toLowerCase()})
+                  {f.expected && <> — sheet : {f.expected}</>}
+                  {f.texas && <> — Texas : {f.texas}</>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="space-y-5">
           <section className="grid gap-3 sm:grid-cols-2">{(["code", "libelle"] as const).map(input)}</section>
 
@@ -224,7 +243,11 @@ export function LineEditor({
                   <Input
                     value={prices[p.tarif] ?? ""}
                     inputMode="decimal"
-                    onChange={(e) => setPrices((x) => ({ ...x, [p.tarif]: e.target.value }))}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      // Le 003 (Monde) est égal au 001 : il suit la saisie tant qu'ils sont identiques.
+                      setPrices((x) => ({ ...x, [p.tarif]: v, ...(p.tarif === "001" && x["003"] !== undefined && x["003"] === x["001"] ? { "003": v } : {}) }));
+                    }}
                     className="h-8 w-28"
                   />
                   {p.split && prices[p.tarif] === initialPrices[p.tarif] && (

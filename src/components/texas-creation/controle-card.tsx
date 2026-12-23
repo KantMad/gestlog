@@ -17,6 +17,7 @@ import {
   controleSheets,
   exportKind,
   exportRows,
+  type ControleFinding,
   type ControleLevel,
   type TexasRow,
 } from "@/lib/texas-creation/controle";
@@ -63,7 +64,8 @@ export function ControleCard({
   header: unknown[];
   sheetBrand: CollectionBrand;
   tarifs: Record<string, string>;
-  onOpen: (key: string) => void;
+  /** Ouvre la fenêtre du produit, avec toutes les remarques du contrôle sur lui. */
+  onOpen: (key: string, findings: ControleFinding[]) => void;
 }) {
   const [products, setProducts] = useState<{ name: string; rows: TexasRow[] } | null>(null);
   const [descriptions, setDescriptions] = useState<{ name: string; rows: TexasRow[] } | null>(null);
@@ -233,7 +235,7 @@ export function ControleCard({
                           <TableRow key={i}>
                             <TableCell className="whitespace-nowrap font-mono text-xs">
                               {key ? (
-                                <button type="button" className="underline-offset-2 hover:underline" onClick={() => onOpen(key)} title={f.libelle}>
+                                <button type="button" className="underline-offset-2 hover:underline" onClick={() => onOpen(key, result.findings.filter((x) => x.code === f.code))} title={f.libelle}>
                                   {f.code}
                                 </button>
                               ) : (
@@ -243,10 +245,10 @@ export function ControleCard({
                             <TableCell>
                               <span className={cn("whitespace-nowrap rounded px-1.5 py-0.5 text-xs", LEVEL_STYLE[f.level])}>{CONTROLE_LEVEL_LABEL[f.level]}</span>
                             </TableCell>
-                            <TableCell className="whitespace-nowrap text-sm">{f.what}</TableCell>
-                            <TableCell className="max-w-64 truncate text-sm" title={f.expected}>{f.expected}</TableCell>
-                            <TableCell className="max-w-64 truncate text-sm" title={f.texas}>{f.texas}</TableCell>
-                            <TableCell className="max-w-72 truncate text-xs text-muted-foreground" title={f.note}>{f.note}</TableCell>
+                            <TableCell className="min-w-36 whitespace-normal text-sm">{f.what}</TableCell>
+                            <TableCell className="min-w-48 max-w-80 whitespace-normal break-words text-sm">{f.expected}</TableCell>
+                            <TableCell className="min-w-40 max-w-80 whitespace-normal break-words text-sm">{f.texas}</TableCell>
+                            <TableCell className="min-w-40 max-w-72 whitespace-normal text-xs text-muted-foreground">{f.note}</TableCell>
                           </TableRow>
                         );
                       })}

@@ -68,7 +68,7 @@ describe("contrôle Texas après import", () => {
     const got = r.findings.map((x) => [x.code, x.level, x.what]);
     expect(got).toEqual(expect.arrayContaining([
       ["TMPARK_C001", "absent", "Produit"],
-      ["TMPULL_W001", "absent", "Tarifs"],
+      ["TMPULL_W001", "absent", "Prix manquant : ACH"],
       ["TMPULL_W001", "ecart", "Famille stat"],
       ["TMPULL_W001", "ecart", "Couleurs"],
       ["TMPULL_W001", "ecart", "Prix 000"],

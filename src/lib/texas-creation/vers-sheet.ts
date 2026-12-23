@@ -117,6 +117,12 @@ export function versSheet(input: VersSheetInput): SheetProduct[] {
         if (cols.includes(EURO_PURCHASE)) col = EURO_PURCHASE;
         notes.push(`prix d'achat mis dans « ${String(input.header[header.indexOf(col)] ?? col).trim()} », à vérifier`);
       }
+      // 001 et 003 (Monde) lisent la même colonne : le 001 l'emporte, le 003 ne sert qu'à défaut.
+      const other = priceCols.get(col);
+      if (other) {
+        if (other.some((v, i) => i >= debut - 1 && i < fin && v !== p[i])) notes.push(`prix ${tarif} différent dans Texas, non repris`);
+        continue;
+      }
       if (col && header.includes(col)) priceCols.set(col, p);
     }
     if (!priceCols.size) notes.push("aucun prix");

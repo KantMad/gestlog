@@ -94,12 +94,13 @@ export const TARIF_LABELS: Record<string, string> = {
 /**
  * Tarif Texas ← colonne de la sheet collection (en-tête normalisé). Proposé tant qu'aucun
  * réglage n'est enregistré (règle TARIFS|config). « 003 Prix de vente Monde » n'a pas de
- * colonne dans la sheet. ACH ← « PA HT € FOB/CIF/DDU » (confirmé le 02/12/2026).
+ * colonne dans la sheet : il est égal au 001 (demande du 23/12/2026). ACH ← « PA HT € FOB/CIF/DDU » (confirmé le 02/12/2026).
  */
 export const DEFAULT_TARIFS: Record<string, string> = {
   "000": "prix whosale detaillant",
   "001": "pvttc detaillant",
   "002": "paht whosale eu",
+  "003": "pvttc detaillant",
   "004": "pvttc conseille eu",
   // Achat : le prix en dollars FOB s'il est rempli, sinon le prix en € FOB/CIF/DDU (02/12/2026),
   // sinon le prix rendu (07/12/2026).
@@ -119,11 +120,22 @@ const OLD_ACH_DEFAULTS = ["paht € fob/cif/ddu", "paht dollars fob || paht € 
 export function tarifsOf(ctx: TexasContext): Record<string, string> {
   const r = ctx.rules.find((x) => x.kind === "TARIFS" && x.key === "config");
   if (!r || !Object.keys(r.value).length) return DEFAULT_TARIFS;
-  const ach = r.value.ACH;
-  if (ach !== undefined && OLD_ACH_DEFAULTS.includes(tarifColumns(ach).join(COLUMN_FALLBACK)))
-    return { ...r.value, ACH: DEFAULT_TARIFS.ACH };
-  return r.value;
+  const value = { ...r.value };
+  if (value.ACH !== undefined && OLD_ACH_DEFAULTS.includes(tarifColumns(value.ACH).join(COLUMN_FALLBACK)))
+    value.ACH = DEFAULT_TARIFS.ACH;
+  // Réglage enregistré avant l'ajout du 003 : il prend la colonne du 001.
+  if (value["001"] && !value["003"]) {
+    const entries = Object.entries(value).filter(([t]) => t !== "003");
+    const at = entries.findIndex(([t]) => t > "003");
+    entries.splice(at < 0 ? entries.length : at, 0, ["003", value["001"]]);
+    return Object.fromEntries(entries);
+  }
+  return value;
 }
+
+/** Le 003 (Monde) suit-il le 001 ? Oui tant qu'ils lisent la même colonne. */
+export const mondeSuitPublic = (tarifs: Record<string, string>): boolean =>
+  !!tarifs["001"] && tarifs["003"] === tarifs["001"];
 
 /** « 36,3333 » → « 36.33 ». Vide, zéro ou illisible → "". */
 export function priceValue(raw: string | undefined): string {
@@ -805,7 +817,8 @@ export function deduceLine(
   const span = (a: number, b: number) => (a === b ? sizeName(a) : `${sizeName(a)}–${sizeName(b)}`);
 
   const prices: PriceLine[] = Object.entries(tarifs).map(([tarif, column]): PriceLine => {
-    const manual = overrides.prices?.[tarif];
+    // 001 saisi à la main sans 003 : le 003 prend le même prix.
+    const manual = overrides.prices?.[tarif] ?? (tarif === "003" && mondeSuitPublic(tarifs) ? overrides.prices?.["001"] : undefined);
     if (manual !== undefined) {
       const v = priceValue(manual);
       return v ? { tarif, value: v, status: "ok", note: "saisi à la main" } : { tarif, value: "", status: "guess", note: `pas de prix : pas de ligne pour le tarif ${tarif}` };
