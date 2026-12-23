@@ -964,6 +964,9 @@ bloque la génération).
   - **Absent de Texas** : produit introuvable dans la saison (un produit d'une autre saison
     = information), couleur de la sheet absente, tarif absent (regroupés par produit :
     « Prix manquants : 001, 003 », avec le nom et le montant attendu de chacun),
+    seulement si ce tarif existe sur au moins un autre produit de l'export. Un tarif absent de
+    TOUT l'export est annoncé une fois (« Prix non contrôlés ») : les exports ExpPFTar reçus
+    ne contiennent que le 000, même quand la trame importée avait tous les tarifs (23/12/2026),
     description absente ;
   - **Différent** : marque, Libellé 2 (collection, TDH), libellé, familles, gamme et tailles,
     composition, NCEE, origine, poids, fournisseur, couleurs en trop, prix taille par taille
@@ -997,7 +1000,7 @@ bloque la génération).
   Filtre par résultat, clic sur une référence = fenêtre du produit (avec, en haut, toutes les
   remarques du contrôle sur ce produit), **export Excel** (« Par
   produit » + « Détail »). Essai sur l'export TDH (206 produits) et la sheet TDH Hiver 27 :
-  24 produits trouvés sur 46, ils n'ont que le tarif 000 (001, 002, 004, ACH absents) ;
+  24 produits trouvés sur 46 ; l'export ne contient que le tarif 000 ;
   THRCHML_901–903 existent en collection W26 (libellé, tailles, poids, prix différents).
 
 **Colonnes non déduites** : valeur prise par ≥ 90 % des lignes de l'export Texas déposé

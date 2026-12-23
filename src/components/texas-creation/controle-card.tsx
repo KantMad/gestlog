@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { fileStamp } from "@/lib/file-stamp";
-import type { TexasLine } from "@/lib/texas-creation/deduction";
+import { TARIF_LABELS, type TexasLine } from "@/lib/texas-creation/deduction";
 import type { RefItem, RefList } from "@/lib/texas-creation/referentiels";
 import {
   CONTROLE_LEVEL_LABEL,
@@ -184,6 +184,15 @@ export function ControleCard({
                 <span className="text-muted-foreground"> Descriptions non contrôlées (export ExpPFComplements non déposé).</span>
               )}
             </p>
+            {result.uncheckedTarifs.length > 0 && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <b>Prix non contrôlés : {result.uncheckedTarifs.map((t) => (TARIF_LABELS[t] ? `${t} (${TARIF_LABELS[t]})` : t)).join(", ")}.</b>{" "}
+                {result.exportTarifs.length > 0
+                  ? `L'export Texas déposé ne contient que le(s) tarif(s) ${result.exportTarifs.join(", ")}, quel que soit le produit.`
+                  : "L'export Texas déposé ne contient aucun tarif pour cette saison."}{" "}
+                Ces prix sont peut-être bien dans Texas : pour les contrôler, dépose un export qui contient tous les tarifs.
+              </p>
+            )}
             {products && result.extraCodes.length > 0 && (
               <VersSheet
                 header={header}
@@ -199,7 +208,8 @@ export function ControleCard({
             )}
             {result.findings.length === 0 ? (
               <p className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                Tout correspond : chaque produit de la sheet est dans Texas, avec les mêmes informations.
+                Tout correspond : chaque produit de la sheet est dans Texas, avec les mêmes informations
+                {result.uncheckedTarifs.length > 0 ? " (hors prix non contrôlés)" : ""}.
               </p>
             ) : (
               <>

@@ -55,6 +55,12 @@ export interface ControleResult {
   extraCodes: string[];
   /** L'export produits contient-il des lignes de tarif (prix) ? */
   hasPrices: boolean;
+  /** Tarifs présents sur au moins un produit de la saison dans l'export. */
+  exportTarifs: string[];
+  /** Tarifs attendus par la sheet mais présents sur AUCUN produit de l'export : export limité
+   *  à certains tarifs, ou tarif jamais créé. On ne peut pas trancher : dit une seule fois,
+   *  pas produit par produit. */
+  uncheckedTarifs: string[];
   /** Un export des descriptions a-t-il été fourni ? */
   hasDescriptions: boolean;
 }
@@ -157,6 +163,15 @@ export function controle({ lines, season, collection, brand, struck = [], produc
     byCode.set(code, [...(byCode.get(code) ?? []), r]);
   }
   const hasPrices = products.some((r) => (r["Tarif-Saison tarif"] ?? "").trim());
+  const exportTarifs = [
+    ...new Set(
+      products
+        .filter((r) => (r["Code saison"] ?? "").toUpperCase() === S)
+        .map((r) => (r["Tarif-Saison tarif"] ?? "").split("-")[0].trim())
+        .filter(Boolean)
+    ),
+  ].sort();
+  const unchecked = new Set<string>();
   const known = (list: RefList, code: string) => {
     const items = lists[list];
     return !items?.length || items.some((x) => x.code === code);
@@ -272,6 +287,10 @@ export function controle({ lines, season, collection, brand, struck = [], produc
         if (!exp.size) continue;
         const r = byTarif.get(p.tarif);
         const what = `Prix ${p.tarif}`;
+        if (!r && !exportTarifs.includes(p.tarif)) {
+          unchecked.add(p.tarif);
+          continue;
+        }
         if (!r) {
           noTarif.push({ tarif: p.tarif, text: `${p.tarif}${TARIF_LABELS[p.tarif] ? ` ${TARIF_LABELS[p.tarif]}` : ""} : ${p.split ?? p.value}` });
           continue;
@@ -346,7 +365,7 @@ export function controle({ lines, season, collection, brand, struck = [], produc
   const checked = lines.filter((l) => l.fields.code.value).length;
   const ORDER: Record<ControleLevel, number> = { absent: 0, ecart: 1, vide: 2, incoherent: 3, info: 4 };
   findings.sort((a, b) => ORDER[a.level] - ORDER[b.level] || a.code.localeCompare(b.code));
-  return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, struckInTexas, extraCodes, hasPrices, hasDescriptions: !!descriptions };
+  return { findings, checked, found, clean: found - [...flagged].filter((c) => byCode.has(c)).length, texasCount, struckInTexas, extraCodes, hasPrices, exportTarifs, uncheckedTarifs: [...unchecked].sort(), hasDescriptions: !!descriptions };
 }
 
 /** Feuilles Excel du rapport de contrôle (à transmettre). */

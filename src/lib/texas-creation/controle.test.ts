@@ -59,6 +59,7 @@ describe("contrôle Texas après import", () => {
       H,
       tex("TMPULL_W001", "000-W27", ["36.33", "36.33", "30"], { "Code famille stat": "CHE", "Code interne NCEE": "000", "Code origine": " ", "Coloris spécifique (Code1-Libellé1 §§ Code2-Libellé2 §§ ...)": "752-Bleu marine§§213-Chocolat§§" }),
       tex("TMAUTRE_W009", "000-W27", ["10", "10", "10"]),
+      tex("TMAUTRE_W009", "ACH-W27", ["5", "5", "5"]),
     ]);
     const descriptions = exportRows([["Code Produit", "Code Langue", "Description"], ["W27TMPULL_W001", "FRA", '"Pull en laine.\nCol V."']]);
     const r = controle({
@@ -82,6 +83,13 @@ describe("contrôle Texas après import", () => {
     expect(r.findings.find((x) => x.what === "Prix 000")?.texas).toBe("30 au lieu de 36.33 (taille 3)");
     expect(r.findings[0].level).toBe("absent");
     expect(controleSheets(r).map((s) => s.name)).toEqual(["Par produit", "Détail"]);
+  });
+
+  it("tarif absent de tout l'export : dit une fois, pas signalé manquant sur chaque produit", () => {
+    const products = exportRows([H, tex("TMPULL_W001", "000-W27", ["36.33", "36.33", "36.33"])]);
+    const r = controle({ lines: [line("TMPULL_W001")], season: "W27", collection: "W27", brand: "000", products });
+    expect(r.findings).toEqual([]);
+    expect([r.exportTarifs, r.uncheckedTarifs]).toEqual([["000"], ["ACH"]]);
   });
 
   it("produit barré dans la sheet : hors comparaison, même présent dans Texas", () => {
