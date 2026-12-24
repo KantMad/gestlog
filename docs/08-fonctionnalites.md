@@ -573,7 +573,9 @@ Ticket Hub GESTLOG-28. Code : `src/lib/season-compare.ts` (pur, testé), `src/li
 **Bouton « Document pour la direction »** : `season-report-button.tsx`, `/api/precommande-reassort/document`,
 `src/lib/season-report-figures.ts` (chiffres) et `src/lib/season-report.ts` (page et phrases), testés.
 - Ouvre une page A4 modifiable dans un nouvel onglet ; le PDF se fait par l'impression du navigateur. Rien n'est
-  enregistré dans GestLog. Le document ne dépend pas des filtres de l'écran.
+  enregistré dans GestLog. Il suit les filtres catégorie, sous-catégorie, recherche et catalogues
+  (`ReportScope`) ; période, saisons cochées et cases à cocher de l'écran n'ont pas d'effet. Le détail descend d'un cran
+  sous le filtre (catégories → sous-catégories → produits). Une saison sans précommande dans le filtre n'est pas montrée.
 - Contenu : 3 dernières saisons complètes de chaque type, précommande et réassort séparés, prix moyens par
   catégorie et sous-catégorie, prochaine saison à la même date, clients en baisse, décisions.
 - Une conclusion n'est écrite que si les chiffres la justifient (écart de plus de 2 %) ; aucune cause n'est affirmée.

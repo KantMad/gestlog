@@ -4,8 +4,19 @@
 // que si sa condition est vraie, et aucune cause n'est affirmée (les données n'en disent rien).
 
 import type { NextSeason, ScData } from "@/lib/season-compare-db";
-import { cumulativeRestock, PERIOD_MONTHS, scValue, type ScCell, type ScRow } from "@/lib/season-compare";
-import { isSeparate, pct, reportFigures, SEPARATE_BRAND, type ReportFigures } from "@/lib/season-report-figures";
+import { cumulativeRestock, PERIOD_MONTHS, productFilter, scValue, type ScCell } from "@/lib/season-compare";
+import {
+  FULL_SCOPE,
+  isSeparate,
+  pct,
+  reportFigures,
+  scopeParts,
+  SEPARATE_BRAND,
+  splitsBrand,
+  type NamedCells,
+  type ReportFigures,
+  type ReportScope,
+} from "@/lib/season-report-figures";
 
 export interface ReportInput {
   today: string; // AAAA-MM-JJ
@@ -13,6 +24,25 @@ export interface ReportInput {
   summer: ScData;
   next: NextSeason | null;
 }
+
+/** Mots qui changent quand le document est filtré. */
+interface Words {
+  filtered: boolean;
+  what: string; // « MCS », ou ce qui est filtré
+  goods: string; // « Collections MCS », ou « Uniquement … »
+}
+function wordsOf(scope: ReportScope): Words {
+  const list = [scope.subCategory || scope.category, scope.search.trim(), scope.families.join(", ")].filter(Boolean);
+  if (!list.length) return { filtered: false, what: "MCS", goods: "Collections MCS" };
+  const what = `« ${esc(list.join(" · "))} »`;
+  return { filtered: true, what, goods: `Uniquement ${what}` };
+}
+const LEVEL_TXT = {
+  category: { head: "Catégorie", title: "catégorie par catégorie" },
+  subCategory: { head: "Sous-catégorie", title: "sous-catégorie par sous-catégorie" },
+  product: { head: "Produit", title: "les principaux produits" },
+};
+const MAX_BREAKDOWN = 11; // lignes par tableau : les deux doivent tenir sur une page A4
 
 const NB = "\u00a0";
 const STABLE = 2; // en % : en dessous, on parle de stabilité
@@ -87,18 +117,19 @@ function categoryTable(f: ReportFigures, kind: "pre" | "re"): string {
   const amount = kind === "pre" ? "preAmount" : "restockAmount";
   const qty = kind === "pre" ? "preQty" : "restockQty";
   const l = f.names.length - 1;
-  const rows = f.categories
+  const all = f.breakdown
     .filter((r) => r.cells[l][amount] > 0 || r.cells[l - 1][amount] > 0)
-    .sort((a, b) => b.cells[l][amount] - a.cells[l][amount]);
+    .sort((a, b) => b.cells[l][amount] - a.cells[l][amount] || b.cells[l - 1][amount] - a.cells[l - 1][amount]);
+  const rows = all.slice(0, MAX_BREAKDOWN);
   if (!rows.length) return `<p>Aucune commande pour le moment.</p>`;
-  const part = (r: ScRow, key: typeof amount | typeof qty, format: (n: number) => string) =>
+  const part = (r: NamedCells, key: typeof amount | typeof qty, format: (n: number) => string) =>
     r.cells.map((c, i) => `<td class="${i === l ? "cur" : ""}">${c[key] ? format(c[key]) : "—"}</td>`).join("") +
     `<td>${change(r.cells[l - 1][key], r.cells[l][key])}</td>`;
   const heads = f.names.map((n) => `<th>${seasonName(n)}</th>`).join("") + `<th>${evolutionHeads(f.names)[0]}</th>`;
   const span = f.names.length + 1;
-  return `<table class="${kind} cat"><thead><tr><th rowspan="2">Catégorie</th><th colspan="${span}" class="g">Montant</th><th colspan="${span}" class="g">Pièces</th></tr><tr>${heads}${heads}</tr></thead><tbody>${rows
-    .map((r) => `<tr><td><b>${esc(r.key)}</b></td>${part(r, amount, eur)}${part(r, qty, num)}</tr>`)
-    .join("")}</tbody></table>`;
+  return `<table class="${kind} cat"><thead><tr><th rowspan="2">${LEVEL_TXT[f.level].head}</th><th colspan="${span}" class="g">Montant</th><th colspan="${span}" class="g">Pièces</th></tr><tr>${heads}${heads}</tr></thead><tbody>${rows
+    .map((r) => `<tr><td><b>${esc(r.name)}</b></td>${part(r, amount, eur)}${part(r, qty, num)}</tr>`)
+    .join("")}</tbody></table>${all.length > rows.length ? `<p class="note">Les ${MAX_BREAKDOWN} plus gros montants, sur ${num(all.length)}.</p>` : ""}`;
 }
 
 function bars(title: string, values: number[], codes: string[], colors: string[]): string {
@@ -126,8 +157,7 @@ function niceStep(max: number): number {
 function curve(d: ScData, f: ReportFigures): string {
   // Toute la période pour les saisons finies : la suite des anciennes courbes aide à se situer.
   const l = f.names.length - 1;
-  const brandless = d.lines.filter((x) => x[3] === -1 && f.indexes.includes(x[0]));
-  const pts = cumulativeRestock(brandless, f.indexes, d.type, "amount", f.names.map((_, i) => (i === l && f.inProgress ? f.untilDay : null)));
+  const pts = cumulativeRestock(f.fullLines, f.indexes, d.type, "amount", f.names.map((_, i) => (i === l && f.inProgress ? f.untilDay : null)));
   const [W, H, L, R] = [680, 180, 70, 74];
   const step = niceStep(Math.max(...pts.flatMap((p) => p.values.map((v) => v ?? 0))));
   const X = (x: number) => L + (x / 6) * (W - L - R);
@@ -207,7 +237,7 @@ function preorderTitle(f: ReportFigures): string {
   return all !== core && core === "baisse" ? `la précommande ${all}, mais pas nos boutiques habituelles` : `la précommande ${all || "démarre"}`;
 }
 
-function preorderPage(f: ReportFigures): string {
+function preorderPage(f: ReportFigures, words: Words): string {
   const l = f.names.length - 1;
   const w = without(f);
   const core = pct(...last2(f, f.core, "preAmount"));
@@ -220,7 +250,7 @@ ${table("pre", f.names, [
   ...(w ? [
     ...(f.brand.some((c) => c.preAmount) ? [{ name: `dont ${SEPARATE_BRAND}`, hint: "Marque présentée à part de MCS.", values: euros(f.brand), format: eur, sub: true }] : []),
     ...f.chains.map((c) => ({ name: `dont ${c.label}`, hint: `${plural(shops(c.cells)[l], "magasin", "magasins")}, contre ${num(shops(c.cells)[l - 1])} la saison précédente.`, values: euros(c.cells), format: eur, sub: true })),
-    { name: "dont toutes les autres boutiques", hint: "Notre activité MCS habituelle : c’est le chiffre à surveiller.", values: euros(f.core), format: eur, sub: true },
+    { name: "dont toutes les autres boutiques", hint: words.filtered ? "Nos boutiques habituelles : c’est le chiffre à surveiller." : "Notre activité MCS habituelle : c’est le chiffre à surveiller.", values: euros(f.core), format: eur, sub: true },
   ] : []),
   { name: "Pièces", hint: "Nombre total de vêtements et accessoires commandés.", values: f.total.map((c) => c.preQty), format: num },
   ...(w ? [{ name: "Pièces des autres boutiques", hint: `${w[0].toUpperCase()}${w.slice(1)}.`, values: f.core.map((c) => c.preQty), format: num, sub: true }] : []),
@@ -235,14 +265,14 @@ ${core == null || coreQty == null ? "" : say(
 )}`;
 }
 
-function bridgePage(f: ReportFigures): string {
+function bridgePage(f: ReportFigures, words: Words): string {
   const b = f.bridge;
   const l = f.names.length - 1;
   const top = [...f.families].filter((x) => x.amounts[l - 1] && x.amounts[l]).map((x) => ({ ...x, diff: x.amounts[l] - x.amounts[l - 1] })).sort((x, y) => x.diff - y.diff)[0];
   return `${TAG.pre}<h2>${seasonName(f.names[l])} : d’où vient la différence</h2><p class="lead">On part de la saison précédente à gauche, on ajoute et on retire, et on arrive à la dernière saison à droite.</p>
 ${bridgeChart(f)}
 <dl><dt>Clients fidèles : ${b.loyal.diff > 0 ? "+" : ""}${eur(b.loyal.diff)}</dt><dd>${plural(b.loyal.shops, "boutique a commandé", "boutiques ont commandé")} les deux saisons, et ${num(b.loyal.down)} ont baissé.${b.loyal.brandAmount ? ` Ces mêmes boutiques ont acheté ${eur(b.loyal.brandAmount)} de Territoire d’homme : une partie a peut-être remplacé du MCS.` : ""}</dd>
-<dt>Clients partis : ${eur(-b.lost.amount)}</dt><dd>${plural(b.lost.shops, "boutique avait commandé", "boutiques avaient commandé")} la saison précédente, et rien en MCS cette fois.</dd>
+<dt>Clients partis : ${eur(-b.lost.amount)}</dt><dd>${plural(b.lost.shops, "boutique avait commandé", "boutiques avaient commandé")} la saison précédente, et rien en ${words.what} cette fois.${words.filtered ? " Elles achètent peut-être toujours d’autres produits." : ""}</dd>
 <dt>Nouveaux clients : +${eur(b.fresh.amount)}</dt><dd>${plural(b.fresh.shops, "boutique", "boutiques")}. Certaines étaient peut-être déjà clientes sous un autre nom ou un autre compte.</dd></dl>
 <h3>La même précommande, par catalogue</h3>
 ${table("pre", f.names, f.families.map((x) => ({ name: x.name, values: x.amounts, format: eur })))}
@@ -273,9 +303,10 @@ ${p == null ? "" : say(`Sur un an, le réassort est à <b>${signed(p)}</b>${l > 
 /** Catégorie qui perd le plus en précommande, et celle qui gagne le plus en réassort. */
 function categoryFacts(f: ReportFigures) {
   const l = f.names.length - 1;
-  const rows = f.categories.map((r) => {
+  // Les produits changent chaque saison : leur évolution ne dit rien.
+  const rows = (f.level === "product" ? [] : f.breakdown).map((r) => {
     const [a, b] = [r.cells[l - 1], r.cells[l]];
-    return { name: r.key, pre: [a.preAmount, b.preAmount], re: [a.restockAmount, b.restockAmount] };
+    return { name: r.name, pre: [a.preAmount, b.preAmount], re: [a.restockAmount, b.restockAmount] };
   });
   const diff = (x: number[]) => x[1] - x[0];
   const worst = [...rows].sort((a, b) => diff(a.pre) - diff(b.pre))[0];
@@ -286,7 +317,7 @@ function categoryFacts(f: ReportFigures) {
   };
 }
 
-function categoryPage(f: ReportFigures): string {
+function categoryPage(f: ReportFigures, words: Words): string {
   const { worst, best } = categoryFacts(f);
   const l = f.names.length - 1;
   const reworst = worst && pct(worst.re[0], worst.re[1]);
@@ -296,7 +327,7 @@ function categoryPage(f: ReportFigures): string {
     best &&
       `<b>${esc(best.name)}</b> progresse le plus en réassort : +${eur(best.diff)}${pct(best.re[0], best.re[1]) == null ? "" : ` (${signed(pct(best.re[0], best.re[1])!, 0)})`}.`,
   ].filter(Boolean).join(" ");
-  return `<h2>${seasonName(f.names[l])} : catégorie par catégorie</h2><p class="lead">${f.brand.some((c) => c.preAmount) ? "Collections MCS seules, sans Territoire d’homme, pour comparer la même chose d’une saison à l’autre." : "Du plus gros montant au plus petit."}</p>
+  return `<h2>${seasonName(f.names[l])} : ${LEVEL_TXT[f.level].title}</h2><p class="lead">${f.brand.some((c) => c.preAmount) ? `${words.goods}, sans Territoire d’homme, pour comparer la même chose d’une saison à l’autre.` : words.filtered ? `${words.goods}, du plus gros montant au plus petit.` : "Du plus gros montant au plus petit."}${f.level === "product" ? " Beaucoup de produits changent chaque saison : « nouveau » et « arrêté » sont donc fréquents." : ""}</p>
 ${TAG.pre}${categoryTable(f, "pre")}${TAG.re}${categoryTable(f, "re")}<p class="note">${f.inProgress && f.untilDay != null ? `Réassort arrêté au ${dayTxt(f.type, f.untilDay)} pour toutes les saisons. ` : ""}Sur les petites lignes, quelques pièces suffisent à faire bouger le pourcentage.</p>
 ${say(text)}`;
 }
@@ -312,16 +343,18 @@ const priceChange = (a: ScCell, b: ScCell, kind: "pre" | "restock") => {
 };
 
 /** Prix moyen par catégorie et sous-catégorie : une page, ou plusieurs si la liste est longue. */
-function pricePages(f: ReportFigures): string[] {
+function pricePages(f: ReportFigures, words: Words): string[] {
   const l = f.names.length - 1;
   const qty = (c: ScCell) => c.preQty + c.restockQty;
   const rows = f.categories
     .filter((r) => qty(r.cells[l]) + qty(r.cells[l - 1]) > 0)
     .flatMap((r) => {
-      const subs = f.subCategories.filter((s) => s.category === r.key && qty(s.cells[l]) + qty(s.cells[l - 1]) >= SUB_MIN_QTY);
+      const subs = f.subCategories.filter((s) => s.category === r.name && qty(s.cells[l]) + qty(s.cells[l - 1]) >= SUB_MIN_QTY);
       // Une seule sous-catégorie du même poids que la catégorie : elle répéterait la ligne.
       const useful = subs.length === 1 && qty(subs[0].cells[l]) === qty(r.cells[l]) ? [] : subs;
-      return [{ name: r.key, sub: false, cells: r.cells }, ...useful.map((s) => ({ name: !s.name || s.name === "Sans" ? "Autres" : s.name, sub: true, cells: s.cells }))];
+      // Filtre sur une sous-catégorie : la ligne porte son nom, pas celui de la catégorie.
+      const name = f.level === "product" ? (f.subCategories.find((s) => s.category === r.name)?.name ?? r.name) : r.name;
+      return [{ name, sub: false, cells: r.cells }, ...useful.map((s) => ({ name: !s.name || s.name === "Sans" ? "Autres" : s.name, sub: true, cells: s.cells }))];
     });
   if (!rows.length) return [];
   const side = (cells: ScCell[], kind: "pre" | "restock") => {
@@ -339,18 +372,21 @@ function pricePages(f: ReportFigures): string[] {
   const span = f.names.length + 1;
   const head = `<thead><tr><th rowspan="2">Catégorie</th><th colspan="${span}" class="g bp">Prix moyen en précommande</th><th colspan="${span}" class="g br">Prix moyen en réassort</th></tr><tr>${heads("bp")}${heads("br")}</tr></thead>`;
 
-  const moves = f.categories
-    .map((r) => ({ name: r.key, a: r.cells[l - 1], b: r.cells[l], p: priceChange(r.cells[l - 1], r.cells[l], "pre") }))
+  const moves = (f.level === "subCategory" ? f.subCategories : f.categories)
+    .map((r) => ({ name: r.name, a: r.cells[l - 1], b: r.cells[l], p: priceChange(r.cells[l - 1], r.cells[l], "pre") }))
     .filter((m): m is typeof m & { p: number } => m.p != null && Math.abs(m.p) > STABLE)
     .sort((a, b) => b.p - a.p);
   const move = (m: (typeof moves)[number]) =>
     `<b>${esc(m.name)}</b> (${price(priceOf(m.a, "pre")!)} → ${price(priceOf(m.b, "pre")!)}, ${signed(m.p, 0)})`;
   const up = moves.filter((m) => m.p > 0).slice(0, 2);
   const down = moves.filter((m) => m.p < 0).slice(-2).reverse();
-  const text = [
+  const only = f.level === "product" ? moves[0] : undefined;
+  const text = only
+    ? `En précommande, le prix moyen passe de ${price(priceOf(only.a, "pre")!)} à ${price(priceOf(only.b, "pre")!)} sur un an (${signed(only.p, 0)}).`
+    : [
     up.length && `En précommande, le prix moyen monte le plus pour ${up.map(move).join(" et ")}.`,
     down.length && `Il baisse le plus pour ${down.map(move).join(" et ")}.`,
-  ].filter(Boolean).join(" ") || "En précommande, les prix moyens par catégorie sont stables sur un an.";
+  ].filter(Boolean).join(" ") || "En précommande, les prix moyens sont stables sur un an.";
 
   const chunks: (typeof rows)[] = [];
   for (const r of rows) {
@@ -361,7 +397,7 @@ function pricePages(f: ReportFigures): string[] {
   }
   return chunks.map(
     (part, i) => `<h2>${seasonName(f.names[l])} : le prix moyen d’une pièce${i ? " (suite)" : ""}</h2>${
-      i ? "" : `<p class="lead">Ce que les boutiques paient en moyenne par pièce, remises comprises. Ce n’est pas le prix en magasin.${f.brand.some((c) => c.preAmount) ? " Collections MCS, sans Territoire d’homme." : ""}</p>`
+      i ? "" : `<p class="lead">Ce que les boutiques paient en moyenne par pièce, remises comprises. Ce n’est pas le prix en magasin.${f.brand.some((c) => c.preAmount) ? ` ${words.goods}, sans Territoire d’homme.` : words.filtered ? ` ${words.goods}.` : ""}</p>`
     }
 <table class="neu cat">${head}<tbody>${part
       .map((r) => `<tr class="${r.sub ? "sub" : "main"}"><td><b>${esc(r.name)}</b></td>${side(r.cells, "pre")}${side(r.cells, "restock")}</tr>`)
@@ -371,15 +407,20 @@ function pricePages(f: ReportFigures): string[] {
   );
 }
 
-function nextFacts(next: NextSeason | null) {
+function nextFacts(next: NextSeason | null, scope: ReportScope) {
   if (!next) return null;
+  const keep = productFilter(scope);
+  const families = new Set(scope.families);
+  const split = splitsBrand(scope);
+  const rows = next.rows.filter((r) => keep(r.product) && (!families.size || families.has(r.family)));
   const s = (season: 0 | 1, key: "amount" | "qty", brand?: boolean) =>
-    next.rows.filter((r) => r.season === season && (brand == null || isSeparate(r.family) === brand)).reduce((t, r) => t + r[key], 0);
+    rows.filter((r) => r.season === season && (brand == null || (split && isSeparate(r.family)) === brand)).reduce((t, r) => t + r[key], 0);
   const both = <T,>(f: (season: 0 | 1) => T): [T, T] => [f(0), f(1)];
   const mcs = both((i) => s(i, "amount", false));
   if (!mcs[0] || !both((i) => s(i, "amount"))[1]) return null;
   return {
     next,
+    lateAmount: rows.reduce((t, r) => t + (r.season === 0 ? r.late : 0), 0),
     total: both((i) => s(i, "amount")),
     brand: both((i) => s(i, "amount", true)),
     mcs,
@@ -388,7 +429,7 @@ function nextFacts(next: NextSeason | null) {
   };
 }
 
-function watchPage(f: ReportFigures, n: ReturnType<typeof nextFacts>, date: string): string {
+function watchPage(f: ReportFigures, n: ReturnType<typeof nextFacts>, date: string, words: Words): string {
   const l = f.names.length - 1;
   const amount = (v: number) => `<td>${v ? eur(v) : "—"}</td>`;
   const heads = [0, 1].map(() => [f.names[l - 1], f.names[l]]);
@@ -397,12 +438,12 @@ ${table("pre", [n.next.previous, n.next.name], [
   { name: "Montant total", values: n.total, format: eur },
   ...(n.brand[0] || n.brand[1] ? [
     { name: `dont ${SEPARATE_BRAND}`, values: n.brand, format: eur, sub: true },
-    { name: "dont collections MCS", values: n.mcs, format: eur, sub: true },
+    { name: words.filtered ? "dont tout le reste" : "dont collections MCS", values: n.mcs, format: eur, sub: true },
   ] : []),
-  { name: "Pièces des collections MCS", values: n.mcsQty, format: num },
+  { name: words.filtered ? "Pièces" : "Pièces des collections MCS", values: n.mcsQty, format: num },
 ])}
-${n.next.lateAmount > 0 ? `<p>Ce n’est pas fini : pour ${theSeason(n.next.previous)}, ${eur(n.next.lateAmount)} de précommandes étaient encore arrivées après cette date.</p>` : ""}` : ""}
-${f.falling.length ? `<h2 style="margin-top:20px">${seasonName(f.names[l])} : les plus fortes baisses de clients</h2><p class="lead" style="margin-bottom:4px">Collections MCS${f.chains.length ? `, hors ${f.chains.map((c) => esc(c.label)).join(", ")}` : ""}.${f.inProgress ? " Réassort à la même date." : ""}</p>
+${n.lateAmount > 0 ? `<p>Ce n’est pas fini : pour ${theSeason(n.next.previous)}, ${eur(n.lateAmount)} de précommandes étaient encore arrivées après cette date.</p>` : ""}` : ""}
+${f.falling.length ? `<h2 style="margin-top:20px">${seasonName(f.names[l])} : les plus fortes baisses de clients</h2><p class="lead" style="margin-bottom:4px">${words.goods}${f.chains.length ? `, hors ${f.chains.map((c) => esc(c.label)).join(", ")}` : ""}.${f.inProgress ? " Réassort à la même date." : ""}</p>
 <table class="neu cat"><thead><tr><th rowspan="2">Boutique</th><th colspan="2" class="g bp">Précommande</th><th colspan="2" class="g br">Réassort</th><th rowspan="2">Écart total</th></tr><tr>${heads
     .map((h, i) => h.map((c) => `<th class="${i ? "br" : "bp"}">${seasonName(c)}</th>`).join(""))
     .join("")}</tr></thead><tbody>${f.falling
@@ -420,7 +461,7 @@ const points = (list: Point[]) =>
   `<ol class="k">${list.map((p) => `<li><b>${p.title}</b>${p.text}${p.decide ? `<br><i>À décider : ${p.decide}</i>` : ""}</li>`).join("")}</ol>`;
 
 /** Points à retenir (page 1) et décisions (dernière page). */
-export function reportPoints(main: ReportFigures, other: ReportFigures | null, n: ReturnType<typeof nextFacts>) {
+export function reportPoints(main: ReportFigures, other: ReportFigures | null, n: ReturnType<typeof nextFacts>, words: Words) {
   const keys: Point[] = [];
   const decisions: Point[] = [];
   const l = main.names.length - 1;
@@ -431,7 +472,7 @@ export function reportPoints(main: ReportFigures, other: ReportFigures | null, n
   if (b.loyal.pct != null) {
     const down = b.loyal.pct < -STABLE;
     keys.push({
-      title: `Nos boutiques fidèles ${down ? `commandent ${size(b.loyal.pct)} de MCS en moins` : b.loyal.pct > STABLE ? `commandent ${size(b.loyal.pct)} de MCS en plus` : "commandent autant de MCS qu’avant"}.`,
+      title: `Nos boutiques fidèles ${down ? `commandent ${size(b.loyal.pct)} de ${words.what} en moins` : b.loyal.pct > STABLE ? `commandent ${size(b.loyal.pct)} de ${words.what} en plus` : `commandent autant de ${words.what} qu’avant`}.`,
       text: `${plural(b.loyal.shops, "boutique a précommandé", "boutiques ont précommandé")} les deux dernières saisons, et ${num(b.loyal.down)} ont baissé leur commande.${
         b.loyal.brandAmount && b.loyal.pctWithBrand != null ? ` En ajoutant leurs achats de Territoire d’homme, elles sont à ${signed(b.loyal.pctWithBrand, 0)}.` : ""
       }`,
@@ -468,20 +509,21 @@ export function reportPoints(main: ReportFigures, other: ReportFigures | null, n
     const mcs = main.total[l].preAmount - main.brand[l].preAmount;
     decisions.push({
       title: `Ne pas dépendre de ${esc(c.label)}.`,
-      text: `${plural(c.cells[l].clients, "magasin a commandé", "magasins ont commandé")} ${eur(c.cells[l].preAmount)}, soit ${size((c.cells[l].preAmount / mcs) * 100)} des précommandes MCS. ${
+      text: `${plural(c.cells[l].clients, "magasin a commandé", "magasins ont commandé")} ${eur(c.cells[l].preAmount)}, soit ${size((c.cells[l].preAmount / mcs) * 100)} des précommandes ${words.filtered ? "de " : ""}${words.what}. ${
         c.cells[l].restockAmount ? `Leur réassort : ${eur(c.cells[l].restockAmount)}.` : "Ils n’ont fait aucun réassort à ce jour."
       } Si cette commande ne se renouvelle pas, la baisse apparaîtra d’un coup.`,
       decide: "vérifier comment les ventes se passent dans ces magasins.",
     });
   }
   const weak = [main, other].flatMap((f) => {
-    const worst = f && categoryFacts(f).worst;
+    const worst = f && categoryFacts(f).worst; // rien au niveau produit
     const p = worst && pct(worst.pre[0], worst.pre[1]);
     return f && worst && p != null && p < -5 ? [`${esc(worst.name)} (${seasonName(f.names.at(-1)!).toLowerCase()}) : ${eur(worst.diff)}, soit ${signed(p, 0)} sur un an`] : [];
   });
+  const kind = main.level === "category" ? "catégorie" : "sous-catégorie";
   if (weak.length)
     decisions.push({
-      title: `Revoir ${weak.length > 1 ? "les catégories" : "la catégorie"} qui ${weak.length > 1 ? "perdent" : "perd"} le plus.`,
+      title: `Revoir ${weak.length > 1 ? `les ${kind}s` : `la ${kind}`} qui ${weak.length > 1 ? "perdent" : "perd"} le plus.`,
       text: `En précommande : ${weak.join(" ; ")}.`,
       decide: "garder, réduire ou renouveler ces gammes.",
     });
@@ -504,7 +546,7 @@ export function reportPoints(main: ReportFigures, other: ReportFigures | null, n
     if (n.pct < -STABLE)
       decisions.push({
         title: `Relancer les précommandes ${ofSeason(n.next.name)}.`,
-        text: `Les collections MCS ont ${eur(n.mcs[0] - n.mcs[1])} de retard sur l’an dernier à la même date.`,
+        text: `${words.filtered ? "Les précommandes" : "Les collections MCS"} ont ${eur(n.mcs[0] - n.mcs[1])} de retard sur l’an dernier à la même date.`,
         decide: "un plan de relance, avec une date.",
       });
   }
@@ -517,8 +559,14 @@ export function reportPoints(main: ReportFigures, other: ReportFigures | null, n
   return { keys, decisions };
 }
 
-function headline(f: ReportFigures): { title: string; text: string } {
-  const all = pct(...last2(f, f.total, "preAmount")) ?? 0;
+function headline(f: ReportFigures, words: Words): { title: string; text: string } {
+  const [before, now] = last2(f, f.total, "preAmount");
+  if (!before)
+    return {
+      title: "Une nouveauté de cette saison",
+      text: `Rien n’avait été précommandé pour ${theSeason(f.names.at(-2)!)} : il n’y a pas encore d’évolution à mesurer. ${plural(f.preShops.at(-1)!, "boutique a précommandé", "boutiques ont précommandé")} ${eur(now)} pour ${theSeason(f.names.at(-1)!)}.`,
+    };
+  const all = pct(before, now) ?? 0;
   const core = pct(...last2(f, f.core, "preAmount")) ?? 0;
   const s = theSeason(f.names.at(-1)!);
   const w = without(f);
@@ -527,7 +575,8 @@ function headline(f: ReportFigures): { title: string; text: string } {
       title: "La baisse est réelle, mais des nouveautés la cachent",
       text: `À première vue, la précommande ${ofSeason(f.names.at(-1)!)} ${all > STABLE ? "repart à la hausse" : "est stable"} (${signed(all)}). Mais ${w}, nos boutiques habituelles commandent moins (${signed(core)}).`,
     };
-  const title = core < -STABLE ? "Nos boutiques commandent moins" : core > STABLE ? "Nos boutiques commandent plus" : "L’activité est stable";
+  const of = words.filtered ? ` de ${words.what}` : "";
+  const title = core < -STABLE ? `Nos boutiques commandent moins${of}` : core > STABLE ? `Nos boutiques commandent plus${of}` : "L’activité est stable";
   return { title, text: `La précommande de ${s} est à ${signed(all)} par rapport à la saison précédente${w ? `, et à ${signed(core)} ${w}` : ""}.` };
 }
 
@@ -540,7 +589,7 @@ h1{font-size:29px;line-height:1.15;margin:0 0 4px}h2{font-size:21px;line-height:
 ol.k{padding:0;margin:0;list-style:none;counter-reset:k}ol.k li{counter-increment:k;position:relative;padding:0 0 10px 34px;break-inside:avoid}ol.k li:before{content:counter(k);position:absolute;left:0;top:1px;width:23px;height:23px;border-radius:50%;background:#1c1c1c;color:#fff;font-weight:700;font-size:12.5px;text-align:center;line-height:23px}ol.k li>b{display:block;font-size:14.2px}
 table{width:100%;border-collapse:collapse;margin:8px 0 12px}th{font-size:11.5px;text-align:right;padding:6px;color:#fff;font-weight:600;white-space:nowrap}th:first-child{text-align:left}.pre th,th.bp{background:#1f5fa8}.re th,th.br{background:#d9691c}.neu th{background:#444}.neu th.bp{background:#1f5fa8}.neu th.br{background:#d9691c}tr+tr th:first-child{text-align:right}th.g{text-align:center;border-left:2px solid #fff}
 td{padding:6px;border-bottom:1px solid #e4e4e4;text-align:right;white-space:nowrap;vertical-align:top;font-variant-numeric:tabular-nums}td:first-child{text-align:left;white-space:normal}td small{display:block;color:#666;font-size:11.3px;line-height:1.35}.sub td:first-child{padding-left:18px}.sub b{font-weight:500}.cur{font-weight:700}.pre .cur{background:#eaf2fa}.re .cur{background:#fdf0e5}tr{break-inside:avoid}
-.cat td,.cat th{font-size:11.2px;padding:4.5px 4px}.main td{border-top:1px solid #aaa}.main td:first-child{font-weight:700}.cp{background:#eaf2fa}.cr{background:#fdf0e5}.up{color:#0f6b5c;font-weight:600}.dn{color:#b8282c;font-weight:600}.mut{color:#777}
+.cat td,.cat th{font-size:11.2px;padding:4.5px 4px}.scope{background:#1c1c1c;color:#fff;border-radius:6px;padding:8px 13px}.main td{border-top:1px solid #aaa}.main td:first-child{font-weight:700}.cp{background:#eaf2fa}.cr{background:#fdf0e5}.up{color:#0f6b5c;font-weight:600}.dn{color:#b8282c;font-weight:600}.mut{color:#777}
 .say{border-left:4px solid #1c1c1c;background:#f5f5f5;padding:9px 13px;margin:10px 0;border-radius:0 6px 6px 0;break-inside:avoid}.say b:first-child{display:block;margin-bottom:2px}.warn{border:1px solid #d9b45a;background:#fff8e6;border-radius:6px;padding:9px 13px;margin:10px 0;break-inside:avoid}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:22px}figure{margin:8px 0;break-inside:avoid}figcaption{font-weight:600;font-size:12.5px;margin-bottom:2px}svg{width:100%;display:block}svg text{font-family:inherit;fill:#1c1c1c}svg .v{font-size:12.5px;font-weight:700;text-anchor:middle}svg .a{font-size:11.5px;fill:#666;text-anchor:middle}svg .a.e{text-anchor:end}svg .l{font-size:12px;font-weight:600}.note{font-size:11.5px;color:#666}
 dl{margin:0}dt{font-weight:700;margin-top:9px}dd{margin:0;color:#333}
@@ -568,23 +617,28 @@ ${table("pre", f.names, [{ name: "Montant", hint: "Exemple", values: f.total.map
 <div class="warn"><b>D’où viennent les chiffres.</b> Des commandes passées par les boutiques dans TIO, en montants nets. Ce sont des <b>commandes</b>, pas des factures : ce qui est livré et facturé peut être plus bas. La PLV, les emballages et les offres promotionnelles sur stock ne sont pas comptés. Les montants sont arrondis au millier d’euros ; les pourcentages sont calculés sur les chiffres exacts.</div>`;
 }
 
+/** Nom du filtre, pour le titre du fichier : sans les signes interdits dans un nom de fichier. */
+const fileScope = (parts: string[]) => (parts.length ? ` - ${parts.join(" - ").replace(/[\\/:*?"<>|«»]/g, "").replace(/ › /g, " ").replace(/\s+/g, " ").trim()}` : "");
+
 /** Page HTML complète, ou null s'il n'y a pas deux saisons complètes à comparer. */
-export function buildSeasonReport({ today, winter, summer, next }: ReportInput): { title: string; html: string } | null {
+export function buildSeasonReport({ today, winter, summer, next }: ReportInput, scope: ReportScope = FULL_SCOPE): { title: string; html: string } | null {
   const both = [winter, summer]
-    .map((d) => ({ d, f: reportFigures(d), from: d.seasons.at(-1)?.from ?? "" }))
+    .map((d) => ({ d, f: reportFigures(d, scope), from: d.seasons.at(-1)?.from ?? "" }))
     .filter((x): x is { d: ScData; f: ReportFigures; from: string } => !!x.f)
     .sort((a, b) => b.from.localeCompare(a.from));
   if (!both.length) return null;
   const [main, other] = both;
-  const n = nextFacts(next);
+  const words = wordsOf(scope);
+  const parts = scopeParts(scope);
+  const n = nextFacts(next, scope);
   const y = new Date(`${today}T00:00:00Z`);
   y.setUTCDate(y.getUTCDate() - 1);
   const long = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const date = long(y);
   const f = main.f;
   const l = f.names.length - 1;
-  const { keys, decisions } = reportPoints(f, other?.f ?? null, n);
-  const head = headline(f);
+  const { keys, decisions } = reportPoints(f, other?.f ?? null, n, words);
+  const head = headline(f, words);
   const w = without(f);
   const names = (x: ReportFigures) => x.names.map((c) => seasonName(c).toLowerCase()).join(", ");
   const card = (key: "pre" | "re") => {
@@ -593,23 +647,32 @@ export function buildSeasonReport({ today, winter, summer, next }: ReportInput):
       key === "pre" && w ? `<br>${change(f.core[l - 1][amount], f.core[l][amount])} ${w}` : ""
     }</small></div>`;
   };
-  const season = (x: { d: ScData; f: ReportFigures }) => [preorderPage(x.f), bridgePage(x.f), restockPage(x.d, x.f), categoryPage(x.f), ...pricePages(x.f)];
+  const season = (x: { d: ScData; f: ReportFigures }) => [
+    preorderPage(x.f, words),
+    // Sans précommande la saison précédente, il n’y a pas d’écart à expliquer.
+    ...(last2(x.f, x.f.total, "preAmount")[0] ? [bridgePage(x.f, words)] : []),
+    restockPage(x.d, x.f),
+    categoryPage(x.f, words),
+    ...pricePages(x.f, words),
+  ];
   const pages = [
-    `<h1>Précommandes et réassorts MCS</h1><p class="lead">${both.map((x) => names(x.f)).join(", ").replace(/^./, (c) => c.toUpperCase())}. Situation au ${date}, d’après les commandes des boutiques.</p>
+    `<h1>Précommandes et réassorts MCS</h1><p class="lead">${both.map((x) => names(x.f)).join(", ").replace(/^./, (c) => c.toUpperCase())}. Situation au ${date}, d’après les commandes des boutiques.</p>${
+      parts.length ? `<p class="scope"><b>Document filtré : ${esc(parts.join(" · "))}.</b> Tous les chiffres ne concernent que cette sélection, pas toute l’activité.</p>` : ""
+    }
 <h2>${head.title}</h2><p>${head.text}</p><div class="cards">${card("pre")}${card("re")}</div>${points(keys)}`,
     guidePage(f),
     ...season(main),
     ...(other ? season(other) : []),
-    ...(n || f.falling.length ? [watchPage(f, n, date)] : []),
+    ...(n || f.falling.length ? [watchPage(f, n, date, words)] : []),
     `<h2>Conclusions et décisions à prendre</h2><p class="lead">Les chiffres montrent où ça bouge. Ils ne disent pas pourquoi : seules les boutiques peuvent répondre.</p>
 ${decisions.length ? points(decisions) : "<p>Aucun point d’alerte dans les chiffres.</p>"}
 <div class="warn"><b>Les limites de ces chiffres.</b> ${f.inProgress ? `La saison ${seasonName(f.names[l]).toLowerCase()} n’est pas terminée : son réassort va encore évoluer. ` : ""}Les montants sont des commandes, pas des factures. Une boutique qui change de nom ou de compte peut apparaître à la fois comme partie et comme nouvelle.</div>`,
   ];
-  const title = `MCS - Précommandes et réassorts - ${today.split("-").reverse().join("-")}`;
-  const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${title}</title><style>${CSS}</style></head><body>
+  const title = `MCS - Précommandes et réassorts${fileScope(parts)} - ${today.split("-").reverse().join("-")}`;
+  const html = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${CSS}</style></head><body>
 <div id="bar"><span>Relis et corrige : clique sur un texte pour le modifier.</span><button id="save" type="button">Enregistrer en PDF</button></div>
 <main contenteditable="true" spellcheck="false">${pages
-    .map((p, i) => `<section>${p.replace(/ ([:;?!»])/g, `${NB}$1`).replace(/« /g, `«${NB}`)}<footer><span>MCS · Précommandes et réassorts · ${long(new Date(`${today}T00:00:00Z`))}</span><span>${i + 1}</span></footer></section>`)
+    .map((p, i) => `<section>${p.replace(/ ([:;?!»])/g, `${NB}$1`).replace(/« /g, `«${NB}`)}<footer><span>MCS · Précommandes et réassorts${parts.length ? ` · ${esc(parts.join(" · "))}` : ""} · ${long(new Date(`${today}T00:00:00Z`))}</span><span>${i + 1}</span></footer></section>`)
     .join("")}</main></body></html>`;
   return { title, html };
 }

@@ -1265,7 +1265,7 @@ export const HELP_THEMES: HelpTheme[] = [
               "**Quatre graphiques** : chiffre par saison, réassort cumulé jour après jour, ce qui monte et ce qui baisse, et le détail par catégorie. Choisis une catégorie : ils passent aux sous-catégories, puis aux produits.",
               "Le tableau se **déplie** comme dans l'autre onglet. **Détail par client** : trie sur l'évolution pour voir qui commande moins.",
               "**Prix moyen** (à côté de Montant et Pièces) : ce que les boutiques paient en moyenne par pièce, par catégorie, sous-catégorie, produit… Choisis Précommande ou Réassort pour les voir séparément.",
-              "**Document pour la direction** : ouvre un document prêt à envoyer, avec les chiffres du jour, les explications et les conclusions. Relis-le, clique sur un texte pour le corriger, puis **Enregistrer en PDF**.",
+              "**Document pour la direction** : ouvre un document prêt à envoyer, avec les chiffres du jour, les explications et les conclusions. Il suit tes filtres : **catégorie, sous-catégorie, recherche et catalogues** (le filtre est écrit en haut du document). Hiver et été y sont toujours tous les deux. Relis-le, clique sur un texte pour le corriger, puis **Enregistrer en PDF**.",
               "« Nouveau » : rien dans la saison de départ. « Arrêté » : plus rien dans la dernière. **Export Excel** avec tous les chiffres.",
             ],
             tip: "Regarde l'avertissement sur les catalogues absents de certaines saisons : une nouvelle marque peut cacher la baisse d'une autre. Choisis un catalogue présent partout, comme « Homme », pour comparer à périmètre égal.",

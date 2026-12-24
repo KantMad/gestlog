@@ -4,7 +4,7 @@
 //  - les enseignes qui arrivent d'un coup et cachent l'évolution des autres boutiques ;
 //  - les commandes groupées d'une enseigne, dont l'absence se verrait trop tard.
 
-import { buildScRows, scTotals, selectLines, type ScCell, type ScLine, type ScRow } from "@/lib/season-compare";
+import { buildScRows, productFilter, scTotals, selectLines, type ScCell, type ScLine, type ScOptions } from "@/lib/season-compare";
 import type { ScData } from "@/lib/season-compare-db";
 
 /** Marques présentées à part de MCS (début du nom de famille de catalogue). */
@@ -23,6 +23,28 @@ const MAX_SEASONS = 3;
 export const pct = (a: number, b: number): number | null => (a > 0 ? ((b - a) / a) * 100 : null);
 const add = (list: number[]) => list.reduce((s, n) => s + n, 0);
 export const isSeparate = (family: string) => family.startsWith(SEPARATE_BRAND);
+
+/** Filtres de l'écran repris par le document (vides = toute l'activité). */
+export interface ReportScope {
+  category: string;
+  subCategory: string;
+  search: string;
+  families: string[]; // familles de catalogues
+}
+export const FULL_SCOPE: ReportScope = { category: "", subCategory: "", search: "", families: [] };
+export const scopeParts = (s: ReportScope): string[] =>
+  [[s.category, s.subCategory].filter(Boolean).join(" › "), s.search.trim() && `contient « ${s.search.trim()} »`, s.families.join(", ")].filter(
+    (x): x is string => !!x
+  );
+/** Territoire d'homme n'est mis à part que si autre chose est affiché à côté. */
+export const splitsBrand = (s: ReportScope) => !s.families.length || s.families.some((f) => !isSeparate(f));
+
+/** Niveau du détail : un cran sous le filtre. */
+export type BreakdownLevel = "category" | "subCategory" | "product";
+export interface NamedCells {
+  name: string;
+  cells: ScCell[];
+}
 
 export interface GroupOrder {
   chain: string;
@@ -44,7 +66,7 @@ export interface ReportFigures {
   names: string[]; // codes des saisons, de la plus ancienne à la plus récente
   inProgress: boolean;
   untilDay: number | null;
-  lines: ScLine[];
+  fullLines: ScLine[]; // mêmes filtres, période entière : pour la courbe
   indexes: number[];
   total: ScCell[];
   brand: ScCell[];
@@ -53,32 +75,38 @@ export interface ReportFigures {
   preShops: number[];
   restockShops: number[];
   families: { name: string; amounts: number[] }[];
-  categories: ScRow[]; // hors marque à part
-  subCategories: { category: string; name: string; cells: ScCell[] }[]; // idem
+  level: BreakdownLevel;
+  breakdown: NamedCells[]; // hors marque à part
+  categories: NamedCells[]; // idem
+  subCategories: (NamedCells & { category: string })[]; // idem
   bridge: Bridge;
   groupOrder: GroupOrder | null;
   falling: { name: string; prev: ScCell; last: ScCell; diff: number }[];
 }
 
-export function reportFigures(d: ScData): ReportFigures | null {
+export function reportFigures(d: ScData, scope: ReportScope = FULL_SCOPE): ReportFigures | null {
   const kept = d.seasons.map((s, i) => ({ ...s, i })).filter((s) => !s.partialHistory).slice(-MAX_SEASONS);
   if (kept.length < 2) return null;
   const indexes = kept.map((s) => s.i);
   const last = indexes.length - 1;
   const [ip, il] = [indexes[last - 1], indexes[last]];
-  const lines = selectLines(d.lines, d.products, d.catalogs, {
+  const options: ScOptions = {
     seasons: indexes,
-    families: new Set(),
+    families: new Set(scope.families),
     includeOtherStock: false,
     includeNotPreordered: true,
     untilDay: d.untilDay,
-    keepProduct: () => true,
-  });
+    keepProduct: productFilter(scope),
+  };
+  const lines = selectLines(d.lines, d.products, d.catalogs, options);
   const cells = (f: (l: ScLine) => boolean) => scTotals(lines.filter(f), indexes);
   const family = (l: ScLine) => (l[3] >= 0 ? d.catalogs[l[3]].family : "");
-  const brandRefs = new Set(lines.filter((l) => isSeparate(family(l))).map((l) => d.products[l[1]].reference));
+  const split = splitsBrand(scope);
+  const brandRefs = new Set(lines.filter((l) => split && isSeparate(family(l))).map((l) => d.products[l[1]].reference));
   const isBrand = (l: ScLine) => brandRefs.has(d.products[l[1]].reference);
   const total = cells(() => true);
+  // Rien de précommandé dans ce filtre : pas de document pour ces saisons (ex. bermudas en hiver).
+  if (!total[last].preAmount && !total[last - 1].preAmount) return null;
 
   const chainOf = d.clients.map((c) => CHAINS.find((g) => g.match.test(c.name))?.label ?? null);
   const chains = CHAINS.map((g) => ({ label: g.label, cells: cells((l) => chainOf[l[2]] === g.label && !isBrand(l)) })).filter(
@@ -106,11 +134,19 @@ export function reportFigures(d: ScData): ReportFigures | null {
   const brand = cells(isBrand);
 
   const mcs = lines.filter((l) => !isBrand(l));
-  const names = [...new Set(d.catalogs.map((c) => (isSeparate(c.family) ? SEPARATE_BRAND : c.family)))];
+  const named = (by: BreakdownLevel) =>
+    buildScRows(mcs, d.products, indexes, by).map((r) => {
+      const p = d.products[r.product];
+      return { category: p.category, name: by === "product" ? p.label : p[by], cells: r.cells };
+    });
+  const level: BreakdownLevel = scope.subCategory ? "product" : scope.category ? "subCategory" : "category";
+  const categories = named("category");
+  const subCategories = named("subCategory");
+  const names = [...new Set(d.catalogs.map((c) => (split && isSeparate(c.family) ? SEPARATE_BRAND : c.family)))];
   const families = names
     .map((name) => ({
       name,
-      amounts: cells((l) => l[3] >= 0 && (name === SEPARATE_BRAND ? isSeparate(family(l)) : family(l) === name)).map((c) => c.preAmount),
+      amounts: cells((l) => l[3] >= 0 && (split && name === SEPARATE_BRAND ? isSeparate(family(l)) : family(l) === name)).map((c) => c.preAmount),
     }))
     .filter((f) => f.amounts.some((a) => a > 0))
     .sort((a, b) => Math.max(...b.amounts) - Math.max(...a.amounts));
@@ -131,7 +167,7 @@ export function reportFigures(d: ScData): ReportFigures | null {
     names: kept.map((s) => s.name),
     inProgress: kept[last].inProgress,
     untilDay: d.untilDay,
-    lines,
+    fullLines: selectLines(d.lines, d.products, d.catalogs, { ...options, untilDay: null }),
     indexes,
     total,
     brand,
@@ -140,12 +176,10 @@ export function reportFigures(d: ScData): ReportFigures | null {
     preShops: shops(false),
     restockShops: shops(true),
     families,
-    categories: buildScRows(mcs, d.products, indexes, "category"),
-    subCategories: buildScRows(mcs, d.products, indexes, "subCategory").map((r) => ({
-      category: d.products[r.product].category,
-      name: d.products[r.product].subCategory,
-      cells: r.cells,
-    })),
+    level,
+    breakdown: level === "category" ? categories : level === "subCategory" ? subCategories : named("product"),
+    categories,
+    subCategories,
     bridge: {
       loyal: {
         shops: both.length,

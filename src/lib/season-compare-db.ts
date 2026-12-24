@@ -32,8 +32,8 @@ export interface ScData {
 export interface NextSeason {
   name: string;
   previous: string;
-  rows: { season: 0 | 1; family: string; amount: number; qty: number }[]; // 0 = la précédente, 1 = la prochaine
-  lateAmount: number; // précommandes de la précédente arrivées après cette date
+  // season : 0 = la précédente, 1 = la prochaine ; late : montant arrivé après cette date.
+  rows: { season: 0 | 1; family: string; product: ScProduct; amount: number; qty: number; late: number }[];
 }
 
 interface Row {
@@ -66,6 +66,16 @@ const seasonRows = (s: PrSeason) =>
     s.from,
     s.to
   );
+
+type FoundProduct = { [K in keyof ScProduct]: string | null };
+const scProduct = (p?: FoundProduct): ScProduct => ({
+  reference: p?.reference ?? "?",
+  label: p?.label || p?.reference || "Produit inconnu",
+  color: p?.color ?? "",
+  colorLabel: p?.colorLabel ?? null,
+  category: p?.category || "Sans catégorie",
+  subCategory: p?.subCategory || "Sans sous-catégorie",
+});
 
 /** Rang d'un identifiant dans une liste qui se remplit au fur et à mesure. */
 function ranker() {
@@ -138,17 +148,7 @@ export async function scData(today: string, askedType: string | null): Promise<S
     types,
     seasons,
     catalogs,
-    products: productIds.map((id) => {
-      const p = productById.get(id);
-      return {
-        reference: p?.reference ?? "?",
-        label: p?.label || p?.reference || "Produit inconnu",
-        color: p?.color ?? "",
-        colorLabel: p?.colorLabel ?? null,
-        category: p?.category || "Sans catégorie",
-        subCategory: p?.subCategory || "Sans sous-catégorie",
-      };
-    }),
+    products: productIds.map((id) => scProduct(productById.get(id))),
     clients: clientIds.map((id) => {
       const c = clientById.get(id);
       return { code: c?.code ?? "?", name: c?.name ?? "Client inconnu" };
@@ -175,8 +175,8 @@ export async function nextSeason(today: string): Promise<NextSeason | null> {
   const before = new Date(`${today}T00:00:00Z`);
   before.setUTCFullYear(before.getUTCFullYear() - 1);
   const read = (id: string, until: string) =>
-    prisma.$queryRawUnsafe<{ name: string; qty: number; amount: number; late: number }[]>(
-      `SELECT cat.name,
+    prisma.$queryRawUnsafe<(FoundProduct & { catalog: string; qty: number; amount: number; late: number })[]>(
+      `SELECT cat.name AS catalog, p.reference, p.label, p.color, p."colorLabel", p.category, p."subCategory",
               COALESCE(SUM(col."totalQuantity") FILTER (WHERE co."orderDate" < $2::timestamp), 0)::float AS qty,
               COALESCE(SUM(col.amount) FILTER (WHERE co."orderDate" < $2::timestamp), 0)::float AS amount,
               COALESCE(SUM(col.amount) FILTER (WHERE co."orderDate" >= $2::timestamp), 0)::float AS late
@@ -185,13 +185,20 @@ export async function nextSeason(today: string): Promise<NextSeason | null> {
          JOIN "ClientOrderLine" col ON col."clientOrderId" = co.id
          JOIN "Product" p ON p.id = col."productId"
         WHERE co."seasonId" = $1 AND ${PREORDER} AND ${SOLD}
-        GROUP BY 1`,
+        GROUP BY cat.name, p.id`,
       id,
       until
     );
   const [a, b] = await Promise.all([read(previous.id, before.toISOString().slice(0, 10)), read(next.id, today)]);
   const rows = [a, b].flatMap((list, season) =>
-    list.map((r) => ({ season: season as 0 | 1, family: catalogFamily(r.name), amount: Number(r.amount), qty: Number(r.qty) }))
+    list.map((r) => ({
+      season: season as 0 | 1,
+      family: catalogFamily(r.catalog),
+      product: scProduct(r),
+      amount: Number(r.amount),
+      qty: Number(r.qty),
+      late: Number(r.late),
+    }))
   );
-  return { name: next.name, previous: previous.name, rows, lateAmount: a.reduce((t, r) => t + Number(r.late), 0) };
+  return { name: next.name, previous: previous.name, rows };
 }

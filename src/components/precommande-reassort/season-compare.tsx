@@ -35,6 +35,7 @@ import {
   buildScRows,
   cumulativeRestock,
   PERIOD_MONTHS,
+  productFilter,
   SC_LEVEL_LABELS,
   SC_LEVELS,
   SC_MEASURE_LABELS,
@@ -114,17 +115,13 @@ export function SeasonCompare() {
   const untilDay = current && sameDate ? (data?.untilDay ?? null) : null;
 
   const options: ScOptions = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return {
       seasons: indexes,
       families: new Set(families),
       includeOtherStock,
       includeNotPreordered,
       untilDay,
-      keepProduct: (p) =>
-        (!category || p.category === category) &&
-        (!subCategory || p.subCategory === subCategory) &&
-        (!q || `${p.label} ${p.reference} ${p.color} ${p.colorLabel ?? ""} ${p.category} ${p.subCategory}`.toLowerCase().includes(q)),
+      keepProduct: productFilter({ category, subCategory, search }),
     };
   }, [indexes, families, includeOtherStock, includeNotPreordered, untilDay, category, subCategory, search]);
 
@@ -396,7 +393,7 @@ export function SeasonCompare() {
               <Download className="h-4 w-4 mr-2" />
               Export Excel
             </Button>
-            <SeasonReportButton />
+            <SeasonReportButton scope={{ category, subCategory, search, families }} />
             {loading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
           <Group label="Catalogues de précommande (rapprochés d'une saison à l'autre)">

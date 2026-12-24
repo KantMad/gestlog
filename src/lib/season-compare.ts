@@ -106,6 +106,15 @@ export interface ScOptions {
   keepProduct: (p: ScProduct) => boolean;
 }
 
+/** Filtre produit de l'écran : catégorie, sous-catégorie et texte cherché (vides = tout garder). */
+export function productFilter({ category, subCategory, search }: { category: string; subCategory: string; search: string }) {
+  const q = search.trim().toLowerCase();
+  return (p: ScProduct) =>
+    (!category || p.category === category) &&
+    (!subCategory || p.subCategory === subCategory) &&
+    (!q || `${p.label} ${p.reference} ${p.color} ${p.colorLabel ?? ""} ${p.category} ${p.subCategory}`.toLowerCase().includes(q));
+}
+
 /** Lignes retenues par les réglages. */
 export function selectLines(lines: ScLine[], products: ScProduct[], catalogs: ScCatalog[], o: ScOptions): ScLine[] {
   const seasons = new Set(o.seasons);

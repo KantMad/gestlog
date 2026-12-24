@@ -867,7 +867,7 @@ composants shadcn ; graphes recharts ; Excel via `xlsx` ; PDF via `pdfjs-dist`. 
 - ⚠️ Saison en cours : la période n'est pas finie, les pourcentages vont encore monter.
 - **Onglet « Comparer les saisons »** : hivers ou étés côte à côte (montants, pièces, % de réassort, prix
   moyen, clients), à date égale, avec 4 graphiques, un tableau dépliable, le détail par client et un export.
-  **Prix moyen** par catégorie, sous-catégorie ou produit. **Document pour la direction** : document à relire,
+  **Prix moyen** par catégorie, sous-catégorie ou produit. **Document pour la direction** (suit les filtres) : document à relire,
   corriger et enregistrer en PDF.
 - Règles : [`08-fonctionnalites.md`](08-fonctionnalites.md#précommande--réassort-precommande-reassort-menu-analyse).
 
