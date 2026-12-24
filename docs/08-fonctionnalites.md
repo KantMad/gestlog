@@ -546,6 +546,40 @@ Ticket Hub GESTLOG-27. Code : `src/lib/preorder-restock.ts` (pur, testé),
 - Mesure du 23/12/2026 (tous catalogues) : AH25 71 863 → 6 626 (9,2 %), PE26 86 762 → 7 481 (8,6 %),
   AH26 en cours 74 279 → 6 355 (8,6 %).
 
+#### Onglet « Comparer les saisons »
+
+Ticket Hub GESTLOG-28. Code : `src/lib/season-compare.ts` (pur, testé), `src/lib/season-compare-db.ts`,
+`/api/precommande-reassort/saisons?type=AH|PE`, `season-compare.tsx`, `season-charts.tsx`, `season-table.tsx`.
+- Mêmes définitions (précommande, réassort, exclusions) que l'onglet « Une saison », avec les **montants**
+  nets (`ClientOrderLine.amount`). Au niveau taille, le montant de la ligne est réparti selon les pièces.
+- Compare des saisons **de même type**, 4 au plus (les plus récentes). L'API envoie toutes les lignes ;
+  filtres, regroupements et évolutions se font dans le navigateur.
+- **À date égale** (par défaut si une saison est en cours) : le réassort de toutes les saisons s'arrête
+  **la veille**, au même jour de la période (`periodDay`, `untilDay`). La précommande reste entière. La
+  courbe cumulée montre toujours la période complète.
+- **Tout le réassort est compté par défaut**, même celui de produits non précommandés dans la saison
+  (contrairement à l'onglet « Une saison ») : le but est de suivre le chiffre. Une case le retire.
+- **Catalogues** rapprochés par famille (`catalogFamily`) : « Archive homme W24 », « MCS Homme W25 » →
+  « Homme ». Avec un filtre, seul le réassort des produits précommandés dans la famille compte.
+- ⚠️ **Périmètre** : une famille absente d'une saison est signalée. TDH n'existe qu'en AH26 ; PE24 n'a que
+  le catalogue Homme dans TIO.
+- ⚠️ Peu de références se retrouvent d'une saison à l'autre (85 communes entre AH25 et AH26 sur 364) : l'évolution se lit surtout
+  par catégorie, sous-catégorie et client.
+- Mesure du 24/12/2026, à date égale (23/12) : AH24 2 848 434 €, AH25 2 552 189 €, AH26 2 657 092 €.
+- **Prix moyen** (`ScUnit` = `price`) : montant net ÷ pièces, à tous les niveaux, pour le total, la précommande
+  ou le réassort. C'est le prix payé par les boutiques, pas le prix en magasin. Il varie aussi avec le choix
+  des modèles, pas seulement avec les tarifs. Les graphiques de cumul restent en euros.
+
+**Bouton « Document pour la direction »** : `season-report-button.tsx`, `/api/precommande-reassort/document`,
+`src/lib/season-report-figures.ts` (chiffres) et `src/lib/season-report.ts` (page et phrases), testés.
+- Ouvre une page A4 modifiable dans un nouvel onglet ; le PDF se fait par l'impression du navigateur. Rien n'est
+  enregistré dans GestLog. Le document ne dépend pas des filtres de l'écran.
+- Contenu : 3 dernières saisons complètes de chaque type, précommande et réassort séparés, prix moyens par
+  catégorie et sous-catégorie, prochaine saison à la même date, clients en baisse, décisions.
+- Une conclusion n'est écrite que si les chiffres la justifient (écart de plus de 2 %) ; aucune cause n'est affirmée.
+- **Enseignes** (`CHAINS` : BHV, Galeries Lafayette, reconnues au nom du client) : isolées si leur précommande a au
+  moins doublé et pèse plus de 5 % ; commande groupée = 10 magasins ou plus le même jour. Marque à part : `SEPARATE_BRAND`.
+
 ### Suivi des collections (`/suivi-collections`, menu Analyse)
 
 Ticket Hub GESTLOG-13. Code : `src/lib/collections.ts` (pur, testé), `src/lib/collections-db.ts`,

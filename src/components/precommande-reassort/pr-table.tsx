@@ -20,6 +20,7 @@ import {
   type PrSort,
   type PrSortKey,
   type PrTotals,
+  type Sort,
 } from "@/lib/preorder-restock";
 import type { PrClient } from "@/lib/preorder-restock-db";
 
@@ -43,7 +44,7 @@ function rowTitle(r: PrRow, level: PrLevel, nested: boolean): string {
 export const sortRows = (rows: PrRow[], level: PrLevel, sort: PrSort | null) =>
   sortPr(rows, sort, (r, key) => (key === "name" ? rowTitle(r, level, false) : r[key]));
 
-function SortTh({
+export function SortTh<K extends string>({
   label,
   sortKey,
   sort,
@@ -51,9 +52,9 @@ function SortTh({
   className = "",
 }: {
   label: string;
-  sortKey: PrSortKey;
-  sort: PrSort | null;
-  onSort: (s: PrSort) => void;
+  sortKey: K;
+  sort: Sort<K> | null;
+  onSort: (s: Sort<K>) => void;
   className?: string;
 }) {
   const active = sort?.key === sortKey;

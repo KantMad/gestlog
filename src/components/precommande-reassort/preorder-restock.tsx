@@ -33,8 +33,8 @@ interface Data {
 
 const PAGE = 100;
 const ALL = "__all__";
-const dayTxt = (iso: string) => iso.split("-").reverse().join("/");
-const names = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeCompare(b, "fr"));
+export const dayTxt = (iso: string) => iso.split("-").reverse().join("/");
+export const names = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeCompare(b, "fr"));
 /** Dernier jour inclus d'une période dont la fin est exclue. */
 const lastDay = (to: string) => {
   const d = new Date(`${to}T00:00:00Z`);
@@ -396,7 +396,7 @@ export function PreorderRestock() {
   );
 }
 
-function FilterSelect({
+export function FilterSelect({
   label,
   all,
   value,
@@ -438,7 +438,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Warning({ children }: { children: React.ReactNode }) {
+export function Warning({ children }: { children: React.ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
       <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />

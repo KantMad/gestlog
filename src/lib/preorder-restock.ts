@@ -270,13 +270,15 @@ export function prTotals(rows: Pick<PrRow, "preQty" | "restockQty">[]): PrTotals
 }
 
 export type PrSortKey = "name" | "preQty" | "restockQty" | "ratio" | "gap" | "preShare" | "restockShare" | "clients";
-export interface PrSort {
-  key: PrSortKey;
+export interface Sort<K extends string> {
+  key: K;
   dir: "asc" | "desc";
 }
 
+export type PrSort = Sort<PrSortKey>;
+
 /** Clic sur un titre de colonne : du plus grand au plus petit (noms : de A à Z), puis l'inverse. */
-export function nextSort(current: PrSort | null, key: PrSortKey): PrSort {
+export function nextSort<K extends string>(current: Sort<K> | null, key: K): Sort<K> {
   if (current?.key === key) return { key, dir: current.dir === "desc" ? "asc" : "desc" };
   return { key, dir: key === "name" ? "asc" : "desc" };
 }
@@ -285,7 +287,11 @@ export function nextSort(current: PrSort | null, key: PrSortKey): PrSort {
  * Trie sans modifier la liste reçue. Les valeurs absentes (« — ») restent en bas dans les deux
  * sens, et les ex æquo gardent leur ordre d'origine. `sort` null = ordre d'origine.
  */
-export function sortPr<T>(rows: T[], sort: PrSort | null, value: (row: T, key: PrSortKey) => string | number | null): T[] {
+export function sortPr<T, K extends string>(
+  rows: T[],
+  sort: Sort<K> | null,
+  value: (row: T, key: K) => string | number | null
+): T[] {
   if (!sort) return rows;
   const sign = sort.dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {

@@ -8,6 +8,7 @@ import { addTo, FROM_OTHER_STOCK, FROM_RESTOCK, parseSizes, restockPeriod, type 
 export interface PrSeason {
   id: string;
   name: string;
+  type: string; // AH ou PE
   from: string;
   to: string; // exclue
   inProgress: boolean;
@@ -19,11 +20,11 @@ export interface PrCatalog {
   orders: number;
 }
 
-const BASE = `co.source = 'TIO' AND co."orderType" = 'COMMANDE' AND co.status <> 'ANNULEE'`;
+export const BASE = `co.source = 'TIO' AND co."orderType" = 'COMMANDE' AND co.status <> 'ANNULEE'`;
 // Vraies ventes de produits : hors PLV et pseudo-articles.
-const SOLD = `p.category IS DISTINCT FROM 'PLV' AND p.reference NOT LIKE 'ZZZ%'`;
+export const SOLD = `p.category IS DISTINCT FROM 'PLV' AND p.reference NOT LIKE 'ZZZ%'`;
 // `catalogId` obligatoire : écarte les 14 commandes AH26 en double (GESTLOG-17).
-const PREORDER = `${BASE} AND co."catalogId" IS NOT NULL AND co."orderNumber" NOT LIKE 'IS-%'`;
+export const PREORDER = `${BASE} AND co."catalogId" IS NOT NULL AND co."orderNumber" NOT LIKE 'IS-%'`;
 
 /** Saisons dont la période de réassort a commencé et pour laquelle TIO a des réassorts. */
 export async function prSeasons(today: string): Promise<PrSeason[]> {
@@ -43,7 +44,7 @@ export async function prSeasons(today: string): Promise<PrSeason[]> {
   const firstDay = first[0]?.day;
   if (!firstDay) return [];
   return rows
-    .map((s) => ({ id: s.id, name: s.name, ...restockPeriod(s.type, s.year) }))
+    .map((s) => ({ id: s.id, name: s.name, type: s.type, ...restockPeriod(s.type, s.year) }))
     .filter((s) => s.from <= today && s.to > firstDay)
     .map((s) => ({ ...s, inProgress: s.to > today, partialHistory: s.from < firstDay }));
 }
